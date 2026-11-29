@@ -1,8 +1,9 @@
 # P0-B 端到端演示 runbook（人类 UI 测试）
 
-> 状态：`ready_for_human_retest`
+> 状态：`ai_full_flow_passed / pending_owner_acceptance`
 > AI 功能证据：`docs/releases/p0b-e2e-test-record.md`（AI 执行，仅功能证据，**不作验收**）
-> 2026-11-27 类人功能测试与修复自检：`docs/releases/p0b-ego-humanlike-functional-test-20261127.md`；待人类复测
+> 2026-11-27 类人功能测试与修复自检：`docs/releases/p0b-ego-humanlike-functional-test-20261127.md`
+> 2026-11-29 AI 全流程通过：`docs/releases/p0b-ai-full-flow-20261129.md`（owner-authorized，非人类；待 owner acceptance）
 > 环境：独立 demo 库 `aiinsight_demo`（**不写 aiinsight_preprod，不碰生产**）
 > 目标：未参与开发的人类测试者，从空库完成一次完整流程，≤30 分钟
 > 当前 demo 栈：API `http://127.0.0.1:8000`，前端 `http://127.0.0.1:5173`

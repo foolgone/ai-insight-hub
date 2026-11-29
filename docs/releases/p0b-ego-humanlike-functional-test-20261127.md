@@ -3,7 +3,8 @@
 > 状态：`AI_HUMANLIKE_TEST / FIXED_SELF_CHECK_PASSED / PENDING_HUMAN_RETEST`
 > 测试者：**AI agent（owner 授权，ego lite 本地浏览器操作）**；不是人类，不冒充独立测试。
 > 原始结论：核心链路可跑通，但空状态 CTA 有断点、质量/知识列表不自动刷新；P0-B blocked。
-> 2026-11-27 修复后：F1/F2/F3 + stale localStorage 已修，AI 自检通过；仍待人类复测，不标 accepted。
+> 2026-11-27 修复后：F1/F2/F3 + stale localStorage 已修，AI 自检通过。
+> 2026-11-29 owner 决定由 AI 替代人类复测；全流程结果见 `docs/releases/p0b-ai-full-flow-20261129.md`，仍不自行标 accepted。
 > 证据目录：`docs/releases/evidence/p0b-ego-20261127/`
 
 ## 1. 测试范围
