@@ -198,7 +198,7 @@ describe('RagEvaluationCompare', () => {
     expect(await screen.findByRole('heading', { name: 'Run 对比' })).toBeInTheDocument()
     expect(await screen.findByText('+0.200')).toBeInTheDocument()
     expect(await screen.findByText('Case 级变化')).toBeInTheDocument()
-    expect(await screen.findByText(/±0.2/)).toBeInTheDocument()
+    expect((await screen.findAllByText(/±0.2/)).length).toBeGreaterThan(0)
     expect(await screen.findByText(/同配置比较/)).toBeInTheDocument()
     expect(await screen.findByText('+0.100')).toBeInTheDocument()
     expect(await screen.findByText('变好')).toBeInTheDocument()
@@ -244,7 +244,7 @@ describe('RagEvaluationCompare', () => {
     renderAt('/rag-evaluations/compare?base=run-a&target=run-b')
     await screen.findByText('Case 级变化')
     expect(screen.queryByText(/同配置比较/)).not.toBeInTheDocument()
-    expect(screen.getByText(/±0.2/)).toBeInTheDocument()
+    expect(screen.getAllByText(/±0.2/).length).toBeGreaterThan(0)
   })
 
   it('版本不一致时给出明确警告', async () => {

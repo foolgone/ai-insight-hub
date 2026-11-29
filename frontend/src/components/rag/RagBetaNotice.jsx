@@ -1,4 +1,5 @@
 import { Badge } from '../Badge'
+import { RAG_BETA_COPY } from '../../lib/ragBetaCopy'
 
 /**
  * Judge Beta / 已知限制提示。
@@ -16,12 +17,9 @@ export function RagBetaNotice({ issues = [], className = '' }) {
         <Badge variant="warning" size="sm">
           Beta
         </Badge>
-        <p className="font-medium">Judge 评测为 beta，结果需结合人工复核</p>
+        <p className="font-medium">{RAG_BETA_COPY.title}</p>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-warning-700">
-        v1.2.5 保持 frozen / inactive；invalid、skipped 与失败会原样展示，不隐藏、不阻塞平台。
-        人工复核可以覆盖单条结论。
-      </p>
+      <p className="mt-1.5 text-xs leading-relaxed text-warning-700">{RAG_BETA_COPY.description}</p>
       {issues.length ? (
         <ul className="mt-2 flex flex-wrap gap-2" aria-label="已知限制计数">
           {issues.map(issue => (
@@ -33,6 +31,14 @@ export function RagBetaNotice({ issues = [], className = '' }) {
           ))}
         </ul>
       ) : null}
+      <details className="mt-2 text-xs text-warning-700">
+        <summary className="cursor-pointer font-medium">{RAG_BETA_COPY.limitsLabel}</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 leading-relaxed">
+          {RAG_BETA_COPY.limits.map(item => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </details>
     </div>
   )
 }

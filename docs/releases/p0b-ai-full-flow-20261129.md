@@ -1,6 +1,6 @@
 # P0-B AI 全流程实测记录（owner-authorized）
 
-> 状态：`AI_FULL_FLOW_PASSED / PENDING_OWNER_ACCEPTANCE`
+> 状态：`ACCEPTED_WITH_WAIVER (functional)`
 > 测试者：**AI agent（owner 指定，Playwright 浏览器操作）**；不是人类，不冒充独立验收。
 > 背景：owner 决定本轮由 AI 替代人类复测；本记录只作为 owner 验收依据，不自行标 accepted。
 > 执行时间：2026-11-29 18:07:50–18:09:29 Asia/Shanghai（99 秒，AI 执行时间，不是人类耗时）
@@ -90,8 +90,22 @@
 
 ## 6. 结论
 
-**AI 全流程功能测试通过。** 若 owner 决定以本轮 AI 执行替代人类复测，可作为 owner acceptance 依据；本记录不自行标 accepted。
+**AI 全流程功能测试通过，owner 已书面豁免独立人类测试，P0-B 记为 accepted_with_waiver（功能验收）。**
 
 首轮脚本曾因“导入 JSON”按钮选择器 ambiguous 中断；修正选择器后从空库重跑，非产品缺陷。
 
-> 本记录不是独立人类可用性测试；P0-B 是否 accepted、P0-C 是否开始，由 owner 明确决定。
+> 本记录不是独立人类可用性测试；人类可用性测试仍为 P1，外部客户演示/生产前必须补。
+
+
+## 7. Owner waiver
+
+**P0-B accepted_with_waiver：owner 豁免独立人类测试；本轮为 owner-authorized AI 全流程，不冒充人类验收；人类可用性测试仍为 P1。**
+
+| 项 | 结论 |
+|---|---|
+| 验收性质 | 功能链路通过；不是人类可用性验收 |
+| 已证明 | 7/7 CTA、三处自动刷新、完整链路、默认限流 0 次 429、无重启、环境隔离、CI 绿 |
+| 未证明 | 真实人类 ≤30 分钟、独立非开发者可用性 |
+| 后续 | 人类可用性测试保留 P1；外部客户演示/生产前必须补 |
+| P0-C | 可以开始 |
+| Merge / 生产 | 仍不批准 |

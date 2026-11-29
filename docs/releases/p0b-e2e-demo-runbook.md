@@ -1,9 +1,9 @@
 # P0-B 端到端演示 runbook（人类 UI 测试）
 
-> 状态：`ai_full_flow_passed / pending_owner_acceptance`
+> 状态：`accepted_with_waiver (functional) / human usability P1`
 > AI 功能证据：`docs/releases/p0b-e2e-test-record.md`（AI 执行，仅功能证据，**不作验收**）
 > 2026-11-27 类人功能测试与修复自检：`docs/releases/p0b-ego-humanlike-functional-test-20261127.md`
-> 2026-11-29 AI 全流程通过：`docs/releases/p0b-ai-full-flow-20261129.md`（owner-authorized，非人类；待 owner acceptance）
+> 2026-11-29 AI 全流程通过：`docs/releases/p0b-ai-full-flow-20261129.md`（owner waived independent human test；人类可用性测试仍为 P1）
 > 环境：独立 demo 库 `aiinsight_demo`（**不写 aiinsight_preprod，不碰生产**）
 > 目标：未参与开发的人类测试者，从空库完成一次完整流程，≤30 分钟
 > 当前 demo 栈：API `http://127.0.0.1:8000`，前端 `http://127.0.0.1:5173`
@@ -153,6 +153,8 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 ## 6. 已知限制与话术
 
+> 完整演示话术：`docs/releases/p0c-demo-talk-track.md`（P0-C）。
+
 - RAG Judge 为 **beta**；invalid / skipped / 噪声按页面原样解释，不承诺 target 通过率。
 - 本次使用 `mock` 适配器，验证的是产品链路，不是真实知识库质量。
 - 不把“链路跑通”写成“质量已验收”。
@@ -168,5 +170,5 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 - 测试者回传 `p0b-e2e-test-record.md` + 截图；
 - owner 根据人类测试结果给 P0-B accepted / blocked；
-- P0-B 通过后再开 P0-C；P0-C 前不扩 scope；
+- P0-B 已 accepted_with_waiver（功能）；P0-C 已开始；人类可用性测试保留 P1；
 - 开发停止 demo API/worker/Vite（或按约定保留）。
