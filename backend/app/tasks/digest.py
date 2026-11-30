@@ -51,7 +51,7 @@ def render_digest(payload: dict[str, Any]) -> str:
 
 
 async def collect_digest(session) -> dict[str, Any]:  # noqa: ANN001 - AsyncSession
-    """汇总最近 7 天的任务 / 成本 / 盲区。只统计服务端 Key 的成本（BYOK 不计预算）。"""
+    """汇总最近 7 天的任务 / 成本 / 盲区（scope=platform 平台级跨租户只读聚合，禁止写业务表）。"""
     until = _now_naive()
     since = until - timedelta(days=DIGEST_DAYS)
 
@@ -117,8 +117,8 @@ def weekly_digest() -> dict[str, Any]:
         body,
         to=settings.WEEKLY_DIGEST_TO or None,
     )
-    logger.info("weekly digest done sent={} summary={}", sent, payload)
-    return {"status": "sent" if sent else "no_smtp", **payload}
+    logger.info("weekly digest done scope=platform sent={} summary={}", sent, payload)
+    return {"status": "sent" if sent else "no_smtp", "scope": "platform", **payload}
 
 
 __all__ = ["collect_digest", "render_digest", "weekly_digest"]

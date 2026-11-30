@@ -47,7 +47,7 @@ async def _collect(session: AsyncSession, *, now: datetime | None = None) -> dic
 
     if alert:
         logger.warning(
-            "cost alert level={} usage={:.2f}% total_cost={} daily_limit={}",
+            "cost alert scope=platform level={} usage={:.2f}% total_cost={} daily_limit={}",
             level.value,
             ratio * 100,
             total_cost,
@@ -55,12 +55,13 @@ async def _collect(session: AsyncSession, *, now: datetime | None = None) -> dic
         )
     else:
         logger.info(
-            "cost monitor usage={:.2f}% total_cost={} daily_limit={}",
+            "cost monitor scope=platform usage={:.2f}% total_cost={} daily_limit={}",
             ratio * 100,
             total_cost,
             limit,
         )
     return {
+        "scope": "platform",
         "date": start.date().isoformat(),
         "total_cost": str(total_cost),
         "daily_limit": limit,
