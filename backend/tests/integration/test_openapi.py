@@ -58,6 +58,8 @@ EXPECTED_PATHS = {
     "/api/v1/rag/evaluations/{run_id}/failures",
     "/api/v1/rag/evaluations/{run_id}/retry",
     "/api/v1/rag/evaluations/{run_id}/cancel",
+    "/api/v1/demo/seed",
+    "/api/v1/demo/reset",
     "/health",
 }
 

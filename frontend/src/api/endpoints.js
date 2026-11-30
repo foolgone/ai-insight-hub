@@ -90,4 +90,8 @@ export const endpoints = {
     cancel: taskId => `/tasks/${taskId}/cancel`,
     retry: taskId => `/tasks/${taskId}/retry`,
   },
+  demo: {
+    seed: '/demo/seed',
+    reset: '/demo/reset',
+  },
 }

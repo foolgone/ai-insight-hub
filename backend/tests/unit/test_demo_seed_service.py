@@ -1,0 +1,140 @@
+"""管理员一键演示数据 Seed 与重置单测（P1）。"""
+from __future__ import annotations
+
+import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from app.api.v1 import demo as demo_api
+from app.services import demo_seed_service
+
+
+def test_demo_datasource_id_is_deterministic_per_tenant() -> None:
+    tenant_a = uuid.uuid4()
+    tenant_b = uuid.uuid4()
+
+    id_a1 = demo_seed_service.demo_datasource_id_for(tenant_a)
+    id_a2 = demo_seed_service.demo_datasource_id_for(tenant_a)
+    id_b = demo_seed_service.demo_datasource_id_for(tenant_b)
+
+    assert id_a1 == id_a2
+    assert id_a1 != id_b
+
+
+def test_demo_routes_restricted_to_admin_roles() -> None:
+    assert set(demo_api.ADMIN_ROLES) == {"platform_admin", "tenant_admin"}
+
+
+async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    tenant_id = uuid.uuid4()
+    user = SimpleNamespace(id=uuid.uuid4(), tenant_id=tenant_id, role="tenant_admin")
+    session = AsyncMock()
+
+    store: dict[str, dict[uuid.UUID, object]] = {
+        "datasource": {},
+        "raw": {},
+        "cleaned": {},
+        "analysis": {},
+        "knowledge": {},
+        "report": {},
+    }
+
+    async def get_ds(_session, ds_id):
+        return store["datasource"].get(ds_id)
+
+    async def add_ds(_session, ds):
+        store["datasource"][ds.id] = ds
+        return ds
+
+    async def del_ds(_session, ds):
+        store["datasource"].pop(ds.id, None)
+        for key in ("raw", "cleaned", "analysis", "knowledge", "report"):
+            store[key].clear()
+
+    async def get_raw(_session, raw_id):
+        return store["raw"].get(raw_id)
+
+    async def add_raw(_session, raw):
+        store["raw"][raw.id] = raw
+        return raw
+
+    async def get_cleaned(_session, dialogue_id):
+        return store["cleaned"].get(dialogue_id)
+
+    async def add_cleaned(_session, cleaned):
+        cleaned.id = uuid.uuid4()
+        store["cleaned"][cleaned.dialogue_id] = cleaned
+
+    async def get_analysis(_session, analysis_id):
+        return store["analysis"].get(analysis_id)
+
+    async def add_analysis(_session, analysis):
+        store["analysis"][analysis.id] = analysis
+
+    async def get_kb(_session, kb_id):
+        return store["knowledge"].get(kb_id)
+
+    async def add_kb(_session, kb):
+        store["knowledge"][kb.id] = kb
+
+    async def get_report(_session, report_id):
+        return store["report"].get(report_id)
+
+    async def add_report(_session, report):
+        store["report"][report.id] = report
+
+    async def update_stats(_session, ds, stats):
+        ds.statistics = stats
+
+    monkeypatch.setattr(demo_seed_service, "tenant_id_for_write", lambda _u: tenant_id)
+    monkeypatch.setattr(demo_seed_service.repo, "get_datasource", get_ds)
+    monkeypatch.setattr(demo_seed_service.repo, "add_datasource", add_ds)
+    monkeypatch.setattr(demo_seed_service.repo, "delete_datasource", del_ds)
+    monkeypatch.setattr(demo_seed_service.repo, "get_raw_data", get_raw)
+    monkeypatch.setattr(demo_seed_service.repo, "add_raw_data", add_raw)
+    monkeypatch.setattr(demo_seed_service.repo, "get_cleaned_by_dialogue", get_cleaned)
+    monkeypatch.setattr(demo_seed_service.repo, "add_cleaned_data", add_cleaned)
+    monkeypatch.setattr(demo_seed_service.repo, "get_analysis", get_analysis)
+    monkeypatch.setattr(demo_seed_service.repo, "add_analysis", add_analysis)
+    monkeypatch.setattr(demo_seed_service.repo, "get_knowledge", get_kb)
+    monkeypatch.setattr(demo_seed_service.repo, "add_knowledge", add_kb)
+    monkeypatch.setattr(demo_seed_service.repo, "get_report", get_report)
+    monkeypatch.setattr(demo_seed_service.repo, "add_report", add_report)
+    monkeypatch.setattr(demo_seed_service.repo, "update_datasource_statistics", update_stats)
+    monkeypatch.setattr(
+        demo_seed_service.storage_service,
+        "save_bytes",
+        MagicMock(return_value=SimpleNamespace(object_name="tenant/t/reports/r.md", size=128)),
+    )
+
+    first = await demo_seed_service.seed_demo_data(session, user=user, reset=False)
+    assert first.dialogues == 3
+    assert first.analyses == 1
+    assert first.faqs == 4
+    assert first.reports == 1
+    assert len(store["datasource"]) == 1
+    assert len(store["cleaned"]) == 3
+    assert len(store["knowledge"]) == 4
+
+    # 幂等再次调用不重复创建
+    second = await demo_seed_service.seed_demo_data(session, user=user, reset=False)
+    assert second.datasource_id == first.datasource_id
+    assert len(store["cleaned"]) == 3
+    assert len(store["knowledge"]) == 4
+
+    # reset=True 先清后建
+    rebuilt = await demo_seed_service.seed_demo_data(session, user=user, reset=True)
+    assert rebuilt.reset is True
+    assert len(store["datasource"]) == 1
+    assert len(store["cleaned"]) == 3
+
+    # 单独清空
+    cleared = await demo_seed_service.reset_demo_data(session, user=user)
+    assert cleared.deleted is True
+    assert len(store["datasource"]) == 0
+
+    # 再次清空返回 deleted=False
+    cleared_again = await demo_seed_service.reset_demo_data(session, user=user)
+    assert cleared_again.deleted is False

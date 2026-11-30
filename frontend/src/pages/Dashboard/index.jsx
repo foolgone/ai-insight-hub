@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
   LuBookOpen,
@@ -6,6 +8,8 @@ import {
   LuDownload,
   LuFileText,
   LuRefreshCw,
+  LuRotateCcw,
+  LuSparkles,
   LuWand2,
 } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
@@ -14,14 +18,19 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { Button } from '../../components/Button'
 import { Chart } from '../../components/Chart'
 import { Empty } from '../../components/Empty'
+import { Popconfirm } from '../../components/Popconfirm'
 import { StatCard } from '../../components/StatCard'
 import { Table } from '../../components/Table'
 import { AgentStatusBadge } from '../../components/business/AgentStatusBadge'
 import { InsightComparisonCard } from '../../components/insight/InsightComparisonCard'
+import { seedDemoData } from '../../api/demo'
 import { useDashboard } from '../../hooks/useDashboard'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useDatasourceStore } from '../../stores/datasourceStore'
 import { downloadTextFile, toCsv } from '../../lib/download'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
+import { notify } from '../../lib/toast'
 
 const STAT_ICONS = {
   datasources: <LuDatabase className="h-5 w-5" />,
@@ -72,9 +81,34 @@ const TASK_COLUMNS = [
 ]
 
 export default function Dashboard() {
+  const { isAdmin } = usePermissions()
+  const queryClient = useQueryClient()
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
+  const setCurrentDatasourceId = useDatasourceStore(state => state.setCurrentId)
+  const [demoBusy, setDemoBusy] = useState(false)
   const { stats, qualityDistribution, trendData, recentTasks, isLoading, error, refetch } =
     useDashboard(currentDatasourceId)
+
+  const handleSeedDemo = async reset => {
+    setDemoBusy(true)
+    try {
+      const result = await seedDemoData({ reset })
+      if (result?.datasource_id && (!currentDatasourceId || reset)) {
+        setCurrentDatasourceId(result.datasource_id)
+      }
+      await queryClient.invalidateQueries()
+      await refetch()
+      notify.success(
+        reset
+          ? `演示数据已重置并重建（${result.dialogues} 条对话 / ${result.faqs} 条知识 / ${result.reports} 份报告）`
+          : `演示数据初始化完成（${result.dialogues} 条对话 / ${result.faqs} 条知识 / ${result.reports} 份报告）`
+      )
+    } catch (err) {
+      notify.error(getErrorMessage(err))
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   const handleExport = () => {
     const rows = [
@@ -104,6 +138,38 @@ export default function Dashboard() {
         description="数据源、清洗、知识库与报告的概览，每 30 秒自动刷新。"
         actions={
           <>
+            {isAdmin ? (
+              <>
+                <Popconfirm
+                  title="初始化演示数据？"
+                  description="将幂等补齐示例数据源、清洗对话、质量评估、知识库与报告，不影响现有业务数据。"
+                  okText="确认初始化"
+                  onConfirm={() => handleSeedDemo(false)}
+                >
+                  <Button
+                    variant="outline"
+                    disabled={demoBusy}
+                    icon={<LuSparkles className="h-4 w-4" />}
+                  >
+                    初始化演示数据
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title="重置演示数据？"
+                  description="将清空当前租户预置的演示数据并重新生成，不影响非演示业务数据。"
+                  okText="确认重置"
+                  onConfirm={() => handleSeedDemo(true)}
+                >
+                  <Button
+                    variant="outline"
+                    disabled={demoBusy}
+                    icon={<LuRotateCcw className="h-4 w-4" />}
+                  >
+                    重置演示数据
+                  </Button>
+                </Popconfirm>
+              </>
+            ) : null}
             <Button
               variant="outline"
               icon={<LuRefreshCw className="h-4 w-4" />}
