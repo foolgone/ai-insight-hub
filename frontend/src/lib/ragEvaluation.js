@@ -5,8 +5,24 @@ export const RUN_STATUS_META = {
   queued: { label: '排队中', variant: 'warning' },
   running: { label: '运行中', variant: 'info' },
   completed: { label: '已完成', variant: 'success' },
+  partial_failed: { label: '部分失败', variant: 'warning' },
   failed: { label: '失败', variant: 'error' },
   cancelled: { label: '已取消', variant: 'default' },
+}
+
+const ACTIVE_RUN_STATUSES = new Set(['pending', 'queued', 'running'])
+const RETRYABLE_TERMINAL_STATUSES = new Set(['failed', 'partial_failed', 'cancelled'])
+
+/** 运行中 / 排队中的 Run 允许取消。 */
+export function canCancelRun(run) {
+  return Boolean(run && ACTIVE_RUN_STATUSES.has(run.status))
+}
+
+/** 失败、部分失败、已取消，或已完成但存在失败样本的 Run 允许重试失败样本。 */
+export function canRetryRun(run) {
+  if (!run) return false
+  if (RETRYABLE_TERMINAL_STATUSES.has(run.status)) return true
+  return run.status === 'completed' && Number(run.failed_items || 0) > 0
 }
 
 export const RESULT_STATUS_META = {

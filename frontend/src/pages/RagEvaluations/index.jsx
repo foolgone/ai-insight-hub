@@ -1,19 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { LuArrowLeftRight, LuPlus, LuRefreshCw } from 'react-icons/lu'
+import { LuArrowLeftRight, LuPlus, LuRefreshCw, LuRotateCcw, LuSquare } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
 import { Pagination } from '../../components/Pagination'
+import { Popconfirm } from '../../components/Popconfirm'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CreateRagEvaluationModal } from '../../components/rag/CreateRagEvaluationModal'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
-import { useRagEvaluationsQuery } from '../../hooks/useRagEvaluations'
+import { usePermissions } from '../../hooks/usePermissions'
+import {
+  useCancelRagEvaluation,
+  useRagEvaluationsQuery,
+  useRetryRagEvaluation,
+} from '../../hooks/useRagEvaluations'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
-import { formatScore, judgeMetricRows, runStatusMeta, shortId } from '../../lib/ragEvaluation'
+import {
+  canCancelRun,
+  canRetryRun,
+  formatScore,
+  judgeMetricRows,
+  runStatusMeta,
+  shortId,
+} from '../../lib/ragEvaluation'
 
 const PAGE_SIZE = 10
 
@@ -22,18 +36,25 @@ const STATUS_OPTIONS = [
   { label: '排队中', value: 'queued' },
   { label: '运行中', value: 'running' },
   { label: '已完成', value: 'completed' },
+  { label: '部分失败', value: 'partial_failed' },
   { label: '失败', value: 'failed' },
   { label: '已取消', value: 'cancelled' },
 ]
 
 export default function RagEvaluations() {
+  const { canWrite } = usePermissions()
   const [searchParams, setSearchParams] = useSearchParams()
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [noticeRunId, setNoticeRunId] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [pendingRunId, setPendingRunId] = useState('')
   const initialDatasetId = searchParams.get('dataset_id') || ''
   const initialVersionId = searchParams.get('dataset_version_id') || ''
+  const retryMutation = useRetryRagEvaluation()
+  const cancelMutation = useCancelRagEvaluation()
 
   useEffect(() => {
     if (searchParams.get('action') === 'create') setCreateOpen(true)
@@ -57,6 +78,37 @@ export default function RagEvaluations() {
   const query = useRagEvaluationsQuery(params)
   const items = query.data?.items || []
   const pagination = query.data?.pagination
+
+  const handleRetry = async runId => {
+    setActionError('')
+    setNotice('')
+    setNoticeRunId('')
+    setPendingRunId(runId)
+    try {
+      const created = await retryMutation.mutateAsync(runId)
+      setNotice(`已创建重试 Run ${shortId(created?.run_id)}，任务已入队。`)
+      setNoticeRunId(created?.run_id || '')
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setPendingRunId('')
+    }
+  }
+
+  const handleCancel = async runId => {
+    setActionError('')
+    setNotice('')
+    setNoticeRunId('')
+    setPendingRunId(runId)
+    try {
+      await cancelMutation.mutateAsync(runId)
+      setNotice(`评测 Run ${shortId(runId)} 已取消。`)
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setPendingRunId('')
+    }
+  }
 
   const columns = [
     {
@@ -151,14 +203,53 @@ export default function RagEvaluations() {
     {
       key: 'actions',
       title: '操作',
-      render: (_, record) => (
-        <Link
-          to={`/rag-evaluations/${record.id}`}
-          className="text-sm text-primary-600 hover:text-primary-700"
-        >
-          查看详情
-        </Link>
-      ),
+      render: (_, record) => {
+        const busy = pendingRunId === record.id
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={`/rag-evaluations/${record.id}`}
+              className="text-sm text-primary-600 hover:text-primary-700"
+            >
+              查看详情
+            </Link>
+            {canWrite && canCancelRun(record) ? (
+              <Popconfirm
+                title="确认取消该评测 Run？"
+                description="取消后将停止尚未完成的样本，已落库的结果会保留。"
+                okText="确认取消"
+                onConfirm={() => handleCancel(record.id)}
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  icon={<LuSquare className="h-3.5 w-3.5" />}
+                >
+                  取消
+                </Button>
+              </Popconfirm>
+            ) : null}
+            {canWrite && canRetryRun(record) ? (
+              <Popconfirm
+                title="重试失败样本？"
+                description="将沿用原配置快照新建一次 Run，仅重跑失败样本并保留当前历史记录。"
+                okText="确认重试"
+                onConfirm={() => handleRetry(record.id)}
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  icon={<LuRotateCcw className="h-3.5 w-3.5" />}
+                >
+                  重试
+                </Button>
+              </Popconfirm>
+            ) : null}
+          </div>
+        )
+      },
     },
   ]
 
@@ -197,9 +288,26 @@ export default function RagEvaluations() {
       {notice ? (
         <p
           role="status"
-          className="rounded border border-success-500/30 bg-success-50 p-3 text-sm text-success-700"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-success-500/30 bg-success-50 p-3 text-sm text-success-700"
         >
-          {notice}
+          <span>{notice}</span>
+          {noticeRunId ? (
+            <Link
+              to={`/rag-evaluations/${noticeRunId}`}
+              className="font-medium text-primary-600 underline hover:text-primary-700"
+            >
+              查看新 Run
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="rounded border border-error-500/30 bg-error-50 p-3 text-sm text-error-700"
+        >
+          {actionError}
         </p>
       ) : null}
 
@@ -256,7 +364,9 @@ export default function RagEvaluations() {
         initialDatasetId={initialDatasetId}
         initialVersionId={initialVersionId}
         onCreated={created => {
+          setActionError('')
           setNotice(`已创建 Run ${shortId(created?.run_id)}，任务已入队。`)
+          setNoticeRunId(created?.run_id || '')
           setPage(1)
           query.refetch()
           closeCreate()

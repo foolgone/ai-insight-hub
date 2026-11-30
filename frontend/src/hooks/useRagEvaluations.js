@@ -136,3 +136,21 @@ export function useCreateRagEvaluation() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all }),
   })
 }
+
+/** 重试失败样本（后端新建子 Run，保留历史）。 */
+export function useRetryRagEvaluation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: runId => ragApi.retryRagEvaluation(runId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all }),
+  })
+}
+
+/** 取消进行中的评测 Run。 */
+export function useCancelRagEvaluation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: runId => ragApi.cancelRagEvaluation(runId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all }),
+  })
+}

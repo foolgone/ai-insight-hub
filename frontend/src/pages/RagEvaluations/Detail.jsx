@@ -1,21 +1,35 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { LuArrowLeft, LuArrowLeftRight, LuFileText, LuRefreshCw } from 'react-icons/lu'
+import {
+  LuArrowLeft,
+  LuArrowLeftRight,
+  LuFileText,
+  LuRefreshCw,
+  LuRotateCcw,
+  LuSquare,
+} from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
+import { Popconfirm } from '../../components/Popconfirm'
 import { Table } from '../../components/Table'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
+import { usePermissions } from '../../hooks/usePermissions'
 import {
+  useCancelRagEvaluation,
   useDatasetItemsQuery,
   useRagEvaluationFailuresQuery,
   useRagEvaluationQuery,
   useRagEvaluationResultsQuery,
+  useRetryRagEvaluation,
 } from '../../hooks/useRagEvaluations'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
 import {
+  canCancelRun,
+  canRetryRun,
   caseKnownIssue,
   formatPercent,
   formatScore,
@@ -58,8 +72,14 @@ function MetricCard({ row }) {
 
 export default function RagEvaluationDetail() {
   const { runId } = useParams()
+  const { canWrite } = usePermissions()
+  const [actionNotice, setActionNotice] = useState('')
+  const [retryRunId, setRetryRunId] = useState('')
+  const [actionError, setActionError] = useState('')
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
+  const retryMutation = useRetryRagEvaluation()
+  const cancelMutation = useCancelRagEvaluation()
 
   const resultsQuery = useRagEvaluationResultsQuery(runId, { limit: 100 })
   const failuresQuery = useRagEvaluationFailuresQuery(runId, { limit: 100 })
@@ -81,6 +101,32 @@ export default function RagEvaluationDetail() {
   const issues = runKnownIssues(run)
   const failures = failuresQuery.data?.items || []
   const statusMeta = runStatusMeta(run?.status)
+
+  const handleCancel = async () => {
+    setActionError('')
+    setActionNotice('')
+    setRetryRunId('')
+    try {
+      await cancelMutation.mutateAsync(run.id)
+      setActionNotice(`评测 Run ${shortId(run.id)} 已取消。`)
+      runQuery.refetch()
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    }
+  }
+
+  const handleRetry = async () => {
+    setActionError('')
+    setActionNotice('')
+    setRetryRunId('')
+    try {
+      const created = await retryMutation.mutateAsync(run.id)
+      setActionNotice(`已创建重试 Run ${shortId(created?.run_id)}，任务已入队。`)
+      setRetryRunId(created?.run_id || '')
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    }
+  }
 
   if (runQuery.isLoading) return <PageLoading label="正在加载评测 Run..." />
   if (runQuery.isError) {
@@ -226,6 +272,38 @@ export default function RagEvaluationDetail() {
             <p className="mt-0.5 font-mono text-[11px] text-gray-400">Run {run.id}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {canWrite && canCancelRun(run) ? (
+              <Popconfirm
+                title="确认取消该评测 Run？"
+                description="取消后将停止尚未完成的样本，已落库的结果会保留。"
+                okText="确认取消"
+                onConfirm={handleCancel}
+              >
+                <Button
+                  variant="outline"
+                  disabled={cancelMutation.isPending}
+                  icon={<LuSquare className="h-4 w-4" />}
+                >
+                  取消评测
+                </Button>
+              </Popconfirm>
+            ) : null}
+            {canWrite && canRetryRun(run) ? (
+              <Popconfirm
+                title="重试失败样本？"
+                description="将沿用原配置快照新建一次 Run，仅重跑失败样本并保留当前历史记录。"
+                okText="确认重试"
+                onConfirm={handleRetry}
+              >
+                <Button
+                  variant="outline"
+                  disabled={retryMutation.isPending}
+                  icon={<LuRotateCcw className="h-4 w-4" />}
+                >
+                  重试失败样本
+                </Button>
+              </Popconfirm>
+            ) : null}
             <Button
               variant="outline"
               icon={<LuRefreshCw className="h-4 w-4" />}
@@ -256,6 +334,32 @@ export default function RagEvaluationDetail() {
       </div>
 
       <RagBetaNotice issues={issues} />
+
+      {actionNotice ? (
+        <p
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-success-500/30 bg-success-50 p-3 text-sm text-success-700"
+        >
+          <span>{actionNotice}</span>
+          {retryRunId ? (
+            <Link
+              to={`/rag-evaluations/${retryRunId}`}
+              className="font-medium text-primary-600 underline hover:text-primary-700"
+            >
+              查看新 Run
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="rounded border border-error-500/30 bg-error-50 p-3 text-sm text-error-700"
+        >
+          {actionError}
+        </p>
+      ) : null}
 
       {run.error_message ? (
         <p

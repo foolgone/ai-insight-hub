@@ -4,11 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RagEvaluations from './index'
+import { useAuthStore } from '../../stores/authStore'
 import {
+  cancelRagEvaluation,
   createRagEvaluation,
   listDatasetVersions,
   listDatasets,
   listRagEvaluations,
+  retryRagEvaluation,
 } from '../../api/ragEvaluations'
 
 vi.mock('../../api/ragEvaluations', () => ({
@@ -16,6 +19,8 @@ vi.mock('../../api/ragEvaluations', () => ({
   listRagEvaluationResults: vi.fn(),
   listRagEvaluationFailures: vi.fn(),
   createRagEvaluation: vi.fn(),
+  retryRagEvaluation: vi.fn(),
+  cancelRagEvaluation: vi.fn(),
   listDatasets: vi.fn(),
   listDatasetVersions: vi.fn(),
 }))
@@ -61,6 +66,7 @@ function renderPage(route = '/rag-evaluations') {
 describe('RagEvaluationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAuthStore.setState({ user: { id: 'u1', role: 'tenant_admin', name: 'T' } })
     listRagEvaluations.mockResolvedValue({
       items: [RUN],
       pagination: { page: 1, limit: 10, total: 1, pages: 1 },
@@ -69,7 +75,10 @@ describe('RagEvaluationsPage', () => {
     listDatasetVersions.mockResolvedValue([])
   })
 
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    useAuthStore.setState({ user: null })
+  })
 
   it('展示 Beta 提示、Run 行、F/C/R 与 invalid 计数', async () => {
     renderPage()
@@ -147,5 +156,63 @@ describe('RagEvaluationsPage', () => {
     })
     renderPage()
     expect(await screen.findByText('还没有 RAG 评测 Run')).toBeInTheDocument()
+  })
+
+  it('有失败样本的 Run 可确认重试并展示新 Run 入口', async () => {
+    const user = userEvent.setup()
+    retryRagEvaluation.mockResolvedValue({
+      run_id: 'run-retry-1',
+      task_id: 'task-retry-1',
+      status: 'pending',
+    })
+    renderPage()
+    await screen.findByText('售后政策评测集')
+
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    await user.click(await screen.findByRole('button', { name: '确认重试' }))
+
+    await waitFor(() => expect(retryRagEvaluation).toHaveBeenCalledWith('run-1'))
+    expect(await screen.findByRole('status')).toHaveTextContent('已创建重试 Run')
+    expect(screen.getByRole('link', { name: '查看新 Run' })).toHaveAttribute(
+      'href',
+      '/rag-evaluations/run-retry-1'
+    )
+  })
+
+  it('运行中的 Run 可确认取消；viewer 只读角色隐藏操作按钮', async () => {
+    const user = userEvent.setup()
+    listRagEvaluations.mockResolvedValue({
+      items: [{ ...RUN, id: 'run-running', status: 'running', failed_items: 0 }],
+      pagination: { page: 1, limit: 10, total: 1, pages: 1 },
+    })
+    cancelRagEvaluation.mockResolvedValue({ ...RUN, id: 'run-running', status: 'cancelled' })
+
+    const { unmount } = renderPage()
+    await screen.findByText('售后政策评测集')
+
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    await user.click(await screen.findByRole('button', { name: '确认取消' }))
+
+    await waitFor(() => expect(cancelRagEvaluation).toHaveBeenCalledWith('run-running'))
+    expect(await screen.findByRole('status')).toHaveTextContent('已取消')
+
+    unmount()
+    useAuthStore.setState({ user: { id: 'u2', role: 'viewer', name: 'V' } })
+    renderPage()
+    await screen.findByText('售后政策评测集')
+    expect(screen.queryByRole('button', { name: '取消' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+  })
+
+  it('重试失败时展示可读错误', async () => {
+    const user = userEvent.setup()
+    retryRagEvaluation.mockRejectedValue({ message: '该评测已存在重试运行' })
+    renderPage()
+    await screen.findByText('售后政策评测集')
+
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    await user.click(await screen.findByRole('button', { name: '确认重试' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('该评测已存在重试运行')
   })
 })

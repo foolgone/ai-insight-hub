@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canCancelRun,
+  canRetryRun,
   caseDiffMeta,
   caseKnownIssue,
   caseScore,
@@ -44,9 +46,26 @@ const AGGREGATE = {
 describe('ragEvaluation helpers', () => {
   it('状态映射与未知回退', () => {
     expect(runStatusMeta('completed')).toEqual({ label: '已完成', variant: 'success' })
+    expect(runStatusMeta('partial_failed')).toEqual({ label: '部分失败', variant: 'warning' })
     expect(runStatusMeta('unknown').label).toBe('unknown')
     expect(resultStatusMeta('invalid').variant).toBe('warning')
     expect(resultStatusMeta(undefined).label).toBe('未知')
+  })
+
+  it('取消与重试状态判定对齐后端状态机', () => {
+    expect(canCancelRun({ status: 'pending' })).toBe(true)
+    expect(canCancelRun({ status: 'queued' })).toBe(true)
+    expect(canCancelRun({ status: 'running' })).toBe(true)
+    expect(canCancelRun({ status: 'completed' })).toBe(false)
+    expect(canCancelRun(null)).toBe(false)
+
+    expect(canRetryRun({ status: 'failed', failed_items: 0 })).toBe(true)
+    expect(canRetryRun({ status: 'partial_failed', failed_items: 1 })).toBe(true)
+    expect(canRetryRun({ status: 'cancelled', failed_items: 0 })).toBe(true)
+    expect(canRetryRun({ status: 'completed', failed_items: 1 })).toBe(true)
+    expect(canRetryRun({ status: 'completed', failed_items: 0 })).toBe(false)
+    expect(canRetryRun({ status: 'running', failed_items: 2 })).toBe(false)
+    expect(canRetryRun(null)).toBe(false)
   })
 
   it('指标标签与均值（null 不伪装为 0）', () => {
