@@ -25,7 +25,7 @@ from app.models.qa_dataset import QaDataset, QaDatasetItem, QaDatasetVersion
 from app.models.rag import RagTrace
 from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
 from app.models.report import Report
-from app.models.security import ApiKey, AuditLog, Webhook
+from app.models.security import ApiKey, AuditLog, AuditOutbox, Webhook
 from app.models.task import Task
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -34,6 +34,7 @@ __all__ = [
     "AnalysisResult",
     "ApiKey",
     "AuditLog",
+    "AuditOutbox",
     "Base",
     "CleanedData",
     "DataSource",

@@ -80,6 +80,16 @@ celery_app.conf.update(
             "task": "tasks.recover_stale_rag_runs",
             "schedule": crontab(minute="*/10"),
         },
+        # M4-A PR-4b：审计 outbox 每 5 秒批量幂等投递至 audit_logs
+        "dispatch-audit-outbox": {
+            "task": "tasks.dispatch_audit_outbox",
+            "schedule": 5.0,
+        },
+        # M4-A PR-4b：每日 03:30 清理 30 天前已投递的 outbox 记录（绝不删 pending）
+        "purge-audit-outbox": {
+            "task": "tasks.purge_audit_outbox",
+            "schedule": crontab(hour=3, minute=30),
+        },
     },
 )
 
