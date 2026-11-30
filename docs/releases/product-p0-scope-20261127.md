@@ -10,7 +10,7 @@
 > | 阶段 | 状态 |
 > |---|---|
 > | P0-A | accepted |
-> | P0-B | **`accepted_with_waiver`（功能）**：owner 豁免独立人类测试；AI 全流程通过；人类可用性测试仍为 P1 |
+> | P0-B | **`accepted`**（2026-11-30）：AI 全流程通过，owner 确认人类可用性测试已完成（原 waiver 关闭） |
 > | P0-C | **`accepted`**（2026-11-30）：统一 Beta 提示、已知限制入口与演示话术；无后端/migration |
 > | 生产 migration | deferred / blocked |
 > | M1 | v1.2.5 beta / inactive |
@@ -83,8 +83,8 @@
 
 ## 3. P1（P0 验收后）
 
-- 人类可用性测试（真实非开发者 ≤30 分钟；外部客户演示/生产前必须补）；
-- 失败 Run 清理/重试按钮（retry/cancel API 已有）；
+- ~~人类可用性测试（真实非开发者 ≤30 分钟；外部客户演示/生产前必须补）~~（2026-11-30 owner 确认已完成）；
+- ~~失败 Run 清理/重试按钮（retry/cancel API 已有）~~（2026-11-30 已实现并合入）；
 - Dashboard / 质量 / 洞察页面 polish；
 - 一键 seed（管理员）与演示数据重置；
 - CSV 导入映射、数据集归档/删除策略（需后端评审）；
