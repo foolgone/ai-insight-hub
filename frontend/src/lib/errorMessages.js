@@ -30,6 +30,14 @@ const MESSAGES = {
   DATASOURCE_TYPE_NOT_FOUND: '数据源类型不存在',
   DATASOURCE_TYPE_INVALID: '数据源类型无效（标识重复或已被停用）',
   DATASOURCE_TYPE_IN_USE: '该类型仍被数据源使用，无法删除',
+  QA_DATASET_NOT_FOUND: '数据集不存在或无权访问',
+  QA_DATASET_IMMUTABLE: '已发布的数据集版本不可修改，请创建新版本',
+  QA_DATASET_IMPORT_INVALID: '导入数据校验失败，请检查错误明细',
+  QA_DATASET_NAME_EXISTS: '同名数据集已存在，请换一个名称',
+  RAG_TRACE_NOT_FOUND: 'RAG Trace 不存在或无权访问',
+  RAG_EVALUATION_NOT_FOUND: '评测任务或结果不存在或无权访问',
+  RAG_EVALUATION_INVALID: '评测请求不合法（版本为空、指标与模式不匹配等）',
+  RAG_EVALUATION_CONFLICT: '评测状态冲突（版本未发布、已有重试或已结束）',
   INTERNAL_ERROR: '服务器异常，请稍后重试',
 }
 
@@ -48,6 +56,14 @@ const PHASE2_MESSAGES = {
  */
 export function getErrorMessage(error) {
   if (!error) return '操作失败，请稍后重试'
+  const retryAfterSec = Number(error.retryAfter)
+  if (
+    (error.status === 429 || error.code === 'RATE_LIMIT_EXCEEDED') &&
+    Number.isFinite(retryAfterSec) &&
+    retryAfterSec > 0
+  ) {
+    return `请求过于频繁，请在 ${Math.ceil(retryAfterSec)} 秒后再试`
+  }
   if (error.code && MESSAGES[error.code]) return MESSAGES[error.code]
   if (error.code && PHASE2_MESSAGES[error.code]) return PHASE2_MESSAGES[error.code]
 

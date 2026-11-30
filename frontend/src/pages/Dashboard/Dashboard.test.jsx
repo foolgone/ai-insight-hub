@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Dashboard from './index'
+import { seedDemoData } from '../../api/demo'
 import { listDataSources } from '../../api/datasources'
 import { listTasks } from '../../api/tasks'
 import { listQualityResults } from '../../api/quality'
 import { listFaq } from '../../api/knowledge'
 import { listReports } from '../../api/reports'
+import { useAuthStore } from '../../stores/authStore'
 import { useDatasourceStore } from '../../stores/datasourceStore'
+
+vi.mock('../../api/demo', () => ({
+  seedDemoData: vi.fn(),
+  resetDemoData: vi.fn(),
+}))
 
 vi.mock('../../api/datasources', () => ({
   listDataSources: vi.fn(),
@@ -86,7 +94,10 @@ describe('DashboardPage', () => {
     listReports.mockResolvedValue({ items: [], pagination: { total: 2 } })
   })
 
-  afterEach(() => useDatasourceStore.setState({ currentId: null }))
+  afterEach(() => {
+    useDatasourceStore.setState({ currentId: null })
+    useAuthStore.setState({ user: null })
+  })
 
   it('渲染 4 张统计卡、趋势图、质量分布与最近任务', async () => {
     renderDashboard()
@@ -111,5 +122,41 @@ describe('DashboardPage', () => {
     renderDashboard()
 
     expect(await screen.findByText('尚未选择数据源')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '去数据源管理' })).toHaveAttribute(
+      'href',
+      '/data-sources'
+    )
+  })
+
+  it('管理员可触发初始化与重置演示数据；普通用户隐藏', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ user: { id: 'u1', role: 'tenant_admin', name: 'Admin' } })
+    seedDemoData.mockResolvedValue({
+      datasource_id: 'demo-ds-1',
+      datasource_name: '电商客服示例数据集（演示）',
+      reset: false,
+      dialogues: 3,
+      analyses: 1,
+      faqs: 4,
+      reports: 1,
+    })
+
+    const { unmount } = renderDashboard()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+
+    await user.click(screen.getByRole('button', { name: '初始化演示数据' }))
+    await user.click(await screen.findByRole('button', { name: '确认初始化' }))
+    await waitFor(() => expect(seedDemoData).toHaveBeenCalledWith({ reset: false }))
+
+    await user.click(screen.getByRole('button', { name: '重置演示数据' }))
+    await user.click(await screen.findByRole('button', { name: '确认重置' }))
+    await waitFor(() => expect(seedDemoData).toHaveBeenCalledWith({ reset: true }))
+
+    unmount()
+    useAuthStore.setState({ user: { id: 'u2', role: 'user', name: 'Normal' } })
+    renderDashboard()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    expect(screen.queryByRole('button', { name: '初始化演示数据' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重置演示数据' })).toBeNull()
   })
 })

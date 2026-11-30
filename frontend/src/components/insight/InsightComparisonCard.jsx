@@ -26,8 +26,16 @@ function formatDelta(value, suffix = '') {
   )
 }
 
+const RUN_STATUS_LABELS = {
+  completed: '已完成',
+  running: '运行中',
+  pending: '排队中',
+  failed: '失败',
+}
+
 function runLabel(run) {
-  return `${formatDateTime(run.completed_at || run.created_at)} · ${run.status}`
+  const statusText = RUN_STATUS_LABELS[run.status] || run.status
+  return `${formatDateTime(run.completed_at || run.created_at)} · ${statusText}`
 }
 
 /**
@@ -96,6 +104,13 @@ export function InsightComparisonCard({ datasourceId = null }) {
         <p role="alert" className="mt-3 text-sm text-error-600">
           洞察批次加载失败
         </p>
+      ) : effectiveBase && effectiveTarget && effectiveBase === effectiveTarget ? (
+        <p
+          role="status"
+          className="mt-3 rounded border border-warning-500/30 bg-warning-50 p-3 text-xs text-warning-800"
+        >
+          当前基线与对比选择了同一批次，请选择两个不同批次以查看变化。
+        </p>
       ) : compareQuery.isError ? (
         <AsyncState error={compareQuery.error} onRetry={() => compareQuery.refetch()} />
       ) : compareQuery.isLoading ? (
@@ -147,25 +162,33 @@ export function InsightComparisonCard({ datasourceId = null }) {
                 <Badge variant="warning" size="sm">
                   新增 {compareQuery.data.pain_points_added.length}
                 </Badge>
-                <ul className="mt-1 list-inside list-disc text-gray-700">
-                  {compareQuery.data.pain_points_added.slice(0, 5).map(item => (
-                    <li key={item} className="truncate">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
+                {compareQuery.data.pain_points_added.length === 0 ? (
+                  <p className="mt-1 text-xs text-gray-400">无新增痛点</p>
+                ) : (
+                  <ul className="mt-1 list-inside list-disc text-gray-700">
+                    {compareQuery.data.pain_points_added.slice(0, 5).map(item => (
+                      <li key={item} className="truncate">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <div>
                 <Badge variant="success" size="sm">
                   消失 {compareQuery.data.pain_points_removed.length}
                 </Badge>
-                <ul className="mt-1 list-inside list-disc text-gray-700">
-                  {compareQuery.data.pain_points_removed.slice(0, 5).map(item => (
-                    <li key={item} className="truncate">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
+                {compareQuery.data.pain_points_removed.length === 0 ? (
+                  <p className="mt-1 text-xs text-gray-400">无消失痛点</p>
+                ) : (
+                  <ul className="mt-1 list-inside list-disc text-gray-700">
+                    {compareQuery.data.pain_points_removed.slice(0, 5).map(item => (
+                      <li key={item} className="truncate">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           </div>

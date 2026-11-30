@@ -1,0 +1,138 @@
+{
+  "tester": "AI agent (owner-authorized; not human acceptance)",
+  "environment": {
+    "db": "aiinsight_demo",
+    "rate_limit": true,
+    "rag": "mock",
+    "flag": false
+  },
+  "started_at": "2026-11-29T10:07:50.410Z",
+  "steps": [
+    {
+      "name": "登录",
+      "started_at": "2026-11-29T10:07:51.133Z",
+      "t": 1795946871133,
+      "ended_at": "2026-11-29T10:07:53.593Z",
+      "seconds": 2
+    },
+    {
+      "name": "7 项空状态 CTA",
+      "started_at": "2026-11-29T10:07:53.593Z",
+      "t": 1795946873593,
+      "ended_at": "2026-11-29T10:07:57.545Z",
+      "seconds": 4
+    },
+    {
+      "name": "数据源创建与上传",
+      "started_at": "2026-11-29T10:07:57.545Z",
+      "t": 1795946877545,
+      "ended_at": "2026-11-29T10:07:58.802Z",
+      "seconds": 1
+    },
+    {
+      "name": "清洗完成自动刷新",
+      "started_at": "2026-11-29T10:07:58.802Z",
+      "t": 1795946878802,
+      "ended_at": "2026-11-29T10:08:05.498Z",
+      "seconds": 7
+    },
+    {
+      "name": "质量评估自动刷新",
+      "started_at": "2026-11-29T10:08:05.498Z",
+      "t": 1795946885498,
+      "ended_at": "2026-11-29T10:08:26.686Z",
+      "seconds": 21
+    },
+    {
+      "name": "知识提取自动刷新",
+      "started_at": "2026-11-29T10:08:26.686Z",
+      "t": 1795946906686,
+      "ended_at": "2026-11-29T10:08:55.608Z",
+      "seconds": 29
+    },
+    {
+      "name": "数据集创建/导入/发布",
+      "started_at": "2026-11-29T10:08:55.608Z",
+      "t": 1795946935608,
+      "ended_at": "2026-11-29T10:08:56.935Z",
+      "seconds": 1
+    },
+    {
+      "name": "Run1 top_k=3",
+      "started_at": "2026-11-29T10:08:56.967Z",
+      "t": 1795946936967,
+      "ended_at": "2026-11-29T10:08:57.304Z",
+      "seconds": 0,
+      "top_k": 3
+    },
+    {
+      "name": "Run2 top_k=5",
+      "started_at": "2026-11-29T10:09:12.615Z",
+      "t": 1795946952615,
+      "ended_at": "2026-11-29T10:09:12.845Z",
+      "seconds": 0,
+      "top_k": 5
+    },
+    {
+      "name": "对比与 CSV",
+      "started_at": "2026-11-29T10:09:28.210Z",
+      "t": 1795946968210,
+      "ended_at": "2026-11-29T10:09:29.032Z",
+      "seconds": 1
+    },
+    {
+      "name": "报告与下载",
+      "started_at": "2026-11-29T10:09:29.032Z",
+      "t": 1795946969032,
+      "ended_at": "2026-11-29T10:09:29.736Z",
+      "seconds": 1
+    },
+    {
+      "name": "Beta 提示",
+      "started_at": "2026-11-29T10:09:29.736Z",
+      "t": 1795946969736,
+      "ended_at": "2026-11-29T10:09:29.853Z",
+      "seconds": 0
+    }
+  ],
+  "ids": {
+    "datasource_name": "P0B AI 全流程数据源 mx1oea2y",
+    "run1_id": "3b2aaaae-cf78-46e3-bbac-1b0380399896",
+    "run1_top_k": 3,
+    "run2_id": "67b74a02-d8c6-45a7-84bd-211cc2ece1fd",
+    "run2_top_k": 5,
+    "report_id": "7d2781d9-e44f-433e-8e73-8e77daefbdd1"
+  },
+  "screenshots": [
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\01-empty-cleaning.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\02-cleaning-cta-drawer.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\03-empty-quality.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\05-empty-knowledge.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\07-empty-reports.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\09-empty-qa.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\10-qa-cta-modal.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\11-empty-rag.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\12-rag-cta-modal.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\13-empty-compare.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\14-datasource-form.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\15-cleaning-auto-refresh.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\16-quality-auto-refresh.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\17-knowledge-auto-refresh.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\18-dataset-created.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\19-imported-5.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\20-published.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\21-run1-completed.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\22-both-runs-completed.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\23-compare.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\24-report.png",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\25-beta.png"
+  ],
+  "downloads": [
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\compare.csv",
+    "C:\\Users\\The Fool\\AppData\\Local\\Temp\\opencode\\p0b-ai-full-20261129\\report.md"
+  ],
+  "blockers": [],
+  "finished_at": "2026-11-29T10:09:29.853Z",
+  "total_seconds": 99,
+  "result": "AI_FULL_FLOW_PASSED"
+}

@@ -6,9 +6,11 @@ import { useTasksQuery } from './useTasks'
 import { useQualityResultsQuery } from './useQuality'
 import { listFaq } from '../api/knowledge'
 import { listReports } from '../api/reports'
+import { pollIntervalWithRateLimit } from '../lib/polling'
 import { countQualityLevels } from '../lib/quality'
 
 const REFRESH_INTERVAL = 30000
+const dashboardPollInterval = query => pollIntervalWithRateLimit(REFRESH_INTERVAL, query)
 
 /**
  * Dashboard 聚合数据（F-301）：4 卡 + 7 天趋势 + 质量分布（D-F21）+ 最近任务。
@@ -17,28 +19,28 @@ const REFRESH_INTERVAL = 30000
 export function useDashboard(datasourceId) {
   const datasourcesQuery = useDataSourcesQuery(
     { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: REFRESH_INTERVAL }
+    { refetchInterval: dashboardPollInterval }
   )
   const tasksQuery = useTasksQuery(
     { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: REFRESH_INTERVAL }
+    { refetchInterval: dashboardPollInterval }
   )
   const qualityQuery = useQualityResultsQuery(
     datasourceId,
     { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: REFRESH_INTERVAL }
+    { refetchInterval: dashboardPollInterval }
   )
   const faqQuery = useQuery({
     queryKey: ['dashboard', 'faq', datasourceId],
     queryFn: () => listFaq(datasourceId, { page: 1, limit: 1 }),
     enabled: Boolean(datasourceId),
-    refetchInterval: REFRESH_INTERVAL,
+    refetchInterval: dashboardPollInterval,
   })
   const reportsQuery = useQuery({
     queryKey: ['dashboard', 'reports', datasourceId],
     queryFn: () => listReports(datasourceId, { page: 1, limit: 1 }),
     enabled: Boolean(datasourceId),
-    refetchInterval: REFRESH_INTERVAL,
+    refetchInterval: dashboardPollInterval,
   })
 
   const stats = useMemo(
