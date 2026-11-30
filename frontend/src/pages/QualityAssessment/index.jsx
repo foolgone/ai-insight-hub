@@ -202,14 +202,20 @@ export default function QualityAssessment() {
             <span>
               平均分：
               <span className="font-semibold text-gray-900">
-                {Number(summary?.avg_overall_score ?? 0).toFixed(1)}
+                {(summary?.total ?? 0) > 0
+                  ? Number(summary?.avg_overall_score ?? 0).toFixed(1)
+                  : '—'}
               </span>
             </span>
-            <span>
+            <span className="inline-flex items-center gap-1.5">
               待复核：
-              <span className="font-semibold text-gray-900">
-                {summary?.needs_review_count ?? 0}
-              </span>
+              {(summary?.needs_review_count ?? 0) > 0 ? (
+                <Badge variant="warning" size="sm">
+                  {summary.needs_review_count}
+                </Badge>
+              ) : (
+                <span className="font-semibold text-gray-900">0</span>
+              )}
             </span>
             <span>
               样本总数：<span className="font-semibold text-gray-900">{summary?.total ?? 0}</span>

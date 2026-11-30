@@ -122,6 +122,10 @@ describe('DashboardPage', () => {
     renderDashboard()
 
     expect(await screen.findByText('尚未选择数据源')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '去数据源管理' })).toHaveAttribute(
+      'href',
+      '/data-sources'
+    )
   })
 
   it('管理员可触发初始化与重置演示数据；普通用户隐藏', async () => {
