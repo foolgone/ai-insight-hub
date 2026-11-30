@@ -351,4 +351,76 @@ describe('QaDatasetsPage', () => {
     expect(screen.queryByRole('button', { name: '编辑 Q1' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除 Q1' })).toBeNull()
   })
+
+  it('编辑条目支持新增、校验并保存 gold_evidence', async () => {
+    const user = userEvent.setup()
+    updateQaDatasetItem.mockResolvedValue({ id: 'i1', item_key: 'Q1' })
+    renderPage()
+    await screen.findByText('退款多久到账？')
+
+    await user.click(screen.getByRole('button', { name: '编辑 Q1' }))
+    await user.click(screen.getByRole('button', { name: '新增证据' }))
+
+    const textInputs = screen.getAllByPlaceholderText('输入原文摘录（至少 10 个字符）')
+    const evidenceInput = textInputs[textInputs.length - 1]
+    await user.type(evidenceInput, '太短')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/证据正文至少需要 10 个字符/)
+
+    await user.clear(evidenceInput)
+    await user.type(evidenceInput, '补充的售后退款规则说明原文内容超过十个字。')
+    const docInputs = screen.getAllByPlaceholderText('doc-refund')
+    const pageInputs = screen.getAllByPlaceholderText('1')
+    await user.type(docInputs[docInputs.length - 1], 'doc-2')
+    await user.type(pageInputs[pageInputs.length - 1], '3')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() =>
+      expect(updateQaDatasetItem).toHaveBeenCalledWith(
+        'ds-a',
+        'v2',
+        'i1',
+        expect.objectContaining({
+          gold_evidence: expect.arrayContaining([
+            expect.objectContaining({
+              evidence_text: '补充的售后退款规则说明原文内容超过十个字。',
+              document_id: 'doc-2',
+              page_number: 3,
+            }),
+          ]),
+        })
+      )
+    )
+  })
+
+  it('导入弹窗支持 CSV 切换、自动列映射并导入', async () => {
+    const user = userEvent.setup()
+    importQaDatasetItems.mockResolvedValue({ imported: 1, total_items: 2 })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '导入 JSON' }))
+    await user.click(screen.getByRole('tab', { name: 'CSV 导入（列映射）' }))
+    await user.click(screen.getByRole('button', { name: '填入模板' }))
+
+    expect(screen.getByText(/识别到 10 列，共 1 条数据/)).toBeInTheDocument()
+    expect(screen.getByLabelText('映射 item_key')).toHaveValue('item_key')
+    expect(screen.getByLabelText('映射 query')).toHaveValue('query')
+
+    await user.click(screen.getByRole('button', { name: '校验并导入' }))
+
+    await waitFor(() =>
+      expect(importQaDatasetItems).toHaveBeenCalledWith('ds-a', 'v2', [
+        expect.objectContaining({
+          item_key: 'Q001',
+          query: '退款多久到账？',
+          gold_evidence: [
+            expect.objectContaining({
+              evidence_text: '退款将在审核通过后 3-5 个工作日内原路退回。',
+              document_id: 'doc-refund',
+              page_number: 1,
+            }),
+          ],
+        }),
+      ])
+    )
+  })
 })
