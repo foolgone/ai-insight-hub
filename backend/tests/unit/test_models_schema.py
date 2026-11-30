@@ -21,6 +21,7 @@ EXPECTED_TABLES = {
     "tasks",
     "api_keys",
     "audit_logs",
+    "audit_outbox",
     "webhooks",
     "prompt_versions",
     "prompt_usage_logs",
@@ -45,7 +46,7 @@ def _table(name: str):
 
 def test_all_tables_registered() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 25
+    assert len(Base.metadata.tables) == 26
 
 
 @pytest.mark.parametrize(
