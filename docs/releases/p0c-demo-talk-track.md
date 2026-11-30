@@ -1,6 +1,6 @@
 # P0-C Beta / known issues 演示话术
 
-> 状态：`implementation_ready / pending_review`
+> 状态：`accepted`（2026-11-30，owner 签收；lint / vitest 9 passed / vite build 通过）
 > 范围：前端文案 + 演示话术；**不新增后端、不新增 migration**。
 > 目标：RAG 列表、Run 详情、对比页、报告提示口径一致；演示不夸大、不承诺 target 通过率。
 

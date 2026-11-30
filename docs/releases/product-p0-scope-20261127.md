@@ -11,7 +11,7 @@
 > |---|---|
 > | P0-A | accepted |
 > | P0-B | **`accepted_with_waiver`（功能）**：owner 豁免独立人类测试；AI 全流程通过；人类可用性测试仍为 P1 |
-> | P0-C | **`implementation_ready / pending_review`**：统一 Beta 提示、已知限制入口与演示话术；无后端/migration |
+> | P0-C | **`accepted`**（2026-11-30）：统一 Beta 提示、已知限制入口与演示话术；无后端/migration |
 > | 生产 migration | deferred / blocked |
 > | M1 | v1.2.5 beta / inactive |
 >
