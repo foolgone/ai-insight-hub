@@ -8,13 +8,13 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.models import RagEvaluationResult, RagEvaluationRun
+from app.models import RagEvaluationResult, RagEvaluationRun, Task
 from app.repositories.pagination import paginate
 from app.schemas.base import Pagination
 
@@ -96,6 +96,57 @@ async def list_stale_runs(
         .order_by(RagEvaluationRun.last_heartbeat_at)
     )
     return list(rows.scalars().all())
+
+
+async def mark_stale_run_failed(
+    session: AsyncSession,
+    *,
+    run_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    cutoff: Any,
+    completed_at: Any,
+) -> int:
+    """按 tenant 谓词原子回收超时 Run；tenant 不匹配或状态已变化时影响 0 行。"""
+    result = await session.execute(
+        update(RagEvaluationRun)
+        .where(
+            RagEvaluationRun.id == run_id,
+            RagEvaluationRun.tenant_id == tenant_id,
+            RagEvaluationRun.status == "running",
+            RagEvaluationRun.last_heartbeat_at.is_not(None),
+            RagEvaluationRun.last_heartbeat_at < cutoff,
+        )
+        .values(
+            status="failed",
+            error_message="stale_worker",
+            completed_at=completed_at,
+        )
+    )
+    return int(result.rowcount or 0)
+
+
+async def mark_stale_task_failed(
+    session: AsyncSession,
+    *,
+    task_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    completed_at: Any,
+) -> int:
+    """按 tenant 谓词原子将超时 Run 关联的 Task 标记为 failed。"""
+    result = await session.execute(
+        update(Task)
+        .where(
+            Task.id == task_id,
+            Task.tenant_id == tenant_id,
+            Task.status.in_(("pending", "running")),
+        )
+        .values(
+            status="failed",
+            error_message="worker heartbeat timeout",
+            completed_at=completed_at,
+        )
+    )
+    return int(result.rowcount or 0)
 
 
 async def list_runs_for_summary(
@@ -247,6 +298,8 @@ __all__ = [
     "list_runs",
     "list_runs_for_summary",
     "list_stale_runs",
+    "mark_stale_run_failed",
+    "mark_stale_task_failed",
     "results_for_item",
     "results_for_run",
 ]

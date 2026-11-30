@@ -902,12 +902,14 @@ async def summary(
 
 
 async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = None) -> int:
-    """回收心跳超时的 Run。
+    """回收心跳超时的 Run（M4-A PR-4a：平台级只读扫描 + 按 run.tenant_id 显式更新）。
 
     先用 **Run 级 advisory lock** 确认 Worker 真的不在了：锁被占用说明 Worker 仍存活
     （只是心跳落后），不得标记 failed，否则会和正在执行的 Worker 互相覆盖。
-    抢到锁后再次确认状态/心跳（防止 worker 在查询与抢锁之间正常结束）。
+    抢到锁后用带 ``tenant_id`` 谓词的条件 UPDATE 原子落库；单条失败独立记录，不中断其他 Run。
     """
+    from app.core.tenancy import system_context
+
     cutoff = (now or _now_naive()) - timedelta(seconds=settings.RAG_EVAL_STALE_SECONDS)
     stale = await repo.list_stale_runs(session, heartbeat_before=cutoff)
     recovered = 0
@@ -915,31 +917,46 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
         lock = AdvisoryLock.for_run(run.id)
         if not await lock.acquire():
             logger.info(
-                "rag evaluation stale but still locked, skip run={} last_heartbeat={}",
+                "rag evaluation stale but still locked, skip run={} tenant={} last_heartbeat={}",
                 run.id,
+                run.tenant_id,
                 run.last_heartbeat_at,
             )
             continue
         try:
-            await session.refresh(run)
-            if run.status != RUN_RUNNING:
+            ctx = system_context(run.tenant_id, actor_user_id=run.user_id)
+            completed_at = _now_naive()
+            updated_runs = await repo.mark_stale_run_failed(
+                session,
+                run_id=run.id,
+                tenant_id=ctx.tenant_id,
+                cutoff=cutoff,
+                completed_at=completed_at,
+            )
+            if updated_runs != 1:
                 continue
-            if run.last_heartbeat_at is None or run.last_heartbeat_at >= cutoff:
-                continue
-            run.status = RUN_FAILED
-            run.error_message = "stale_worker"
-            run.completed_at = _now_naive()
             if run.task_id is not None:
-                task = await session.get(Task, run.task_id)
-                if task is not None and task.status in ("pending", "running"):
-                    task.status = "failed"
-                    task.error_message = "worker heartbeat timeout"
-                    task.completed_at = _now_naive()
+                await repo.mark_stale_task_failed(
+                    session,
+                    task_id=run.task_id,
+                    tenant_id=ctx.tenant_id,
+                    completed_at=completed_at,
+                )
             recovered += 1
             logger.warning(
-                "rag evaluation stale run={} last_heartbeat={}",
+                "rag evaluation stale recovered scope=system tenant={} run={} task={} "
+                "last_heartbeat={}",
+                ctx.tenant_id,
                 run.id,
+                run.task_id,
                 run.last_heartbeat_at,
+            )
+        except Exception as exc:  # noqa: BLE001 - 单条失败隔离，不影响其他租户 Run 回收
+            logger.error(
+                "rag evaluation stale recovery failed scope=system tenant={} run={} error={}",
+                run.tenant_id,
+                run.id,
+                exc,
             )
         finally:
             await lock.release()
