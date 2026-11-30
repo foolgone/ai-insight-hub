@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.models import QaDataset, QaDatasetItem, QaDatasetVersion
+from app.models import (
+    QaDataset,
+    QaDatasetItem,
+    QaDatasetVersion,
+    RagEvaluationResult,
+    RagEvaluationRun,
+)
 from app.repositories.pagination import paginate
 from app.schemas.base import Pagination
 
@@ -208,6 +214,53 @@ async def update_version_counts(
     await session.flush()
 
 
+async def has_evaluation_refs_for_version(session: AsyncSession, version_id: uuid.UUID) -> bool:
+    """检查版本或其条目是否被 RAG 评测 Run / Result 引用（受 ON DELETE RESTRICT 保护）。"""
+    run_exists = await session.scalar(
+        select(RagEvaluationRun.id)
+        .where(RagEvaluationRun.dataset_version_id == version_id)
+        .limit(1)
+    )
+    if run_exists is not None:
+        return True
+    result_exists = await session.scalar(
+        select(RagEvaluationResult.id)
+        .join(QaDatasetItem, RagEvaluationResult.dataset_item_id == QaDatasetItem.id)
+        .where(QaDatasetItem.version_id == version_id)
+        .limit(1)
+    )
+    return result_exists is not None
+
+
+async def has_evaluation_refs_for_dataset(session: AsyncSession, dataset_id: uuid.UUID) -> bool:
+    """检查数据集下任一版本或其条目是否被 RAG 评测 Run / Result 引用。"""
+    version_ids = select(QaDatasetVersion.id).where(QaDatasetVersion.dataset_id == dataset_id)
+    run_exists = await session.scalar(
+        select(RagEvaluationRun.id)
+        .where(RagEvaluationRun.dataset_version_id.in_(version_ids))
+        .limit(1)
+    )
+    if run_exists is not None:
+        return True
+    result_exists = await session.scalar(
+        select(RagEvaluationResult.id)
+        .join(QaDatasetItem, RagEvaluationResult.dataset_item_id == QaDatasetItem.id)
+        .where(QaDatasetItem.version_id.in_(version_ids))
+        .limit(1)
+    )
+    return result_exists is not None
+
+
+async def delete_version(session: AsyncSession, version: QaDatasetVersion) -> None:
+    await session.delete(version)
+    await session.flush()
+
+
+async def delete_dataset(session: AsyncSession, dataset: QaDataset) -> None:
+    await session.delete(dataset)
+    await session.flush()
+
+
 __all__: list[str] = [
     "ITEM_SORTABLE",
     "SORTABLE",
@@ -218,12 +271,16 @@ __all__: list[str] = [
     "count_with_evidence",
     "counts_by_category",
     "counts_by_split",
+    "delete_dataset",
     "delete_item",
+    "delete_version",
     "existing_item_keys",
     "get_dataset",
     "get_dataset_by_name",
     "get_item",
     "get_version",
+    "has_evaluation_refs_for_dataset",
+    "has_evaluation_refs_for_version",
     "list_all_items",
     "list_datasets",
     "list_items",

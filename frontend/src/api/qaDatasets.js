@@ -38,6 +38,19 @@ export async function publishQaDatasetVersion(datasetId, versionId) {
   return data
 }
 
+export async function archiveQaDatasetVersion(datasetId, versionId) {
+  const { data } = await apiClient.post(endpoints.qaDatasets.archive(datasetId, versionId))
+  return data
+}
+
+export async function deleteQaDatasetVersion(datasetId, versionId) {
+  await apiClient.delete(endpoints.qaDatasets.version(datasetId, versionId))
+}
+
+export async function deleteQaDataset(datasetId) {
+  await apiClient.delete(endpoints.qaDatasets.byId(datasetId))
+}
+
 export async function listQaDatasetItems(datasetId, versionId, params = {}) {
   const { data } = await apiClient.get(endpoints.qaDatasets.items(datasetId, versionId), {
     params,

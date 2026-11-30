@@ -321,6 +321,89 @@ async def publish_version(
     return version
 
 
+async def archive_version(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> QaDatasetVersion:
+    """将已发布版本归档（published -> archived），归档后不可新建评测，历史评测保留。"""
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    version = await _version_or_404(session, dataset, version_id)
+    if version.status == DRAFT:
+        raise QaDatasetImmutableError(
+            "草稿版本无需归档，可直接修改或删除",
+            details={"version_id": str(version.id), "status": version.status},
+        )
+    if version.status == ARCHIVED:
+        raise QaDatasetImmutableError(
+            "该版本已处于归档状态",
+            details={"version_id": str(version.id), "status": version.status},
+        )
+
+    version.status = ARCHIVED
+    await session.flush()
+    await session.refresh(version)
+    logger.info("qa dataset version archived dataset={} version={}", dataset.id, version.id)
+    return version
+
+
+async def delete_version(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> None:
+    """删除草稿版本（仅允许 draft 且未被评测 Run/结果引用）。"""
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    version = await _version_or_404(session, dataset, version_id)
+    if version.status != DRAFT:
+        raise QaDatasetImmutableError(
+            "已发布或已归档版本不可删除，请改用版本归档",
+            details={"version_id": str(version.id), "status": version.status},
+        )
+    if await repo.has_evaluation_refs_for_version(session, version.id):
+        raise QaDatasetImmutableError(
+            "该版本已被评测记录引用，无法删除",
+            details={"version_id": str(version.id)},
+        )
+    try:
+        await repo.delete_version(session, version)
+    except IntegrityError as exc:
+        # 并发下命中外键 RESTRICT：立即抛领域异常，交由 get_db 统一 rollback，不再操作当前 session
+        raise QaDatasetImmutableError(
+            "该版本已被评测记录引用，无法删除",
+            details={"version_id": str(version.id)},
+        ) from exc
+    logger.info("qa dataset version deleted dataset={} version={}", dataset.id, version.id)
+
+
+async def delete_dataset(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+) -> None:
+    """删除未被任何评测记录引用的数据集（级联删除其版本与条目）。"""
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    if await repo.has_evaluation_refs_for_dataset(session, dataset.id):
+        raise QaDatasetImmutableError(
+            "数据集已被评测记录引用，请改用版本归档",
+            details={"dataset_id": str(dataset.id)},
+        )
+    try:
+        await repo.delete_dataset(session, dataset)
+    except IntegrityError as exc:
+        # 并发下命中外键 RESTRICT：立即抛领域异常，交由 get_db 统一 rollback，不再操作当前 session
+        raise QaDatasetImmutableError(
+            "数据集已被评测记录引用，请改用版本归档",
+            details={"dataset_id": str(dataset.id)},
+        ) from exc
+    logger.info("qa dataset deleted dataset={}", dataset.id)
+
+
 # --------------------------------------------------------------------------- 导入
 
 
@@ -598,14 +681,18 @@ def _now_naive():  # noqa: ANN202 - 与其它 service 保持一致
 
 
 __all__ = [
+    "ARCHIVED",
     "CHECKSUM_FIELDS",
     "DRAFT",
     "PUBLISHED",
+    "archive_version",
     "canonical_item",
     "compute_checksum",
     "create_dataset",
     "create_version",
+    "delete_dataset",
     "delete_item",
+    "delete_version",
     "get_dataset_detail",
     "get_item",
     "import_items",

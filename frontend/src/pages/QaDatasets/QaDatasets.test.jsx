@@ -5,9 +5,12 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import QaDatasets from './index'
 import {
+  archiveQaDatasetVersion,
   createQaDataset,
   createQaDatasetVersion,
+  deleteQaDataset,
   deleteQaDatasetItem,
+  deleteQaDatasetVersion,
   getQaDataset,
   getQaDatasetStats,
   importQaDatasetItems,
@@ -16,6 +19,7 @@ import {
   publishQaDatasetVersion,
   updateQaDatasetItem,
 } from '../../api/qaDatasets'
+import { notify } from '../../lib/toast'
 import { useAuthStore } from '../../stores/authStore'
 
 vi.mock('../../api/qaDatasets', () => ({
@@ -25,6 +29,9 @@ vi.mock('../../api/qaDatasets', () => ({
   createQaDatasetVersion: vi.fn(),
   importQaDatasetItems: vi.fn(),
   publishQaDatasetVersion: vi.fn(),
+  archiveQaDatasetVersion: vi.fn(),
+  deleteQaDatasetVersion: vi.fn(),
+  deleteQaDataset: vi.fn(),
   listQaDatasetItems: vi.fn(),
   updateQaDatasetItem: vi.fn(),
   deleteQaDatasetItem: vi.fn(),
@@ -350,6 +357,9 @@ describe('QaDatasetsPage', () => {
     expect(screen.queryByRole('button', { name: '导入 JSON' })).toBeNull()
     expect(screen.queryByRole('button', { name: '编辑 Q1' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除 Q1' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '删除数据集' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '删除草稿' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '归档版本' })).toBeNull()
   })
 
   it('编辑条目支持新增、校验并保存 gold_evidence', async () => {
@@ -422,5 +432,72 @@ describe('QaDatasetsPage', () => {
         }),
       ])
     )
+  })
+
+  it('已发布版本支持确认归档', async () => {
+    const user = userEvent.setup()
+    getQaDataset.mockResolvedValue({ ...DATASET, versions: [VERSION_PUBLISHED] })
+    archiveQaDatasetVersion.mockResolvedValue({ ...VERSION_PUBLISHED, status: 'archived' })
+    renderPage()
+    await screen.findByText('已发布 · 不可变')
+
+    await user.click(screen.getByRole('button', { name: '归档版本' }))
+    await user.click(await screen.findByRole('button', { name: '确认归档' }))
+
+    await waitFor(() => expect(archiveQaDatasetVersion).toHaveBeenCalledWith('ds-a', 'v1'))
+  })
+
+  it('草稿版本支持确认删除', async () => {
+    const user = userEvent.setup()
+    deleteQaDatasetVersion.mockResolvedValue(undefined)
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: '删除草稿' }))
+    await user.click(await screen.findByRole('button', { name: '确认删除' }))
+
+    await waitFor(() => expect(deleteQaDatasetVersion).toHaveBeenCalledWith('ds-a', 'v2'))
+  })
+
+  it('删除当前选中数据集后清空选中态并切到剩余首项；409 冲突展示后端细分原因', async () => {
+    const user = userEvent.setup()
+    const errorSpy = vi.spyOn(notify, 'error').mockImplementation(() => {})
+    const datasetB = { ...DATASET, id: 'ds-b', name: '物流政策评测集' }
+    listQaDatasets.mockResolvedValueOnce({
+      items: [DATASET, datasetB],
+      pagination: { page: 1, limit: 20, total: 2, pages: 1 },
+    })
+    listQaDatasets.mockResolvedValue({
+      items: [datasetB],
+      pagination: { page: 1, limit: 20, total: 1, pages: 1 },
+    })
+    getQaDataset.mockImplementation(async id =>
+      id === 'ds-b'
+        ? { ...datasetB, versions: [] }
+        : { ...DATASET, versions: [VERSION_DRAFT, VERSION_PUBLISHED] }
+    )
+
+    // 先验证 409 细分提示不被 errorMessages 默认文案覆盖
+    deleteQaDataset.mockRejectedValueOnce({
+      status: 409,
+      code: 'QA_DATASET_IMMUTABLE',
+      message: '数据集已被评测记录引用，请改用版本归档',
+    })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '删除数据集' }))
+    await user.click(await screen.findByRole('button', { name: '确认删除' }))
+    await waitFor(() =>
+      expect(errorSpy).toHaveBeenCalledWith('数据集已被评测记录引用，请改用版本归档')
+    )
+
+    // 再验证删除成功后清空选中态并切换到 ds-b，不再请求已删 ds-a
+    deleteQaDataset.mockResolvedValueOnce(undefined)
+    getQaDataset.mockClear()
+    await user.click(screen.getByRole('button', { name: '删除数据集' }))
+    await user.click(await screen.findByRole('button', { name: '确认删除' }))
+
+    await waitFor(() => expect(deleteQaDataset).toHaveBeenCalledWith('ds-a'))
+    await waitFor(() => expect(getQaDataset).toHaveBeenCalledWith('ds-b'))
+    expect(getQaDataset).not.toHaveBeenCalledWith('ds-a')
+    errorSpy.mockRestore()
   })
 })

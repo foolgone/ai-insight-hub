@@ -329,6 +329,55 @@ async def delete_item(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.delete(
+    "/{dataset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="删除未被评测引用的数据集",
+)
+async def delete_dataset(
+    dataset_id: uuid.UUID,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await qa_dataset_service.delete_dataset(session, user=user, dataset_id=dataset_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{dataset_id}/versions/{version_id}/archive",
+    response_model=QaDatasetVersionRead,
+    response_model_by_alias=False,
+    summary="归档已发布版本（归档后不可新建评测）",
+)
+async def archive_version(
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> QaDatasetVersionRead:
+    version = await qa_dataset_service.archive_version(
+        session, user=user, dataset_id=dataset_id, version_id=version_id
+    )
+    return QaDatasetVersionRead.model_validate(version)
+
+
+@router.delete(
+    "/{dataset_id}/versions/{version_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="删除草稿版本",
+)
+async def delete_version(
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await qa_dataset_service.delete_version(
+        session, user=user, dataset_id=dataset_id, version_id=version_id
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # --------------------------------------------------------------------------- 统计
 
 

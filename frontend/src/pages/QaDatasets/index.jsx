@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  LuArchive,
   LuChevronRight,
   LuFileText,
   LuFlaskConical,
@@ -27,7 +28,12 @@ import { CreateVersionModal } from '../../components/qaDataset/CreateVersionModa
 import { EditItemModal } from '../../components/qaDataset/EditItemModal'
 import { ImportItemsModal } from '../../components/qaDataset/ImportItemsModal'
 import { PublishVersionModal } from '../../components/qaDataset/PublishVersionModal'
-import { deleteQaDatasetItem } from '../../api/qaDatasets'
+import {
+  archiveQaDatasetVersion,
+  deleteQaDataset,
+  deleteQaDatasetItem,
+  deleteQaDatasetVersion,
+} from '../../api/qaDatasets'
 import {
   qaDatasetKeys,
   useQaDatasetItemsQuery,
@@ -172,13 +178,59 @@ export default function QaDatasets() {
     notify.success('条目已更新')
   }
 
+  const qaDatasetActionError = err => {
+    // QA_DATASET_IMMUTABLE 在不同操作下细分原因不同，优先展示后端具体说明
+    if (err?.code === 'QA_DATASET_IMMUTABLE' && err?.message) {
+      return err.message
+    }
+    return getErrorMessage(err)
+  }
+
   const handleDeleteItem = async item => {
     try {
       await deleteQaDatasetItem(selectedId, selectedVersionId, item.id)
       await Promise.all([itemsQuery.refetch(), statsQuery.refetch(), detailQuery.refetch()])
       notify.success(`已删除条目 ${item.item_key}`)
     } catch (err) {
-      notify.error(getErrorMessage(err))
+      notify.error(qaDatasetActionError(err))
+    }
+  }
+
+  const handleArchiveVersion = async version => {
+    try {
+      const archived = await archiveQaDatasetVersion(selectedId, version.id)
+      await Promise.all([detailQuery.refetch(), statsQuery.refetch()])
+      notify.success(`v${archived.version} 已归档，不可再发起新评测`)
+    } catch (err) {
+      notify.error(qaDatasetActionError(err))
+    }
+  }
+
+  const handleDeleteVersion = async version => {
+    try {
+      await deleteQaDatasetVersion(selectedId, version.id)
+      setSelectedVersionId(null)
+      setItemPage(1)
+      await detailQuery.refetch()
+      notify.success(`已删除草稿版本 v${version.version}`)
+    } catch (err) {
+      notify.error(qaDatasetActionError(err))
+    }
+  }
+
+  const handleDeleteDataset = async dataset => {
+    try {
+      await deleteQaDataset(dataset.id)
+      // 先切换到剩余项并移除已删详情缓存，避免旧列表缓存把 selectedId 回拉到刚删的 ID 报 404
+      const nextId = datasets.find(item => item.id !== dataset.id)?.id || null
+      setSelectedId(nextId)
+      setSelectedVersionId(null)
+      setItemPage(1)
+      queryClient.removeQueries({ queryKey: qaDatasetKeys.detail(dataset.id) })
+      await queryClient.invalidateQueries({ queryKey: qaDatasetKeys.all })
+      notify.success(`已删除数据集「${dataset.name}」`)
+    } catch (err) {
+      notify.error(qaDatasetActionError(err))
     }
   }
 
@@ -404,14 +456,30 @@ export default function QaDatasets() {
                   </p>
                 </div>
                 {canWrite ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    icon={<LuPlus className="h-4 w-4" />}
-                    onClick={() => setCreateVersionOpen(true)}
-                  >
-                    新建版本
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      icon={<LuPlus className="h-4 w-4" />}
+                      onClick={() => setCreateVersionOpen(true)}
+                    >
+                      新建版本
+                    </Button>
+                    <Popconfirm
+                      title={`确认删除数据集「${detailQuery.data.name}」？`}
+                      description="将删除该数据集及其全部版本与条目；若已被评测记录引用则会拒绝删除，请改用版本归档。"
+                      okText="确认删除"
+                      onConfirm={() => handleDeleteDataset(detailQuery.data)}
+                    >
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<LuTrash2 className="h-4 w-4" />}
+                      >
+                        删除数据集
+                      </Button>
+                    </Popconfirm>
+                  </div>
                 ) : null}
               </div>
 
@@ -484,6 +552,8 @@ export default function QaDatasets() {
                       {versionBadge(selectedVersion.status)}
                       {selectedVersion.status === 'published' ? (
                         <span className="text-xs text-gray-500">已发布 · 不可变</span>
+                      ) : selectedVersion.status === 'archived' ? (
+                        <span className="text-xs text-gray-500">已归档 · 历史保留</span>
                       ) : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -505,20 +575,50 @@ export default function QaDatasets() {
                           >
                             发布版本
                           </Button>
+                          <Popconfirm
+                            title={`确认删除草稿版本 v${selectedVersion.version}？`}
+                            description="将永久删除该草稿版本及其全部条目，操作不可恢复。"
+                            okText="确认删除"
+                            onConfirm={() => handleDeleteVersion(selectedVersion)}
+                          >
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              icon={<LuTrash2 className="h-4 w-4" />}
+                            >
+                              删除草稿
+                            </Button>
+                          </Popconfirm>
                         </>
                       ) : null}
                       {canWrite && selectedVersion.status === 'published' ? (
-                        <Button
-                          size="sm"
-                          icon={<LuFlaskConical className="h-4 w-4" />}
-                          onClick={() =>
-                            navigate(
-                              `/rag-evaluations?action=create&dataset_id=${selectedId}&dataset_version_id=${selectedVersion.id}`
-                            )
-                          }
-                        >
-                          发起评测
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            icon={<LuFlaskConical className="h-4 w-4" />}
+                            onClick={() =>
+                              navigate(
+                                `/rag-evaluations?action=create&dataset_id=${selectedId}&dataset_version_id=${selectedVersion.id}`
+                              )
+                            }
+                          >
+                            发起评测
+                          </Button>
+                          <Popconfirm
+                            title={`确认归档版本 v${selectedVersion.version}？`}
+                            description="归档后不可再发起新评测，历史评测记录与条目快照会完整保留。"
+                            okText="确认归档"
+                            onConfirm={() => handleArchiveVersion(selectedVersion)}
+                          >
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              icon={<LuArchive className="h-4 w-4" />}
+                            >
+                              归档版本
+                            </Button>
+                          </Popconfirm>
+                        </>
                       ) : null}
                       <Button
                         size="sm"
