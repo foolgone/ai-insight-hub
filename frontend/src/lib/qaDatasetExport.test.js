@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as downloadLib from './download'
 import {
   buildQaDatasetCsv,
   buildQaDatasetExportFilename,
   buildQaDatasetJsonPayload,
+  triggerQaDatasetExport,
 } from './qaDatasetExport'
 
 describe('qaDatasetExport', () => {
@@ -48,5 +50,21 @@ describe('qaDatasetExport', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true)
     expect(csv).toContain('"\'=SUM(A1:A2)"')
     expect(csv).toContain('"正常""回答"""')
+  })
+
+  it('triggers JSON and CSV browser downloads', () => {
+    const spy = vi.spyOn(downloadLib, 'downloadTextFile').mockImplementation(() => {})
+    const dataset = { id: 'ds-1', name: '售后集', source_type: 'conv' }
+    const version = { id: 'ver-1', version: 2, status: 'published', checksum: 'xyz' }
+    const items = [
+      { item_key: 'Q01', query: '退货', gold_answer: '7天退货', gold_evidence: [], split: 'test' },
+    ]
+
+    expect(triggerQaDatasetExport({ dataset, version, items, format: 'json' })).toBe(
+      '售后集_v2.json'
+    )
+    expect(triggerQaDatasetExport({ dataset, version, items, format: 'csv' })).toBe('售后集_v2.csv')
+    expect(spy).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
   })
 })

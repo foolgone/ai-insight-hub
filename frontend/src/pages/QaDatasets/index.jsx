@@ -760,7 +760,7 @@ export default function QaDatasets() {
                         <div className="min-w-[180px] flex-1">
                           <Input
                             value={itemKeywordInput}
-                            onChange={e => setItemKeywordInput(e.target.value)}
+                            onChange={setItemKeywordInput}
                             onKeyDown={e => {
                               if (e.key === 'Enter') {
                                 setItemKeyword(itemKeywordInput.trim())

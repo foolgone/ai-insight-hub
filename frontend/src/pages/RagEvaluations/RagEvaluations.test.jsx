@@ -218,4 +218,35 @@ describe('RagEvaluationsPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('该评测已存在重试运行')
   })
+
+  it('支持按数据集与模式筛选并一键重置', async () => {
+    const user = userEvent.setup()
+    const { listQaDatasets } = await import('../../api/qaDatasets')
+    listQaDatasets.mockResolvedValue({
+      items: [{ id: 'ds-1', name: '售后政策评测集' }],
+      pagination: { total: 1 },
+    })
+
+    renderPage()
+    await screen.findByText('售后政策评测集')
+
+    await user.click(screen.getByRole('combobox', { name: /按数据集筛选/ }))
+    await user.click(await screen.findByRole('option', { name: '售后政策评测集' }))
+    await waitFor(() =>
+      expect(listRagEvaluations).toHaveBeenLastCalledWith(
+        expect.objectContaining({ dataset_id: 'ds-1' })
+      )
+    )
+
+    await user.click(screen.getByRole('combobox', { name: /按评测模式筛选/ }))
+    await user.click(await screen.findByRole('option', { name: /仅检索/ }))
+    await waitFor(() =>
+      expect(listRagEvaluations).toHaveBeenLastCalledWith(
+        expect.objectContaining({ execution_mode: 'retrieve' })
+      )
+    )
+
+    await user.click(screen.getByRole('button', { name: '重置筛选' }))
+    await waitFor(() => expect(listRagEvaluations).toHaveBeenLastCalledWith({ page: 1, limit: 10 }))
+  })
 })

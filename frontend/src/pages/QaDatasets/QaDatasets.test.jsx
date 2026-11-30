@@ -15,6 +15,7 @@ import {
   getQaDataset,
   getQaDatasetStats,
   importQaDatasetItems,
+  listAllQaDatasetItems,
   listQaDatasetItems,
   listQaDatasets,
   publishQaDatasetVersion,
@@ -39,6 +40,7 @@ vi.mock('../../api/qaDatasets', () => ({
   deleteQaDatasetVersion: vi.fn(),
   deleteQaDataset: vi.fn(),
   generateQaDatasetDraft: vi.fn(),
+  listAllQaDatasetItems: vi.fn(),
   listQaDatasetItems: vi.fn(),
   updateQaDatasetItem: vi.fn(),
   deleteQaDatasetItem: vi.fn(),
@@ -541,5 +543,51 @@ describe('QaDatasetsPage', () => {
         })
       )
     )
+  })
+
+  it('支持条目多维检索与版本导出 JSON/CSV', async () => {
+    const user = userEvent.setup()
+    listAllQaDatasetItems.mockResolvedValue([
+      {
+        id: 'it-1',
+        item_key: 'Q01',
+        query: '退货政策',
+        gold_answer: '7 天无理由',
+        gold_evidence: [],
+        category: '售后',
+        split: 'test',
+      },
+    ])
+
+    renderPage()
+    const input = await screen.findByLabelText('检索条目关键词')
+    await user.type(input, '退货{enter}')
+    await waitFor(() =>
+      expect(listQaDatasetItems).toHaveBeenLastCalledWith(
+        'ds-a',
+        'v2',
+        expect.objectContaining({ keyword: '退货' })
+      )
+    )
+
+    await user.click(screen.getByRole('combobox', { name: /按 Split 筛选条目/ }))
+    await user.click(await screen.findByRole('option', { name: 'train' }))
+    await waitFor(() =>
+      expect(listQaDatasetItems).toHaveBeenLastCalledWith(
+        'ds-a',
+        'v2',
+        expect.objectContaining({ split: 'train' })
+      )
+    )
+
+    await user.click(screen.getByRole('button', { name: '重置' }))
+    await waitFor(() =>
+      expect(listQaDatasetItems).toHaveBeenLastCalledWith('ds-a', 'v2', { page: 1, limit: 10 })
+    )
+
+    await user.click(screen.getByRole('button', { name: '导出 JSON' }))
+    await waitFor(() => expect(listAllQaDatasetItems).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }))
+    await waitFor(() => expect(listAllQaDatasetItems).toHaveBeenCalledTimes(2))
   })
 })
