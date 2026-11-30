@@ -66,6 +66,19 @@ export async function listQaDatasetItems(datasetId, versionId, params = {}) {
   return data
 }
 
+export async function listAllQaDatasetItems(datasetId, versionId, params = {}, maxPages = 20) {
+  const all = []
+  const limit = 100
+  for (let page = 1; page <= maxPages; page += 1) {
+    const res = await listQaDatasetItems(datasetId, versionId, { ...params, page, limit })
+    const batch = res?.items || []
+    all.push(...batch)
+    const total = Number(res?.pagination?.total ?? all.length)
+    if (all.length >= total || batch.length < limit) break
+  }
+  return all
+}
+
 export async function updateQaDatasetItem(datasetId, versionId, itemId, payload) {
   const { data } = await apiClient.patch(
     endpoints.qaDatasets.item(datasetId, versionId, itemId),

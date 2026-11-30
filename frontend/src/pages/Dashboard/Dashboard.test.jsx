@@ -53,6 +53,23 @@ vi.mock('../../api/reports', () => ({
   deleteReport: vi.fn(),
   downloadReport: vi.fn(),
 }))
+vi.mock('../../api/cost', () => ({
+  getCostSummary: vi.fn().mockResolvedValue({
+    days: 7,
+    total_calls: 0,
+    success_calls: 0,
+    failed_calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    total_tokens: 0,
+    total_cost: 0,
+    daily_limit: 0,
+    today_cost: 0,
+    key_source: { server_calls: 0, server_cost: 0, user_calls: 0, user_cost: 0 },
+    daily: [],
+    by_model: [],
+  }),
+}))
 
 function renderDashboard() {
   const queryClient = new QueryClient({
