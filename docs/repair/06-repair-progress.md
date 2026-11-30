@@ -1676,3 +1676,18 @@ alembic check   : No new upgrade operations detected
 - 现状：QA 数据集后端 API 完整，前端无 `/qa-datasets` 页面/创建/导入/发布 client；新建评测只能只读选数据集；retry/cancel API 已有但 UI 未接。
 - 验收目标：一个用户不碰命令行，在 preprod 完成「建数据集 → 跑评测 → 看对比 → 导出/报告」。
 
+
+### 产品 P0 / P1 收口与合入 main（2026-11-30，completed / merged）
+- **PR #52 合入 `main`**（合并提交 `a9ec341`）：`后端测试`、`前端测试`、`前端 E2E（真实栈）`、`变更范围` 全绿通过。
+- **P0 全部 `accepted`**：
+  - P0-A：`/qa-datasets` 前端数据集管理页（创建/版本/JSON 导入/发布不可变/条目 CRUD/统计）；
+  - P0-B：端到端无 CLI 演示链路、7 项空态 CTA 与清洗/质量/知识自动刷新修复；owner 确认人类可用性测试已完成（关闭原 waiver）；
+  - P0-C：统一 `RagBetaNotice` / `JudgeNoiseNotice` 与报告噪声口径及演示话术（`docs/releases/p0c-demo-talk-track.md`）。
+- **P1 全部完成**：
+  - RAG 评测失败 Run 重试 / 取消按钮（列表与详情页 + RBAC 守卫）；
+  - QA 数据集 `gold_evidence` 编辑器与 CSV 导入列映射；
+  - QA 数据集版本归档与受保护删除（0 migration，评审文档 `docs/releases/p1-qa-dataset-archive-delete-review-20261130.md`）；
+  - 管理员一键演示数据 Seed 与重置（`POST /api/v1/demo/seed` / `/reset` + Dashboard 操作区）；
+  - 手工 FAQ 首次 embedding 5s 超时优雅降级 + 全站轮询 429 `Retry-After` 自动退避与倒计时提示；
+  - Dashboard / 质量评估 / 洞察对比页面 UX polish。
+- **保持不变的边界**：生产多租户 migration 仍 `deferred / blocked`，PR-4 未启动，M1 仍 `v1.2.5 beta / inactive`，Alembic head 保持 025。
