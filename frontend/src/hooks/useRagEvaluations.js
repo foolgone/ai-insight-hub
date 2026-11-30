@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as ragApi from '../api/ragEvaluations'
+import { pollIntervalWithRateLimit } from '../lib/polling'
 
 export const ragEvaluationKeys = {
   all: ['rag-evaluations'],
@@ -22,26 +23,27 @@ export const ragEvaluationKeys = {
 
 const ACTIVE_STATUSES = new Set(['pending', 'queued', 'running'])
 
-/** 评测 Run 列表；有 running/queued 时 5s 轮询。 */
+/** 评测 Run 列表；有 running/queued 时 5s 轮询，429 自动退避。 */
 export function useRagEvaluationsQuery(params = {}, options = {}) {
   return useQuery({
     queryKey: ragEvaluationKeys.list(params),
     queryFn: () => ragApi.listRagEvaluations(params),
-    refetchInterval: query => {
-      const items = query.state.data?.items || []
-      return items.some(item => ACTIVE_STATUSES.has(item.status)) ? 5000 : false
-    },
+    refetchInterval: query =>
+      pollIntervalWithRateLimit(5000, query, data =>
+        (data?.items || []).some(item => ACTIVE_STATUSES.has(item.status))
+      ),
     ...options,
   })
 }
 
-/** Run 详情；运行中轮询。 */
+/** Run 详情；运行中轮询，429 自动退避。 */
 export function useRagEvaluationQuery(runId, options = {}) {
   return useQuery({
     queryKey: ragEvaluationKeys.detail(runId),
     queryFn: () => ragApi.getRagEvaluation(runId),
     enabled: Boolean(runId),
-    refetchInterval: query => (ACTIVE_STATUSES.has(query.state.data?.status) ? 5000 : false),
+    refetchInterval: query =>
+      pollIntervalWithRateLimit(5000, query, data => ACTIVE_STATUSES.has(data?.status)),
     ...options,
   })
 }

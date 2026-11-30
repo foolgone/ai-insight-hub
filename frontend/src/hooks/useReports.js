@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as reportApi from '../api/reports'
+import { pollIntervalWithRateLimit } from '../lib/polling'
 import { taskKeys } from './useTasks'
 
 export const reportKeys = {
@@ -19,14 +20,13 @@ export function useReportsQuery(datasourceId, params = {}, options = {}) {
     queryKey: reportKeys.list(datasourceId, params),
     queryFn: () => reportApi.listReports(datasourceId, params),
     enabled: Boolean(datasourceId),
-    refetchInterval: query => {
-      const items = query.state.data?.items || []
-      const active = items.some(
-        item =>
-          item.status === 'pending' || item.status === 'running' || item.status === 'generating'
-      )
-      return active ? 3000 : false
-    },
+    refetchInterval: query =>
+      pollIntervalWithRateLimit(3000, query, data =>
+        (data?.items || []).some(
+          item =>
+            item.status === 'pending' || item.status === 'running' || item.status === 'generating'
+        )
+      ),
     ...options,
   })
 }

@@ -56,6 +56,14 @@ const PHASE2_MESSAGES = {
  */
 export function getErrorMessage(error) {
   if (!error) return '操作失败，请稍后重试'
+  const retryAfterSec = Number(error.retryAfter)
+  if (
+    (error.status === 429 || error.code === 'RATE_LIMIT_EXCEEDED') &&
+    Number.isFinite(retryAfterSec) &&
+    retryAfterSec > 0
+  ) {
+    return `请求过于频繁，请在 ${Math.ceil(retryAfterSec)} 秒后再试`
+  }
   if (error.code && MESSAGES[error.code]) return MESSAGES[error.code]
   if (error.code && PHASE2_MESSAGES[error.code]) return PHASE2_MESSAGES[error.code]
 

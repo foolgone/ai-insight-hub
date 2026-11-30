@@ -23,6 +23,7 @@ import { useTaskStream } from '../../hooks/useTaskStream'
 import { useCancelTask, useRetryTask, useTasksQuery } from '../../hooks/useTasks'
 import { useDatasourceStore } from '../../stores/datasourceStore'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { pollIntervalWithRateLimit } from '../../lib/polling'
 import { formatDateTime } from '../../lib/format'
 import { notify } from '../../lib/toast'
 
@@ -104,9 +105,9 @@ export default function DataCleaning() {
   const tasksQuery = useTasksQuery(taskParams, {
     refetchInterval: query => {
       if (streamConnected) return false
-      const items = query.state.data?.items || []
-      const hasActive = items.some(task => task.status === 'pending' || task.status === 'running')
-      return hasActive ? 3000 : false
+      return pollIntervalWithRateLimit(3000, query, data =>
+        (data?.items || []).some(task => task.status === 'pending' || task.status === 'running')
+      )
     },
   })
 

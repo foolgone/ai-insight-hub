@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -84,10 +85,22 @@ async def _faq_or_404(
     return faq
 
 
+FAQ_EMBED_TIMEOUT_SECONDS = 5.0
+
+
 async def _try_embed(text: str) -> list[float] | None:
     try:
-        vectors = await embedding_service.encode_texts([text])
+        vectors = await asyncio.wait_for(
+            embedding_service.encode_texts([text]),
+            timeout=FAQ_EMBED_TIMEOUT_SECONDS,
+        )
         return vectors[0] if vectors else None
+    except TimeoutError:
+        logger.warning(
+            "faq embedding timed out after {}s; saving FAQ without vector",
+            FAQ_EMBED_TIMEOUT_SECONDS,
+        )
+        return None
     except Exception as exc:  # noqa: BLE001 - 嵌入失败不阻塞 FAQ 写入
         logger.warning("faq embedding failed: {}", exc)
         return None
