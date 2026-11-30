@@ -25,6 +25,8 @@ from app.schemas.qa_dataset import (
     ItemSplit,
     QaDatasetCreate,
     QaDatasetDetail,
+    QaDatasetGenerateDraftRequest,
+    QaDatasetGenerateDraftResult,
     QaDatasetImportRequest,
     QaDatasetImportResult,
     QaDatasetItemRead,
@@ -376,6 +378,28 @@ async def delete_version(
         session, user=user, dataset_id=dataset_id, version_id=version_id
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{dataset_id}/versions/{version_id}/generate-draft",
+    response_model=QaDatasetGenerateDraftResult,
+    response_model_by_alias=False,
+    summary="从清洗对话/知识库自动生成 QA 草稿条目",
+)
+async def generate_draft(
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    payload: QaDatasetGenerateDraftRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> QaDatasetGenerateDraftResult:
+    return await qa_dataset_service.generate_draft_items(
+        session,
+        user=user,
+        dataset_id=dataset_id,
+        version_id=version_id,
+        payload=payload,
+    )
 
 
 # --------------------------------------------------------------------------- 统计

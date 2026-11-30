@@ -1691,3 +1691,7 @@ alembic check   : No new upgrade operations detected
   - 手工 FAQ 首次 embedding 5s 超时优雅降级 + 全站轮询 429 `Retry-After` 自动退避与倒计时提示；
   - Dashboard / 质量评估 / 洞察对比页面 UX polish。
 - **保持不变的边界**：生产多租户 migration 仍 `deferred / blocked`，PR-4 未启动，M1 仍 `v1.2.5 beta / inactive`，Alembic head 保持 025。
+
+### P2-1：对话 / 知识库自动生成 QA 草稿（2026-11-30，implemented / verified）
+- 后端：新增 `POST /api/v1/qa-datasets/{dataset_id}/versions/{version_id}/generate-draft`（0 migration，严格遵守 `WRITE_ROLES` + `tenant_scope` + `assert_owner` + `_ensure_draft`）；支持 `knowledge` / `dialogues` / `both`、`min_quality_score`、`limit`（1–200）、`split`；自动过滤单声道空回答，按来源 ID 确定性生成 `item_key` 幂等去重，长回答（≥10 字）自动组装 `gold_evidence`。
+- 前端：`/qa-datasets` 草稿版本新增「自动生成草稿」按钮与 `GenerateDraftModal`（选数据源、来源类型、条数上限、最低质量分与目标 Split）。

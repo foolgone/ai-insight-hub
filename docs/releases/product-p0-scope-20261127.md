@@ -129,4 +129,4 @@
 1. ~~导入 P0 是否只做 JSON，CSV 放 P1~~ → **已定案并完成**：P0 先落 JSON，P1 已实现 CSV 导入与列映射；
 2. ~~数据集是否允许删除/归档（后端目前无删除路由）~~ → **已定案并完成**：见评审文档 `docs/releases/p1-qa-dataset-archive-delete-review-20261130.md`（0 migration，版本归档 + 无评测引用受保护删除）；
 3. ~~演示数据归属：固定测试租户还是按登录用户创建~~ → **已定案并完成**：按当前登录管理员所属租户 `uuid5(namespace, tenant_id)` 隔离生成与重置（`POST /api/v1/demo/seed` / `/reset`）；
-4. P0 是否包含“从对话/知识库生成 QA 集”的自动草稿 → **P0/P1 不做，留作 P2 候选**。
+4. ~~P0 是否包含“从对话/知识库生成 QA 集”的自动草稿~~ → **P2-1 已实现**（`POST /api/v1/qa-datasets/{id}/versions/{vid}/generate-draft` + 前端「自动生成草稿」弹窗，0 migration）。

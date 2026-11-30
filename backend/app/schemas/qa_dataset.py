@@ -18,8 +18,10 @@ from app.schemas.base import BaseSchema
 
 DatasetSourceType = Literal["doc", "conv", "mixed"]
 ItemSplit = Literal["train", "valid", "test"]
+DraftGenerateSource = Literal["knowledge", "dialogues", "both"]
 
 MAX_IMPORT_ITEMS = 2000
+MAX_GENERATE_DRAFT_ITEMS = 200
 
 
 class GoldEvidence(BaseSchema):
@@ -148,6 +150,25 @@ class QaDatasetImportError(BaseSchema):
 
 class QaDatasetImportResult(BaseSchema):
     imported: int
+    version_item_count: int
+
+
+class QaDatasetGenerateDraftRequest(BaseSchema):
+    """从清洗对话或知识库 FAQ 自动生成草稿条目（不调 LLM，确定性幂等）。"""
+
+    datasource_id: uuid.UUID
+    source: DraftGenerateSource = "both"
+    limit: int = Field(default=50, ge=1, le=MAX_GENERATE_DRAFT_ITEMS)
+    min_quality_score: float | None = Field(default=None, ge=0, le=100)
+    split: ItemSplit = "test"
+
+
+class QaDatasetGenerateDraftResult(BaseSchema):
+    """自动生成草稿结果摘要。"""
+
+    generated: int
+    skipped_duplicates: int
+    skipped_invalid: int
     version_item_count: int
 
 

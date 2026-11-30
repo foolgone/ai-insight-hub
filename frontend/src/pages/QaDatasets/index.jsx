@@ -10,6 +10,7 @@ import {
   LuPlus,
   LuRefreshCw,
   LuSend,
+  LuSparkles,
   LuTrash2,
   LuUpload,
 } from 'react-icons/lu'
@@ -26,6 +27,7 @@ import { Table } from '../../components/Table'
 import { CreateDatasetModal } from '../../components/qaDataset/CreateDatasetModal'
 import { CreateVersionModal } from '../../components/qaDataset/CreateVersionModal'
 import { EditItemModal } from '../../components/qaDataset/EditItemModal'
+import { GenerateDraftModal } from '../../components/qaDataset/GenerateDraftModal'
 import { ImportItemsModal } from '../../components/qaDataset/ImportItemsModal'
 import { PublishVersionModal } from '../../components/qaDataset/PublishVersionModal'
 import {
@@ -97,6 +99,7 @@ export default function QaDatasets() {
   const [createDatasetOpen, setCreateDatasetOpen] = useState(false)
   const [createVersionOpen, setCreateVersionOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [generateDraftOpen, setGenerateDraftOpen] = useState(false)
   const [publishTarget, setPublishTarget] = useState(null)
   const [editItem, setEditItem] = useState(null)
 
@@ -166,6 +169,14 @@ export default function QaDatasets() {
   const handleImported = async result => {
     await refreshSelected()
     notify.success(`已导入 ${result.imported} 条；当前版本 ${result.version_item_count} 条`)
+  }
+
+  const handleDraftGenerated = async result => {
+    await refreshSelected()
+    const extra = result.skipped_duplicates ? `，跳过重复 ${result.skipped_duplicates} 条` : ''
+    notify.success(
+      `已生成 ${result.generated} 条草稿${extra}；当前版本 ${result.version_item_count} 条`
+    )
   }
 
   const handlePublished = async published => {
@@ -558,6 +569,14 @@ export default function QaDatasets() {
                           <Button
                             size="sm"
                             variant="outline"
+                            icon={<LuSparkles className="h-4 w-4" />}
+                            onClick={() => setGenerateDraftOpen(true)}
+                          >
+                            自动生成草稿
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
                             icon={<LuUpload className="h-4 w-4" />}
                             onClick={() => setImportOpen(true)}
                           >
@@ -733,6 +752,13 @@ export default function QaDatasets() {
         datasetId={selectedId}
         version={selectedVersion}
         onImported={handleImported}
+      />
+      <GenerateDraftModal
+        open={generateDraftOpen}
+        onClose={() => setGenerateDraftOpen(false)}
+        datasetId={selectedId}
+        version={selectedVersion}
+        onGenerated={handleDraftGenerated}
       />
       <PublishVersionModal
         open={Boolean(publishTarget)}
