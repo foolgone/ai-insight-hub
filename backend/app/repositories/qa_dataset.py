@@ -14,6 +14,9 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
 from app.models import (
+    CleanedData,
+    DataSource,
+    KnowledgeBase,
     QaDataset,
     QaDatasetItem,
     QaDatasetVersion,
@@ -261,6 +264,45 @@ async def delete_dataset(session: AsyncSession, dataset: QaDataset) -> None:
     await session.flush()
 
 
+async def get_source_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID
+) -> DataSource | None:
+    return await session.get(DataSource, datasource_id)
+
+
+async def list_active_faqs_for_draft(
+    session: AsyncSession,
+    datasource_id: uuid.UUID,
+    *,
+    limit: int,
+    min_quality_score: float | None = None,
+) -> list[KnowledgeBase]:
+    stmt = select(KnowledgeBase).where(
+        KnowledgeBase.datasource_id == datasource_id,
+        KnowledgeBase.status == "active",
+    )
+    if min_quality_score is not None:
+        stmt = stmt.where(KnowledgeBase.quality_score >= min_quality_score)
+    stmt = stmt.order_by(KnowledgeBase.frequency.desc(), KnowledgeBase.created_at.desc()).limit(
+        limit
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def list_cleaned_dialogues_for_draft(
+    session: AsyncSession,
+    datasource_id: uuid.UUID,
+    *,
+    limit: int,
+    min_quality_score: float | None = None,
+) -> list[CleanedData]:
+    stmt = select(CleanedData).where(CleanedData.datasource_id == datasource_id)
+    if min_quality_score is not None:
+        stmt = stmt.where(CleanedData.quality_score >= min_quality_score)
+    stmt = stmt.order_by(CleanedData.created_at.desc()).limit(limit)
+    return list((await session.scalars(stmt)).all())
+
+
 __all__: list[str] = [
     "ITEM_SORTABLE",
     "SORTABLE",
@@ -278,10 +320,13 @@ __all__: list[str] = [
     "get_dataset",
     "get_dataset_by_name",
     "get_item",
+    "get_source_datasource",
     "get_version",
     "has_evaluation_refs_for_dataset",
     "has_evaluation_refs_for_version",
+    "list_active_faqs_for_draft",
     "list_all_items",
+    "list_cleaned_dialogues_for_draft",
     "list_datasets",
     "list_items",
     "list_versions",

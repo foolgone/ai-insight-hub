@@ -80,6 +80,8 @@ export const endpoints = {
     importItems: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/import`,
     publish: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/publish`,
     archive: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/archive`,
+    generateDraft: (datasetId, versionId) =>
+      `/qa-datasets/${datasetId}/versions/${versionId}/generate-draft`,
     items: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/items`,
     item: (datasetId, versionId, itemId) =>
       `/qa-datasets/${datasetId}/versions/${versionId}/items/${itemId}`,

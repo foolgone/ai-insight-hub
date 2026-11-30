@@ -11,6 +11,7 @@ import {
   deleteQaDataset,
   deleteQaDatasetItem,
   deleteQaDatasetVersion,
+  generateQaDatasetDraft,
   getQaDataset,
   getQaDatasetStats,
   importQaDatasetItems,
@@ -19,8 +20,13 @@ import {
   publishQaDatasetVersion,
   updateQaDatasetItem,
 } from '../../api/qaDatasets'
+import { listDataSources } from '../../api/datasources'
 import { notify } from '../../lib/toast'
 import { useAuthStore } from '../../stores/authStore'
+
+vi.mock('../../api/datasources', () => ({
+  listDataSources: vi.fn(),
+}))
 
 vi.mock('../../api/qaDatasets', () => ({
   listQaDatasets: vi.fn(),
@@ -32,6 +38,7 @@ vi.mock('../../api/qaDatasets', () => ({
   archiveQaDatasetVersion: vi.fn(),
   deleteQaDatasetVersion: vi.fn(),
   deleteQaDataset: vi.fn(),
+  generateQaDatasetDraft: vi.fn(),
   listQaDatasetItems: vi.fn(),
   updateQaDatasetItem: vi.fn(),
   deleteQaDatasetItem: vi.fn(),
@@ -360,6 +367,7 @@ describe('QaDatasetsPage', () => {
     expect(screen.queryByRole('button', { name: '删除数据集' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除草稿' })).toBeNull()
     expect(screen.queryByRole('button', { name: '归档版本' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '自动生成草稿' })).toBeNull()
   })
 
   it('编辑条目支持新增、校验并保存 gold_evidence', async () => {
@@ -499,5 +507,39 @@ describe('QaDatasetsPage', () => {
     await waitFor(() => expect(getQaDataset).toHaveBeenCalledWith('ds-b'))
     expect(getQaDataset).not.toHaveBeenCalledWith('ds-a')
     errorSpy.mockRestore()
+  })
+
+  it('草稿版本支持从对话/知识库自动生成草稿条目', async () => {
+    const user = userEvent.setup()
+    listDataSources.mockResolvedValue({
+      items: [{ id: 'src-1', name: '电商客服示例数据源' }],
+      pagination: { page: 1, limit: 100, total: 1, pages: 1 },
+    })
+    generateQaDatasetDraft.mockResolvedValue({
+      generated: 4,
+      skipped_duplicates: 1,
+      skipped_invalid: 0,
+      version_item_count: 5,
+    })
+
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '自动生成草稿' }))
+    expect(await screen.findByRole('dialog', { name: '自动生成草稿 · v2' })).toBeInTheDocument()
+    await waitFor(() => expect(listDataSources).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: '生成草稿条目' }))
+
+    await waitFor(() =>
+      expect(generateQaDatasetDraft).toHaveBeenCalledWith(
+        'ds-a',
+        'v2',
+        expect.objectContaining({
+          datasource_id: 'src-1',
+          source: 'both',
+          limit: 50,
+          split: 'test',
+        })
+      )
+    )
   })
 })

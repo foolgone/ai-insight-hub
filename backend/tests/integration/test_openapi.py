@@ -43,6 +43,7 @@ EXPECTED_PATHS = {
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/import",
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/publish",
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/archive",
+    "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/generate-draft",
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}",
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/items",
     "/api/v1/qa-datasets/{dataset_id}/versions/{version_id}/items/{item_id}",

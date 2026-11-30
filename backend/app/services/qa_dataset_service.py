@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
+    DataSourceNotFoundError,
     QaDatasetImmutableError,
     QaDatasetImportInvalidError,
     QaDatasetNameExistsError,
@@ -38,6 +39,8 @@ from app.schemas.qa_dataset import (
     EvidenceCoverage,
     ItemSplit,
     QaDatasetCreate,
+    QaDatasetGenerateDraftRequest,
+    QaDatasetGenerateDraftResult,
     QaDatasetItemCreate,
     QaDatasetItemUpdate,
     QaDatasetStats,
@@ -671,6 +674,150 @@ async def stats(
     )
 
 
+async def generate_draft_items(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    payload: QaDatasetGenerateDraftRequest,
+) -> QaDatasetGenerateDraftResult:
+    """从指定数据源的知识库 FAQ / 清洗对话确定性生成草稿条目（幂等去重，不调用 LLM）。"""
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    version = await _version_or_404(session, dataset, version_id)
+    _ensure_draft(version)
+
+    datasource = await repo.get_source_datasource(session, payload.datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(payload.datasource_id)})
+    require_tenant(datasource, user, DataSourceNotFoundError)
+    assert_owner(datasource.user_id, user)
+
+    existing_keys = await repo.existing_item_keys(session, version.id)
+    seen_keys = set(existing_keys)
+    tenant_id = tenant_id_for_write(user)
+    to_insert: list[QaDatasetItem] = []
+    skipped_duplicates = 0
+    skipped_invalid = 0
+
+    def _try_append(
+        *,
+        item_key: str,
+        query: str,
+        answer: str,
+        evidence_doc_id: str,
+        category: str | None,
+        source: str,
+        metadata: dict[str, Any],
+    ) -> None:
+        nonlocal skipped_duplicates, skipped_invalid
+        clean_query = query.strip()
+        clean_answer = answer.strip()
+        if not clean_query or not clean_answer:
+            skipped_invalid += 1
+            return
+        if item_key in seen_keys:
+            skipped_duplicates += 1
+            return
+        seen_keys.add(item_key)
+        gold_evidence: list[dict[str, Any]] = []
+        if len(clean_answer) >= 10:
+            gold_evidence.append(
+                {
+                    "evidence_text": clean_answer[:5000],
+                    "document_id": evidence_doc_id,
+                    "chunk_id": None,
+                    "page_number": None,
+                    "metadata": {},
+                }
+            )
+        to_insert.append(
+            QaDatasetItem(
+                tenant_id=tenant_id,
+                version_id=version.id,
+                item_key=item_key[:80],
+                query=clean_query[:10000],
+                gold_answer=clean_answer[:20000],
+                gold_evidence=gold_evidence,
+                category=(category or "").strip()[:100] or None,
+                difficulty=None,
+                source=source,
+                split=payload.split,
+                item_metadata=metadata,
+            )
+        )
+
+    if payload.source in ("knowledge", "both"):
+        faqs = await repo.list_active_faqs_for_draft(
+            session,
+            datasource.id,
+            limit=payload.limit,
+            min_quality_score=payload.min_quality_score,
+        )
+        for faq in faqs:
+            if len(to_insert) >= payload.limit:
+                break
+            _try_append(
+                item_key=f"kb-{str(faq.id)[:8]}",
+                query=str(faq.question or ""),
+                answer=str(faq.answer or ""),
+                evidence_doc_id=f"kb:{faq.id}",
+                category=faq.category,
+                source="knowledge",
+                metadata={
+                    "origin": "knowledge_base",
+                    "faq_id": str(faq.id),
+                    "datasource_id": str(datasource.id),
+                },
+            )
+
+    if payload.source in ("dialogues", "both") and len(to_insert) < payload.limit:
+        remaining = payload.limit - len(to_insert)
+        dialogues = await repo.list_cleaned_dialogues_for_draft(
+            session,
+            datasource.id,
+            limit=remaining * 2,
+            min_quality_score=payload.min_quality_score,
+        )
+        for row in dialogues:
+            if len(to_insert) >= payload.limit:
+                break
+            _try_append(
+                item_key=f"conv-{str(row.dialogue_id)[:8]}",
+                query=str(row.user_message or ""),
+                answer=str(row.ai_response or ""),
+                evidence_doc_id=f"conv:{row.dialogue_id}",
+                category=None,
+                source="conv",
+                metadata={
+                    "origin": "cleaned_data",
+                    "dialogue_id": str(row.dialogue_id),
+                    "datasource_id": str(datasource.id),
+                    "quality_score": row.quality_score,
+                },
+            )
+
+    if to_insert:
+        await repo.add_items(session, to_insert)
+    total = await repo.count_items(session, version.id)
+    await repo.update_version_counts(session, version, item_count=total)
+    logger.info(
+        "qa dataset draft generated dataset={} version={} source={} generated={} dup={} invalid={}",
+        dataset.id,
+        version.id,
+        payload.source,
+        len(to_insert),
+        skipped_duplicates,
+        skipped_invalid,
+    )
+    return QaDatasetGenerateDraftResult(
+        generated=len(to_insert),
+        skipped_duplicates=skipped_duplicates,
+        skipped_invalid=skipped_invalid,
+        version_item_count=total,
+    )
+
+
 # --------------------------------------------------------------------------- 工具
 
 
@@ -693,6 +840,7 @@ __all__ = [
     "delete_dataset",
     "delete_item",
     "delete_version",
+    "generate_draft_items",
     "get_dataset_detail",
     "get_item",
     "import_items",

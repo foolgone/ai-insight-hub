@@ -51,6 +51,14 @@ export async function deleteQaDataset(datasetId) {
   await apiClient.delete(endpoints.qaDatasets.byId(datasetId))
 }
 
+export async function generateQaDatasetDraft(datasetId, versionId, payload) {
+  const { data } = await apiClient.post(
+    endpoints.qaDatasets.generateDraft(datasetId, versionId),
+    payload
+  )
+  return data
+}
+
 export async function listQaDatasetItems(datasetId, versionId, params = {}) {
   const { data } = await apiClient.get(endpoints.qaDatasets.items(datasetId, versionId), {
     params,
