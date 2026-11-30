@@ -154,10 +154,7 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
           />
         </div>
         <div>
-          <label
-            className="mb-1 block text-sm font-medium text-gray-700"
-            htmlFor="qa-edit-answer"
-          >
+          <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="qa-edit-answer">
             标准答案（可选）
           </label>
           <Textarea
@@ -170,10 +167,7 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label
-              className="mb-1 block text-sm font-medium text-gray-700"
-              htmlFor="qa-edit-split"
-            >
+            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="qa-edit-split">
               Split
             </label>
             <Select

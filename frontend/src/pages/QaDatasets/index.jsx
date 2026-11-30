@@ -471,11 +471,7 @@ export default function QaDatasets() {
                       okText="确认删除"
                       onConfirm={() => handleDeleteDataset(detailQuery.data)}
                     >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        icon={<LuTrash2 className="h-4 w-4" />}
-                      >
+                      <Button size="sm" variant="outline" icon={<LuTrash2 className="h-4 w-4" />}>
                         删除数据集
                       </Button>
                     </Popconfirm>

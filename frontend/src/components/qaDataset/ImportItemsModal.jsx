@@ -228,7 +228,8 @@ export function ImportItemsModal({ open, onClose, datasetId, version, onImported
         ) : (
           <>
             <p className="text-xs text-gray-500">
-              粘贴或上传 UTF-8 CSV（首行为表头），下方自动识别列映射，可按需调整；校验失败整批不写入。
+              粘贴或上传 UTF-8
+              CSV（首行为表头），下方自动识别列映射，可按需调整；校验失败整批不写入。
             </p>
             <Textarea
               aria-label="CSV 条目"

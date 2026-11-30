@@ -105,7 +105,10 @@ export function InsightComparisonCard({ datasourceId = null }) {
           洞察批次加载失败
         </p>
       ) : effectiveBase && effectiveTarget && effectiveBase === effectiveTarget ? (
-        <p role="status" className="mt-3 rounded border border-warning-500/30 bg-warning-50 p-3 text-xs text-warning-800">
+        <p
+          role="status"
+          className="mt-3 rounded border border-warning-500/30 bg-warning-50 p-3 text-xs text-warning-800"
+        >
           当前基线与对比选择了同一批次，请选择两个不同批次以查看变化。
         </p>
       ) : compareQuery.isError ? (

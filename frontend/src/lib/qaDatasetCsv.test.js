@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CSV_TEMPLATE,
-  buildItemsFromCsv,
-  inferCsvMapping,
-  parseCsv,
-} from './qaDatasetCsv'
+import { CSV_TEMPLATE, buildItemsFromCsv, inferCsvMapping, parseCsv } from './qaDatasetCsv'
 
 describe('qaDatasetCsv helpers', () => {
   it('解析 RFC 4180 CSV（BOM、双引号转义、引号内逗号与换行）', () => {
