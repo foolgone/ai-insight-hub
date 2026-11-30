@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   LuArchive,
   LuChevronRight,
+  LuDownload,
   LuFileText,
   LuFlaskConical,
   LuPencil,
@@ -23,6 +24,7 @@ import { Empty } from '../../components/Empty'
 import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
 import { Popconfirm } from '../../components/Popconfirm'
+import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CreateDatasetModal } from '../../components/qaDataset/CreateDatasetModal'
 import { CreateVersionModal } from '../../components/qaDataset/CreateVersionModal'
@@ -35,7 +37,9 @@ import {
   deleteQaDataset,
   deleteQaDatasetItem,
   deleteQaDatasetVersion,
+  listAllQaDatasetItems,
 } from '../../api/qaDatasets'
+import { triggerQaDatasetExport } from '../../lib/qaDatasetExport'
 import {
   qaDatasetKeys,
   useQaDatasetItemsQuery,
@@ -95,6 +99,11 @@ export default function QaDatasets() {
   const [selectedId, setSelectedId] = useState(null)
   const [selectedVersionId, setSelectedVersionId] = useState(null)
   const [itemPage, setItemPage] = useState(1)
+  const [itemKeywordInput, setItemKeywordInput] = useState('')
+  const [itemKeyword, setItemKeyword] = useState('')
+  const [itemSplit, setItemSplit] = useState('')
+  const [itemCategory, setItemCategory] = useState('')
+  const [exportBusy, setExportBusy] = useState(false)
 
   const [createDatasetOpen, setCreateDatasetOpen] = useState(false)
   const [createVersionOpen, setCreateVersionOpen] = useState(false)
@@ -120,9 +129,47 @@ export default function QaDatasets() {
   const itemsQuery = useQaDatasetItemsQuery(selectedId, selectedVersionId, {
     page: itemPage,
     limit: ITEM_PAGE_SIZE,
+    ...(itemKeyword ? { keyword: itemKeyword } : {}),
+    ...(itemSplit ? { split: itemSplit } : {}),
+    ...(itemCategory ? { category: itemCategory } : {}),
   })
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data])
   const itemsPagination = itemsQuery.data?.pagination
+
+  const categoryOptions = useMemo(() => {
+    const counts = statsQuery.data?.category_counts || {}
+    return [
+      { label: '全部分类', value: '' },
+      ...Object.keys(counts).map(cat => ({ label: `${cat} (${counts[cat]})`, value: cat })),
+    ]
+  }, [statsQuery.data])
+
+  const handleExportVersion = async format => {
+    if (!selectedId || !selectedVersionId || !selectedVersion) return
+    setExportBusy(true)
+    try {
+      const allItems = await listAllQaDatasetItems(selectedId, selectedVersionId, {
+        ...(itemKeyword ? { keyword: itemKeyword } : {}),
+        ...(itemSplit ? { split: itemSplit } : {}),
+        ...(itemCategory ? { category: itemCategory } : {}),
+      })
+      if (!allItems.length) {
+        notify.warning('当前筛选条件下没有可导出的条目')
+        return
+      }
+      const filename = triggerQaDatasetExport({
+        dataset: detailQuery.data,
+        version: selectedVersion,
+        items: allItems,
+        format,
+      })
+      notify.success(`已导出 ${allItems.length} 条样本至 ${filename}`)
+    } catch (err) {
+      notify.error(getErrorMessage(err))
+    } finally {
+      setExportBusy(false)
+    }
+  }
 
   useEffect(() => {
     // 只在首次进入且未选择时自动选第一个；创建后不要被旧列表回拉，
@@ -134,6 +181,10 @@ export default function QaDatasets() {
   useEffect(() => {
     setSelectedVersionId(null)
     setItemPage(1)
+    setItemKeywordInput('')
+    setItemKeyword('')
+    setItemSplit('')
+    setItemCategory('')
   }, [selectedId])
 
   useEffect(() => {
@@ -635,6 +686,28 @@ export default function QaDatasets() {
                           </Popconfirm>
                         </>
                       ) : null}
+                      {selectedVersion.item_count > 0 ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={exportBusy}
+                            icon={<LuDownload className="h-4 w-4" />}
+                            onClick={() => handleExportVersion('json')}
+                          >
+                            导出 JSON
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={exportBusy}
+                            icon={<LuDownload className="h-4 w-4" />}
+                            onClick={() => handleExportVersion('csv')}
+                          >
+                            导出 CSV
+                          </Button>
+                        </>
+                      ) : null}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -682,6 +755,78 @@ export default function QaDatasets() {
                   ) : null}
 
                   <div className="mt-4">
+                    {selectedVersion.item_count > 0 ? (
+                      <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <div className="min-w-[180px] flex-1">
+                          <Input
+                            value={itemKeywordInput}
+                            onChange={e => setItemKeywordInput(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                setItemKeyword(itemKeywordInput.trim())
+                                setItemPage(1)
+                              }
+                            }}
+                            placeholder="检索问题 / 标准答案 / item_key..."
+                            aria-label="检索条目关键词"
+                          />
+                        </div>
+                        <div className="w-32">
+                          <Select
+                            options={[
+                              { label: '全部 Split', value: '' },
+                              { label: 'train', value: 'train' },
+                              { label: 'valid', value: 'valid' },
+                              { label: 'test', value: 'test' },
+                            ]}
+                            value={itemSplit}
+                            onChange={value => {
+                              setItemSplit(value)
+                              setItemPage(1)
+                            }}
+                            ariaLabel="按 Split 筛选条目"
+                          />
+                        </div>
+                        {categoryOptions.length > 1 ? (
+                          <div className="w-40">
+                            <Select
+                              options={categoryOptions}
+                              value={itemCategory}
+                              onChange={value => {
+                                setItemCategory(value)
+                                setItemPage(1)
+                              }}
+                              ariaLabel="按分类筛选条目"
+                            />
+                          </div>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setItemKeyword(itemKeywordInput.trim())
+                            setItemPage(1)
+                          }}
+                        >
+                          检索
+                        </Button>
+                        {itemKeyword || itemSplit || itemCategory ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setItemKeywordInput('')
+                              setItemKeyword('')
+                              setItemSplit('')
+                              setItemCategory('')
+                              setItemPage(1)
+                            }}
+                          >
+                            重置
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {itemsQuery.isLoading ? (
                       <PageLoading label="正在加载条目..." />
                     ) : itemsQuery.isError ? (

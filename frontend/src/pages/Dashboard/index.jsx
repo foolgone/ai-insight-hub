@@ -22,6 +22,7 @@ import { Popconfirm } from '../../components/Popconfirm'
 import { StatCard } from '../../components/StatCard'
 import { Table } from '../../components/Table'
 import { AgentStatusBadge } from '../../components/business/AgentStatusBadge'
+import { LlmCostCard } from '../../components/dashboard/LlmCostCard'
 import { InsightComparisonCard } from '../../components/insight/InsightComparisonCard'
 import { seedDemoData } from '../../api/demo'
 import { useDashboard } from '../../hooks/useDashboard'
@@ -239,6 +240,8 @@ export default function Dashboard() {
       </div>
 
       <InsightComparisonCard datasourceId={currentDatasourceId} />
+
+      <LlmCostCard />
 
       <div className="border border-gray-200 bg-white">
         <div className="flex items-baseline justify-between gap-2 border-b border-gray-200 px-5 py-4">

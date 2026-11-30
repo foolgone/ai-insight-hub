@@ -24,6 +24,9 @@ vi.mock('../../api/ragEvaluations', () => ({
   listDatasets: vi.fn(),
   listDatasetVersions: vi.fn(),
 }))
+vi.mock('../../api/qaDatasets', () => ({
+  listQaDatasets: vi.fn().mockResolvedValue({ items: [], pagination: { total: 0 } }),
+}))
 
 const RUN = {
   id: 'run-1',

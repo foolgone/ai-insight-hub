@@ -138,7 +138,9 @@ async def aggregate_by_model(
         )
         .where(*conds)
         .group_by(LlmCall.service, LlmCall.model)
-        .order_by(func.coalesce(func.sum(LlmCall.total_cost), 0).desc(), func.count(LlmCall.id).desc())
+        .order_by(
+            func.coalesce(func.sum(LlmCall.total_cost), 0).desc(), func.count(LlmCall.id).desc()
+        )
         .limit(limit)
     )
     rows = (await session.execute(stmt)).all()

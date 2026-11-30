@@ -12,7 +12,9 @@ import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CreateRagEvaluationModal } from '../../components/rag/CreateRagEvaluationModal'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
+import { RagMetricsTrendCard } from '../../components/rag/RagMetricsTrendCard'
 import { usePermissions } from '../../hooks/usePermissions'
+import { useQaDatasetsQuery } from '../../hooks/useQaDatasets'
 import {
   useCancelRagEvaluation,
   useRagEvaluationsQuery,
@@ -41,11 +43,19 @@ const STATUS_OPTIONS = [
   { label: '已取消', value: 'cancelled' },
 ]
 
+const MODE_OPTIONS = [
+  { label: '全部模式', value: '' },
+  { label: '问答 + Judge (query)', value: 'query' },
+  { label: '仅检索 (retrieve)', value: 'retrieve' },
+]
+
 export default function RagEvaluations() {
   const { canWrite } = usePermissions()
   const [searchParams, setSearchParams] = useSearchParams()
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
+  const [datasetFilter, setDatasetFilter] = useState('')
+  const [modeFilter, setModeFilter] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeRunId, setNoticeRunId] = useState('')
@@ -55,6 +65,12 @@ export default function RagEvaluations() {
   const initialVersionId = searchParams.get('dataset_version_id') || ''
   const retryMutation = useRetryRagEvaluation()
   const cancelMutation = useCancelRagEvaluation()
+
+  const datasetsQuery = useQaDatasetsQuery({ page: 1, limit: 100 })
+  const datasetOptions = useMemo(() => {
+    const list = datasetsQuery.data?.items || []
+    return [{ label: '全部数据集', value: '' }, ...list.map(d => ({ label: d.name, value: d.id }))]
+  }, [datasetsQuery.data])
 
   useEffect(() => {
     if (searchParams.get('action') === 'create') setCreateOpen(true)
@@ -72,8 +88,14 @@ export default function RagEvaluations() {
   }
 
   const params = useMemo(
-    () => ({ page, limit: PAGE_SIZE, ...(status ? { status } : {}) }),
-    [page, status]
+    () => ({
+      page,
+      limit: PAGE_SIZE,
+      ...(status ? { status } : {}),
+      ...(datasetFilter ? { dataset_id: datasetFilter } : {}),
+      ...(modeFilter ? { execution_mode: modeFilter } : {}),
+    }),
+    [page, status, datasetFilter, modeFilter]
   )
   const query = useRagEvaluationsQuery(params)
   const items = query.data?.items || []
@@ -312,7 +334,7 @@ export default function RagEvaluations() {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-44">
+        <div className="w-40">
           <Select
             options={STATUS_OPTIONS}
             value={status}
@@ -323,10 +345,48 @@ export default function RagEvaluations() {
             ariaLabel="按状态筛选"
           />
         </div>
+        <div className="w-48">
+          <Select
+            options={datasetOptions}
+            value={datasetFilter}
+            onChange={value => {
+              setDatasetFilter(value)
+              setPage(1)
+            }}
+            ariaLabel="按数据集筛选"
+          />
+        </div>
+        <div className="w-40">
+          <Select
+            options={MODE_OPTIONS}
+            value={modeFilter}
+            onChange={value => {
+              setModeFilter(value)
+              setPage(1)
+            }}
+            ariaLabel="按评测模式筛选"
+          />
+        </div>
+        {status || datasetFilter || modeFilter ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setStatus('')
+              setDatasetFilter('')
+              setModeFilter('')
+              setPage(1)
+            }}
+          >
+            重置筛选
+          </Button>
+        ) : null}
         <p className="text-xs text-gray-500">
           共 {pagination?.total ?? 0} 个 Run；运行中的 Run 每 5s 自动刷新。
         </p>
       </div>
+
+      <RagMetricsTrendCard runs={items} />
 
       <AsyncState
         loading={query.isLoading}
