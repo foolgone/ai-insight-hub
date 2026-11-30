@@ -1695,3 +1695,8 @@ alembic check   : No new upgrade operations detected
 ### P2-1：对话 / 知识库自动生成 QA 草稿（2026-11-30，implemented / verified）
 - 后端：新增 `POST /api/v1/qa-datasets/{dataset_id}/versions/{version_id}/generate-draft`（0 migration，严格遵守 `WRITE_ROLES` + `tenant_scope` + `assert_owner` + `_ensure_draft`）；支持 `knowledge` / `dialogues` / `both`、`min_quality_score`、`limit`（1–200）、`split`；自动过滤单声道空回答，按来源 ID 确定性生成 `item_key` 幂等去重，长回答（≥10 字）自动组装 `gold_evidence`。
 - 前端：`/qa-datasets` 草稿版本新增「自动生成草稿」按钮与 `GenerateDraftModal`（选数据源、来源类型、条数上限、最低质量分与目标 Split）。
+
+### M4-A 多租户云端生产评审与正式启用（2026-11-30，GO / live_verified）
+- 评审包：`docs/releases/prod-review-package-20261130.md`（六项门禁全部 PASS，Owner 签字 GO）。
+- 基础设施补齐：云端 `1.14.66.106` 通过独立 `docker-compose.minio.yml` 上线 MinIO（`RELEASE.2025-04-22T22-12-26Z`，私有 bucket + 最小权限 `aiinsight_app` IAM，7 项 Storage Smoke 全绿）；启动内网 `prometheus` + `grafana`（正常抓取 `api:8000/metrics`）；完成云端 `pg_dump -Fc` + 临时库 `pg_restore` 恢复演练（8 表行数 100% 一致，备份目录 `700/600`）；15 表 tenant 审计 0 NULL / 0 mismatch。
+- 线上启用与验收：开启 `TENANT_ENFORCEMENT_ENABLED=true`，验证 JWT `tenant_id`、租户 A 正常访问、临时租户 B 列表为 0、跨租户访问数据源/报告下载均返回 404，演练后临时租户已清理，公网 HTTPS `/api/v1/health` 健康。
