@@ -298,7 +298,12 @@ def _cleanup_legacy_rows(ids: dict[str, uuid.UUID]) -> None:
             )
             conn.execute(text("DELETE FROM data_sources WHERE id = :id"), {"id": ids["datasource"]})
             conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": ids["user"]})
-            conn.execute(text("DELETE FROM audit_logs WHERE action = 'legacy.action'"))
+            # 迁移 026 为 audit_logs 加了 append-only trigger；测试清理阶段按规范临时禁用再恢复
+            conn.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+            try:
+                conn.execute(text("DELETE FROM audit_logs WHERE action = 'legacy.action'"))
+            finally:
+                conn.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
             conn.execute(text("DELETE FROM llm_calls WHERE idempotency_key LIKE 'legacy-%'"))
     finally:
         engine.dispose()
