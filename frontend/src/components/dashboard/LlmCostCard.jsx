@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LuCoins, LuCpu, LuRefreshCw } from 'react-icons/lu'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AsyncState } from '../common/AsyncState'
+import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Empty } from '../Empty'
 import { Select } from '../Select'
@@ -48,6 +49,20 @@ export function LlmCostCard() {
         <div className="flex items-center gap-2">
           <LuCoins className="h-4 w-4 text-primary-600" aria-hidden="true" />
           <h3 className="font-display text-lg font-normal text-gray-900">LLM 成本与 Token 看板</h3>
+          {data?.budget_status === 'exceeded' ? (
+            <Badge variant="error" size="sm">
+              月预算已满
+            </Badge>
+          ) : data?.budget_status === 'warning' ? (
+            <Badge variant="warning" size="sm">
+              接近月预算
+            </Badge>
+          ) : null}
+          {data?.pricing_version ? (
+            <span className="font-mono text-[10px] text-gray-400">
+              price:{data.pricing_version}
+            </span>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <div className="w-32">

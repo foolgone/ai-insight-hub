@@ -39,6 +39,12 @@ class LlmCostSummary(BaseModel):
     total_cost: float = 0.0
     daily_limit: float = 0.0
     today_cost: float = 0.0
+    monthly_limit: float = 0.0
+    month_cost: float = 0.0
+    monthly_ratio: float = 0.0
+    budget_status: str = "ok"
+    pricing_version: str = ""
+    pricing_configured: bool = False
     key_source: LlmKeySourceBreakdown = Field(default_factory=LlmKeySourceBreakdown)
     daily: list[LlmDailyUsage] = Field(default_factory=list)
     by_model: list[LlmModelUsage] = Field(default_factory=list)

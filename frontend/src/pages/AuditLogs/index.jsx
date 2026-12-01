@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { LuEye, LuRefreshCw, LuShieldAlert } from 'react-icons/lu'
+import { LuDownload, LuEye, LuRefreshCw, LuShieldAlert } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
@@ -9,9 +9,13 @@ import { Modal } from '../../components/Modal'
 import { Pagination } from '../../components/Pagination'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
+import { listAllAuditLogs } from '../../api/auditLogs'
 import { useAuditLogsQuery } from '../../hooks/useAuditLogs'
 import { usePermissions } from '../../hooks/usePermissions'
+import { triggerAuditLogsExport } from '../../lib/auditLogExport'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
+import { notify } from '../../lib/toast'
 
 const PAGE_SIZE = 20
 
@@ -64,6 +68,28 @@ export default function AuditLogs() {
   const [action, setAction] = useState('')
   const [resourceType, setResourceType] = useState('')
   const [detailRow, setDetailRow] = useState(null)
+  const [exportBusy, setExportBusy] = useState(false)
+
+  const handleExport = async format => {
+    setExportBusy(true)
+    try {
+      const filters = {
+        ...(action ? { action } : {}),
+        ...(resourceType ? { resource_type: resourceType } : {}),
+      }
+      const all = await listAllAuditLogs(filters)
+      if (!all.length) {
+        notify.warning('当前筛选条件下没有可导出的审计日志')
+        return
+      }
+      const filename = triggerAuditLogsExport({ items: all, filters, format })
+      notify.success(`已导出 ${all.length} 条审计记录至 ${filename}`)
+    } catch (err) {
+      notify.error(getErrorMessage(err))
+    } finally {
+      setExportBusy(false)
+    }
+  }
 
   const params = useMemo(
     () => ({
@@ -165,13 +191,31 @@ export default function AuditLogs() {
         title="审计日志"
         description="基于 append-only 数据库触发器与 Outbox 投递的租户操作审计记录（敏感字段已脱敏）。"
         actions={
-          <Button
-            variant="outline"
-            icon={<LuRefreshCw className="h-4 w-4" />}
-            onClick={() => query.refetch()}
-          >
-            刷新
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              disabled={exportBusy || items.length === 0}
+              icon={<LuDownload className="h-4 w-4" />}
+              onClick={() => handleExport('json')}
+            >
+              导出 JSON
+            </Button>
+            <Button
+              variant="outline"
+              disabled={exportBusy || items.length === 0}
+              icon={<LuDownload className="h-4 w-4" />}
+              onClick={() => handleExport('csv')}
+            >
+              导出 CSV
+            </Button>
+            <Button
+              variant="outline"
+              icon={<LuRefreshCw className="h-4 w-4" />}
+              onClick={() => query.refetch()}
+            >
+              刷新
+            </Button>
+          </>
         }
       />
 

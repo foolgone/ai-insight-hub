@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AuditLogs from './index'
-import { listAuditLogs } from '../../api/auditLogs'
+import { listAllAuditLogs, listAuditLogs } from '../../api/auditLogs'
 import { useAuthStore } from '../../stores/authStore'
 
 vi.mock('../../api/auditLogs', () => ({
   listAuditLogs: vi.fn(),
+  listAllAuditLogs: vi.fn(),
 }))
 
 const SAMPLE_ROW = {
@@ -93,5 +94,11 @@ describe('AuditLogsPage', () => {
 
     await user.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(listAuditLogs).toHaveBeenCalled())
+
+    listAllAuditLogs.mockResolvedValue([SAMPLE_ROW])
+    await user.click(screen.getByRole('button', { name: '导出 JSON' }))
+    await waitFor(() => expect(listAllAuditLogs).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }))
+    await waitFor(() => expect(listAllAuditLogs).toHaveBeenCalledTimes(2))
   })
 })

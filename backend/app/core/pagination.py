@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.schemas.base import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
 
 
 @dataclass(frozen=True)
@@ -34,4 +35,4 @@ class PaginationParams:
         return (self.page - 1) * self.limit
 
 
-__all__ = ["PaginationParams"]
+__all__ = ["DEFAULT_PAGE_SIZE", "MAX_PAGE_SIZE", "PaginationParams"]

@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     # ⚠️ 代码不写死单价：默认 0.0 表示「未配置」，成本计算时须检测并告警；实际值填在 .env
     LLM_PRICE_INPUT_PER_MTOK: float = 0.0
     LLM_PRICE_OUTPUT_PER_MTOK: float = 0.0
+    LLM_PRICING_VERSION: str = "2026-11-default"
     # 成本超限时的降级模型（空字符串表示未启用降级）
     DEGRADED_LLM_MODEL: str = ""
 

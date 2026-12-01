@@ -1709,3 +1709,8 @@ alembic check   : No new upgrade operations detected
   - **P2-2**：QA 数据集版本支持一键导出 JSON / CSV（含 UTF-8 BOM 与公式注入防护），条目列表新增关键词 / Split / 分类多维检索筛选；
   - **P2-3**：RAG 评测列表新增数据集与执行模式筛选，并新增 F / C / R 历史指标趋势折线图（`RagMetricsTrendCard`）；
   - **P2-4**：新增 `GET /api/v1/cost/summary`（按租户/角色隔离聚合 `llm_calls`）与首页 `LlmCostCard`（7/14/30 天费用、Token、成功率、平台/BYOK 拆分、日趋势柱状图与 Top 模型消耗）。
+- **M4-A 治理增强包（PR #61，0 migration）**：
+  - 告警落地：新增 `monitoring/prometheus/alerts.yml`（5 条核心规则）、`monitoring/alertmanager/alertmanager.yml`（飞书 Webhook 路由模板）与 `docs/05-operations/09-alerting-runbook.md`（2 周观察期与值班手册）；
+  - 成本预算治理：`cost_service` 新增价格表非 0 校验与版本记录、`assert_budget_available` 优雅停机守卫（月/日预算 100% 拒绝新任务、不硬杀运行中任务），`LlmCostCard` 展示预算状态徽标；
+  - 审计日志导出：`/audit-logs` 新增一键导出 JSON / UTF-8 BOM CSV（含公式注入防护）；
+  - 分层欠账清理：解除 `app.core.ownership` 与 `app.core.pagination` 对上层依赖，`.importlinter` 豁免项由 3 条降至 1 条。
