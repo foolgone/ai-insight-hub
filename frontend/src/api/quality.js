@@ -3,18 +3,23 @@ import { endpoints } from './endpoints'
 
 /**
  * 触发质量评估（POST .../analyze/quality，202）。
- * 请求体固定为 `{ data_ids, config: { dimensions, threshold } }`（A-9，无 include_kb）。
+ * 请求体固定为 `{ data_ids, config: { dimensions, threshold, sample_limit? } }`（A-9，无 include_kb）。
  * @param {string} datasourceId
- * @param {{ dataIds?: string[], dimensions?: string[], threshold?: number }} [options]
+ * @param {{ dataIds?: string[], dimensions?: string[], threshold?: number, sampleLimit?: number }} [options]
  */
-export async function triggerQuality(datasourceId, { dataIds = [], dimensions, threshold } = {}) {
+export async function triggerQuality(
+  datasourceId,
+  { dataIds = [], dimensions, threshold, sampleLimit } = {}
+) {
+  const hasConfig = dimensions !== undefined || threshold !== undefined || sampleLimit !== undefined
   const { data } = await apiClient.post(endpoints.analysis.quality(datasourceId), {
     data_ids: dataIds,
-    ...(dimensions || threshold !== undefined
+    ...(hasConfig
       ? {
           config: {
             ...(dimensions ? { dimensions } : {}),
             ...(threshold !== undefined ? { threshold } : {}),
+            ...(sampleLimit !== undefined ? { sample_limit: sampleLimit } : {}),
           },
         }
       : {}),

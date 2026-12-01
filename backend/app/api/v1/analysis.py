@@ -63,7 +63,12 @@ async def analyze_quality(
     request = payload or EvaluationRequest()
     config = request.config if request.config else EvaluationConfig()
 
-    record_count = len(request.data_ids) or MAX_ESTIMATED_RECORDS
+    default_count = (
+        min(MAX_ESTIMATED_RECORDS, config.sample_limit)
+        if config.sample_limit is not None
+        else MAX_ESTIMATED_RECORDS
+    )
+    record_count = len(request.data_ids) or default_count
     estimated_duration = max(5.0, round(record_count * SECONDS_PER_RECORD, 1))
 
     task = await evaluation_service.create_evaluation_task(

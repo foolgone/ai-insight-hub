@@ -78,8 +78,8 @@ export function useQualityRunComparisonQuery(datasourceId, baseRunId, targetRunI
 export function useTriggerQuality() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ datasourceId, dataIds, dimensions, threshold }) =>
-      qualityApi.triggerQuality(datasourceId, { dataIds, dimensions, threshold }),
+    mutationFn: ({ datasourceId, dataIds, dimensions, threshold, sampleLimit }) =>
+      qualityApi.triggerQuality(datasourceId, { dataIds, dimensions, threshold, sampleLimit }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: taskKeys.all })
       queryClient.invalidateQueries({ queryKey: qualityKeys.all })

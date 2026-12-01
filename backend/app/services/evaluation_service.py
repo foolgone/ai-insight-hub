@@ -129,11 +129,17 @@ async def _load_targets(session: AsyncSession, task: Task) -> tuple[list[Cleaned
     if datasource_id is None:
         return [], 0
 
+    config = _config_from_params(params)
+    limit = (
+        min(MAX_ITEMS_PER_TASK, config.sample_limit)
+        if config.sample_limit is not None
+        else MAX_ITEMS_PER_TASK
+    )
     total, rows = await cleaned_repo.load_evaluable(
         session,
         datasource_id=datasource_id,
         data_ids=parsed_ids,
-        limit=MAX_ITEMS_PER_TASK,
+        limit=limit,
     )
     return rows, max(0, total - len(rows))
 

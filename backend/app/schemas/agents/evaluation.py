@@ -88,6 +88,7 @@ class IssueItem(BaseModel):
 class EvaluationConfig(BaseModel):
     dimensions: list[DimensionName] = Field(default_factory=lambda: list(DIMENSION_NAMES))
     threshold: float = Field(default=EVALUATION_THRESHOLD, ge=0, le=100)
+    sample_limit: int | None = Field(default=None, ge=1, le=500)
 
     @field_validator("dimensions")
     @classmethod

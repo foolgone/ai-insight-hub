@@ -209,6 +209,27 @@ def dialogue_uuid(raw_id: uuid.UUID, dialogue_id: str) -> uuid.UUID:
     return uuid.uuid5(DIALOGUE_NAMESPACE, f"{raw_id}:{dialogue_id}")
 
 
+def _slice_text_sample(text: str, sample_limit: int) -> str:
+    """抽样试跑时截断待清洗文本：JSON 数组取前 N 项，CSV 保留表头 + 前 N 行，纯文本取前 N 非空行。"""
+    stripped = text.strip()
+    if not stripped or sample_limit <= 0:
+        return text
+    if stripped.startswith("["):
+        try:
+            parsed = json.loads(stripped)
+            if isinstance(parsed, list):
+                return json.dumps(parsed[:sample_limit], ensure_ascii=False, default=str)
+        except json.JSONDecodeError:
+            pass
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return text
+    has_csv_header = "," in lines[0] and len(lines) > 1
+    if has_csv_header:
+        return "\n".join([lines[0], *lines[1 : sample_limit + 1]])
+    return "\n".join(lines[:sample_limit])
+
+
 def _split_text_batches(text: str, *, max_chars: int | None = None) -> list[str]:
     """按行把原始文本切成若干批，避免单次 LLM 输出被 max_tokens 截断。
 
@@ -422,8 +443,10 @@ async def _execute_clean(
         raw_items = await _load_raw_items(session, task)
         if not raw_items:
             raise ValueError("no raw data to clean")
-        raw_records = len(raw_items)
         config = _config_from_params(task.params or {})
+        if config.sample_limit is not None:
+            raw_items = raw_items[: config.sample_limit]
+        raw_records = len(raw_items)
 
         for index, raw in enumerate(raw_items, start=1):
             # 取消生效：每处理完一个条目检查一次数据库状态（轻量 SELECT）
@@ -482,7 +505,10 @@ async def _execute_clean(
             else:
                 # 状态机：NORMALIZING（文本归一化 + LLM 抽取）→ DEDUPLICATING → VALIDATING
                 _advance_state(task, CleaningState.NORMALIZING, detail=f"{index}/{raw_records}")
-                batches = _split_text_batches(_load_raw_text(raw))
+                raw_text = _load_raw_text(raw)
+                if config.sample_limit is not None:
+                    raw_text = _slice_text_sample(raw_text, config.sample_limit)
+                batches = _split_text_batches(raw_text)
                 merged: list[dict[str, Any]] = []
                 agent_version = "v1.0.0"
                 duration = 0.0
@@ -540,6 +566,9 @@ async def _execute_clean(
                     _advance_state(task, CleaningState.VALIDATING, detail=f"{index}/{raw_records}")
                     await session.flush()
                     continue
+
+                if config.sample_limit is not None:
+                    merged = merged[: config.sample_limit]
 
                 # 分批后各批的 dialogue_id 会重复，统一重编号，避免唯一索引冲突丢数据
                 for seq, dialogue in enumerate(merged, start=1):

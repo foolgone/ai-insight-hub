@@ -7,6 +7,11 @@ import { Switch } from '../Switch'
 import { useDataSourcesQuery } from '../../hooks/useDataSources'
 import { useStartCleaning } from '../../hooks/useCleaning'
 import { getErrorMessage } from '../../lib/errorMessages'
+import {
+  CLEAN_SAMPLE_OPTIONS,
+  estimateTaskRun,
+  formatDurationEstimate,
+} from '../../lib/taskEstimate'
 import { notify } from '../../lib/toast'
 
 /**
@@ -24,11 +29,25 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
   const [datasourceId, setDatasourceId] = useState('')
   const [removeDuplicates, setRemoveDuplicates] = useState(true)
   const [normalizeText, setNormalizeText] = useState(true)
+  const [sampleLimit, setSampleLimit] = useState('')
   const [error, setError] = useState('')
 
   const datasourceOptions = useMemo(
     () => (data?.items || []).map(item => ({ label: item.name, value: item.id })),
     [data]
+  )
+  const selectedDatasource = useMemo(
+    () => (data?.items || []).find(item => item.id === datasourceId) || null,
+    [data, datasourceId]
+  )
+  const estimate = useMemo(
+    () =>
+      estimateTaskRun({
+        totalRecords: selectedDatasource?.statistics?.total_records ?? 0,
+        sampleLimit,
+        taskType: 'clean',
+      }),
+    [selectedDatasource, sampleLimit]
   )
   const hasDatasourceOptions = datasourceOptions.length > 0
 
@@ -41,6 +60,7 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
     setDatasourceId(preferred)
     setRemoveDuplicates(true)
     setNormalizeText(true)
+    setSampleLimit('')
   }, [open, defaultDatasourceId, datasourceOptions])
 
   const handleSubmit = async () => {
@@ -51,7 +71,11 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
     try {
       await mutation.mutateAsync({
         datasourceId,
-        config: { remove_duplicates: removeDuplicates, normalize_text: normalizeText },
+        config: {
+          remove_duplicates: removeDuplicates,
+          normalize_text: normalizeText,
+          ...(sampleLimit ? { sample_limit: Number(sampleLimit) } : {}),
+        },
       })
       notify.success('清洗任务已入队')
       onClose()
@@ -133,6 +157,7 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
             </div>
           ) : (
             <Select
+              ariaLabel="选择数据源"
               options={datasourceOptions}
               value={datasourceId}
               onChange={setDatasourceId}
@@ -155,9 +180,40 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
             onCheckedChange={setNormalizeText}
             disabled={mutation.isPending}
           />
-          <p className="text-xs text-gray-500">
-            敏感信息脱敏与格式标准化由固定管线执行；清洗范围默认为该数据源下全部待处理数据。
-          </p>
+          <div>
+            <span className="mb-1 block text-xs font-medium text-gray-700">抽样试跑范围</span>
+            <Select
+              ariaLabel="清洗抽样范围"
+              options={CLEAN_SAMPLE_OPTIONS}
+              value={sampleLimit}
+              onChange={setSampleLimit}
+              disabled={mutation.isPending}
+            />
+          </div>
+          <div className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                预计处理样本：
+                <strong className="font-mono text-gray-900">{estimate.effectiveCount} 条</strong>
+                {estimate.isSampled ? '（抽样试跑）' : ''}
+              </span>
+              <span>
+                预估耗时：
+                <strong className="text-gray-900">
+                  {formatDurationEstimate(estimate.estimatedSeconds)}
+                </strong>
+              </span>
+              <span>
+                预估费用：
+                <strong className="font-mono text-gray-900">
+                  约 ¥{estimate.estimatedCostCny.toFixed(2)}
+                </strong>
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-gray-500">
+              敏感信息脱敏与格式标准化由固定管线执行；费用按常规对话长度估算，以实际模型账单为准。
+            </p>
+          </div>
         </div>
       </div>
     </Modal>

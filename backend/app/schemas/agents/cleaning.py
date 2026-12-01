@@ -25,6 +25,7 @@ class CleaningConfig(BaseModel):
     remove_duplicates: bool = True
     normalize_text: bool = True
     dedup_threshold: float = Field(default=0.95, ge=0.0, le=1.0)
+    sample_limit: int | None = Field(default=None, ge=1, le=500)
 
 
 class CleaningInput(BaseModel):
