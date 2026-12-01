@@ -372,7 +372,12 @@ async def clean_datasource(
 
     pending = await cleaning_service.count_pending_records(session, datasource.id)
     record_count = len(request.data_ids) or pending
-    estimated_duration = max(5.0, round(record_count * SECONDS_PER_RECORD, 1))
+    effective_count = (
+        min(record_count, request.config.sample_limit)
+        if request.config.sample_limit is not None
+        else record_count
+    )
+    estimated_duration = max(5.0, round(effective_count * SECONDS_PER_RECORD, 1))
     if not record_count:
         # 以前这里只把预估时长兜成 5 秒，结果建了一个注定失败的任务：
         # worker 里才抛 "no raw data to clean"，前端看到一个 5% 失败的任务。

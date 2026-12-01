@@ -29,6 +29,7 @@ class UploadResponse(BaseSchema):
 class CleaningConfig(BaseSchema):
     remove_duplicates: bool = True
     normalize_text: bool = True
+    sample_limit: int | None = Field(default=None, ge=1, le=500)
 
 
 class CleanRequest(BaseSchema):
