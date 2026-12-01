@@ -94,4 +94,19 @@
   .link-quiet {
     @apply text-gray-700 underline decoration-gray-300 decoration-1 underline-offset-4 transition-colors hover:text-gray-900 hover:decoration-primary-500;
   }
+
+  /* shadcn/ui × 编辑部卡片基座：暖白底、细线框、悬停轻抬 */
+  .surface-card {
+    @apply rounded-md border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:border-gray-300;
+  }
+
+  /* 登录页左侧深墨底上的克制朱砂微光 */
+  .editorial-glow {
+    background: radial-gradient(
+      circle at 82% 18%,
+      rgba(200, 69, 42, 0.16) 0%,
+      rgba(200, 69, 42, 0.04) 38%,
+      transparent 68%
+    );
+  }
 }
