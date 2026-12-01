@@ -97,6 +97,9 @@ export const endpoints = {
   cost: {
     summary: '/cost/summary',
   },
+  auditLogs: {
+    list: '/audit-logs',
+  },
   demo: {
     seed: '/demo/seed',
     reset: '/demo/reset',

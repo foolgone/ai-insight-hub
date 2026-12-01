@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     analysis,
     asr_credential,
+    audit_logs,
     auth,
     cost,
     datasource_types,
@@ -37,6 +38,7 @@ router.include_router(rag.router, prefix="/rag", tags=["RAG 评测"])
 router.include_router(rag_evaluations.router, prefix="/rag/evaluations", tags=["RAG 评测"])
 router.include_router(tasks.router, prefix="/tasks", tags=["任务"])
 router.include_router(cost.router, prefix="/cost", tags=["成本"])
+router.include_router(audit_logs.router, prefix="/audit-logs", tags=["审计"])
 router.include_router(demo.router, prefix="/demo", tags=["演示"])
 
 __all__ = ["router"]

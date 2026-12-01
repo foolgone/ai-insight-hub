@@ -1703,7 +1703,7 @@ alembic check   : No new upgrade operations detected
 
 ### M4-A PR-4a / PR-4b、M1 Judge v1.2.5 评估与 P2 需求包（2026-12-01）
 - **M4-A PR-4a（后台任务显式租户上下文，PR #56 已合入）**：`recover_stale_rag_runs` 改为平台级只读扫描 + `system_context(run.tenant_id)` + SQL `tenant_id` 显式谓词 + 单 Run 异常隔离；`digest` / `cost_monitor` 固定为 `scope=platform` 只读语义；4 条隔离单测通过。
-- **M4-A PR-4b（审计 Outbox 与 append-only，PR #57）**：迁移 `026`（`d4e7a9c2f1b8`）扩展 `audit_logs`（`event_id` 唯一索引、`before`/`after`、`request_id`）、建 PostgreSQL `BEFORE UPDATE OR DELETE` append-only 触发器并新增 `audit_outbox` 表；实现敏感字段递归脱敏、高风险同事务/独立短事务 outbox、低风险 SAVEPOINT 隔离、每 5s 幂等投递（5s/30s/300s 退避）与每日 30 天已投递清理。
+- **M4-A PR-4b（审计 Outbox 与 append-only，PR #57）**：迁移 `026`（`d4e7a9c2f1b8`）扩展 `audit_logs`（`event_id` 唯一索引、`before`/`after`、`request_id`）、建 PostgreSQL `BEFORE UPDATE OR DELETE` append-only 触发器并新增 `audit_outbox` 表；实现敏感字段递归脱敏、高风险同事务/独立短事务 outbox、低风险 SAVEPOINT 隔离、每 5s 幂等投递（5s/30s/300s 退避）与每日 30 天已投递清理；后续 PR #60 补齐核心业务埋点（数据源删除、超时 Run 回收、登录成功、任务取消/重试、凭据租户归属）与仅管理员可见的 `GET /api/v1/audit-logs` + `/audit-logs` 审计日志页面。
 - **M1 Judge v1.2.5 激活评估（PR #58 已合入）**：输出 `docs/releases/m1-v125-activation-evaluation-20261130.md`，基于 `qwen-max` 30% F 失效率与未跑正式 10/40 门禁，给出 **NO-GO（维持 `frozen / inactive`，默认保留 `v1.0.0`）** 决策及 4 项后续激活准入门槛。
 - **P2 需求包（0 migration）**：
   - **P2-2**：QA 数据集版本支持一键导出 JSON / CSV（含 UTF-8 BOM 与公式注入防护），条目列表新增关键词 / Split / 分类多维检索筛选；

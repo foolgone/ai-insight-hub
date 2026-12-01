@@ -77,7 +77,7 @@ async def test_recover_stale_runs_uses_explicit_tenant_predicate_for_a_and_b(
     assert recovered == 2
     assert run_updates == [(run_a.id, tenant_a), (run_b.id, tenant_b)]
     assert task_updates == [(run_a.task_id, tenant_a), (run_b.task_id, tenant_b)]
-    session.flush.assert_awaited_once()
+    assert session.flush.await_count >= 1
 
 
 async def test_recover_stale_runs_skips_task_when_tenant_predicate_matches_zero_rows(

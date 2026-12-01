@@ -91,6 +91,17 @@ async def login(session: AsyncSession, *, email: str, password: str) -> tuple[Us
 
     user.last_login_at = _now_naive()
     await session.flush()
+    from app.services import audit_service
+
+    await audit_service.record_low_risk(
+        session,
+        action="login.success",
+        resource_type="user",
+        user_id=user.id,
+        tenant_id=user.tenant_id,
+        resource_id=user.id,
+        details={"email": user.email},
+    )
     return user, await issue_tokens(user)
 
 

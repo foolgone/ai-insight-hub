@@ -16,7 +16,10 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PaginationParams
 from app.models import AuditLog, AuditOutbox
+from app.repositories.pagination import paginate
+from app.schemas.base import Pagination
 
 # 禁止落盘明文的敏感键名片段（大小写不敏感）
 _SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
@@ -284,12 +287,36 @@ async def purge_delivered_outbox(
     return int(getattr(result, "rowcount", 0) or 0)
 
 
+async def list_audit_logs(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID | None = None,
+    action: str | None = None,
+    resource_type: str | None = None,
+    user_id: uuid.UUID | None = None,
+    params: PaginationParams,
+) -> tuple[list[AuditLog], Pagination]:
+    """按租户与可选筛选条件分页查询 ``audit_logs``（按时间倒序）。"""
+    stmt = select(AuditLog)
+    if tenant_id is not None:
+        stmt = stmt.where(AuditLog.tenant_id == tenant_id)
+    if action:
+        stmt = stmt.where(AuditLog.action == action)
+    if resource_type:
+        stmt = stmt.where(AuditLog.resource_type == resource_type)
+    if user_id is not None:
+        stmt = stmt.where(AuditLog.user_id == user_id)
+    stmt = stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+    return await paginate(session, stmt, params)
+
+
 __all__: list[str] = [
     "add_audit_log",
     "add_cross_tenant_access",
     "enqueue_outbox",
     "fetch_pending_outbox",
     "insert_audit_idempotent",
+    "list_audit_logs",
     "mark_outbox_delivered",
     "mark_outbox_retry",
     "purge_delivered_outbox",

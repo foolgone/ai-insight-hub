@@ -5,6 +5,7 @@ import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute'
 import { AppLayout } from './components/layout/AppLayout'
 import { PageLoading } from './components/common/PageLoading'
 import {
+  AuditLogs,
   Dashboard,
   DataCleaning,
   DataSources,
@@ -53,6 +54,7 @@ export function AppRoutes() {
             />
             <Route path="knowledge-base" element={<KnowledgeBase />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="audit-logs" element={<AuditLogs />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />

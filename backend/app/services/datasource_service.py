@@ -170,6 +170,18 @@ async def delete(
 
     if not force:
         datasource.deleted_at = _now_naive()
+        from app.services import audit_service
+
+        await audit_service.record_high_risk(
+            session,
+            action="data.delete",
+            resource_type="datasource",
+            user_id=user.id,
+            tenant_id=datasource.tenant_id,
+            resource_id=datasource.id,
+            before={"name": datasource.name, "status": datasource.status},
+            details={"force": False},
+        )
         await session.flush()
         return "Data source deleted successfully", 0
 
@@ -184,7 +196,22 @@ async def delete(
             )
             or 0
         )
+    before_snapshot = {"name": datasource.name, "status": datasource.status}
+    ds_id = datasource.id
+    ds_tenant_id = datasource.tenant_id
     await session.delete(datasource)
+    from app.services import audit_service
+
+    await audit_service.record_high_risk(
+        session,
+        action="data.delete",
+        resource_type="datasource",
+        user_id=user.id,
+        tenant_id=ds_tenant_id,
+        resource_id=ds_id,
+        before=before_snapshot,
+        details={"force": True, "deleted_records": deleted_records},
+    )
     await session.flush()
     return "Data source deleted successfully", deleted_records
 
