@@ -374,7 +374,7 @@ export default function QaDatasets() {
   return (
     <section>
       <PageHeader
-        index="05"
+        index="06"
         eyebrow="QA Datasets"
         title="QA 数据集"
         description="自建评测集：创建数据集、维护草稿版本、导入/校验条目、发布后发起 RAG 评测。"

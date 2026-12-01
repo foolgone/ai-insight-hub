@@ -247,7 +247,7 @@ export default function RagEvaluationCompare() {
   if (completedRuns.length < 2) {
     return (
       <section className="space-y-6">
-        <PageHeader index="06" eyebrow="RAG Evaluation" title="Run 对比" />
+        <PageHeader index="07" eyebrow="RAG Evaluation" title="Run 对比" />
         <Empty
           title="至少需要两个 completed Run"
           description="先运行两次评测（同一数据集版本），再回来对比。"
@@ -343,7 +343,7 @@ export default function RagEvaluationCompare() {
       </div>
 
       <PageHeader
-        index="06"
+        index="07"
         eyebrow="RAG Evaluation"
         title="Run 对比"
         description="同一数据集版本下，比较两个已完成 Run 的指标与用例变化。"

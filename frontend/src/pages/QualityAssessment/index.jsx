@@ -27,6 +27,13 @@ import { countQualityLevels, qualityLevelForScore, QUALITY_LEVELS } from '../../
 
 const PAGE_SIZE = 10
 
+const LEVEL_PROGRESS_COLORS = {
+  excellent: 'success',
+  good: 'info',
+  fair: 'warning',
+  poor: 'error',
+}
+
 const REVIEW_FILTER_OPTIONS = [
   { label: '全部复核状态', value: '' },
   { label: '仅看待复核', value: 'needs_review' },
@@ -63,7 +70,11 @@ function OverviewCards({ distribution }) {
               </Badge>
             </div>
             <p className="mt-2 text-2xl font-bold text-gray-900">{percent}%</p>
-            <Progress percent={percent} color={level.variant} className="mt-2" />
+            <Progress
+              percent={percent}
+              color={LEVEL_PROGRESS_COLORS[level.key] || level.variant}
+              className="mt-2"
+            />
           </div>
         )
       })}

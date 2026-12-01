@@ -126,7 +126,7 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     assert len(store["datasource"]) == 1
     assert len(store["cleaned"]) == 3
     assert len(store["analysis"]) == 3
-    assert len(store["task"]) == 4
+    assert len(store["task"]) == 5
     assert len(store["knowledge"]) == 4
     # 验证 5 维得分使用标准嵌套结构且含 suggestions
     for item in store["analysis"].values():

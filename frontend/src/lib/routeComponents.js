@@ -18,6 +18,7 @@ export const QualityAssessment = lazyWithPreload(() => import('../pages/QualityA
 export const QualityAssessmentDetail = lazyWithPreload(
   () => import('../pages/QualityAssessment/Detail')
 )
+export const Insights = lazyWithPreload(() => import('../pages/Insights'))
 export const QaDatasets = lazyWithPreload(() => import('../pages/QaDatasets'))
 export const RagEvaluations = lazyWithPreload(() => import('../pages/RagEvaluations'))
 export const RagEvaluationDetail = lazyWithPreload(() => import('../pages/RagEvaluations/Detail'))
@@ -36,6 +37,7 @@ const ROUTE_COMPONENTS = [
   DataCleaning,
   QualityAssessment,
   QualityAssessmentDetail,
+  Insights,
   QaDatasets,
   RagEvaluations,
   RagEvaluationDetail,

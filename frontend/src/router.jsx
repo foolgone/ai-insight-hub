@@ -9,6 +9,7 @@ import {
   Dashboard,
   DataCleaning,
   DataSources,
+  Insights,
   KnowledgeBase,
   Login,
   NotFound,
@@ -44,6 +45,7 @@ export function AppRoutes() {
             <Route path="data-cleaning" element={<DataCleaning />} />
             <Route path="quality-assessment" element={<QualityAssessment />} />
             <Route path="quality-assessment/:id" element={<QualityAssessmentDetail />} />
+            <Route path="insights" element={<Insights />} />
             <Route path="qa-datasets" element={<QaDatasets />} />
             <Route path="rag-evaluations" element={<RagEvaluations />} />
             <Route path="rag-evaluations/compare" element={<RagEvaluationCompare />} />

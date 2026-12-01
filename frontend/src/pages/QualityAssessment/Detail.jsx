@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { LuArrowLeft } from 'react-icons/lu'
+import { LuArrowLeft, LuBookPlus, LuListPlus } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { Badge } from '../../components/Badge'
@@ -9,17 +9,23 @@ import { Chart } from '../../components/Chart'
 import { Empty } from '../../components/Empty'
 import { QualityScoreDisplay } from '../../components/business/QualityScoreDisplay'
 import { ReviewModal } from '../../components/quality/ReviewModal'
+import { SaveBadcaseToQaModal } from '../../components/quality/SaveBadcaseToQaModal'
 import { useCleanedDataDetailQuery } from '../../hooks/useCleaning'
+import { useCreateFaq } from '../../hooks/useKnowledge'
 import { useQualityResultsQuery } from '../../hooks/useQuality'
 import { useDatasourceStore } from '../../stores/datasourceStore'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { EVALUATION_DIMENSIONS, dimensionLabel } from '../../lib/evaluation'
 import { formatDateTime } from '../../lib/format'
 import { qualityLevelForScore } from '../../lib/quality'
+import { notify } from '../../lib/toast'
 
 export default function QualityAssessmentDetail() {
   const { id } = useParams()
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [qaModalOpen, setQaModalOpen] = useState(false)
+  const createFaqMutation = useCreateFaq()
 
   const listQuery = useQualityResultsQuery(
     currentDatasourceId,
@@ -94,6 +100,26 @@ export default function QualityAssessmentDetail() {
 
   const level = qualityLevelForScore(result.overall_score)
   const cleaned = cleanedQuery.data
+
+  const handleMarkAsKnowledgeGap = async () => {
+    if (!currentDatasourceId || !cleaned?.user_message) return
+    try {
+      await createFaqMutation.mutateAsync({
+        datasourceId: currentDatasourceId,
+        payload: {
+          question: cleaned.user_message,
+          answer:
+            (Array.isArray(result.suggestions) && result.suggestions[0]) ||
+            '（来自质检 Badcase，待补充标准回复）',
+          category: '质检待补充',
+          status: 'needs_review',
+        },
+      })
+      notify.success('已沉淀至知识库（标记为待审核）')
+    } catch (err) {
+      notify.error(getErrorMessage(err))
+    }
+  }
 
   return (
     <section className="space-y-6">
@@ -174,7 +200,30 @@ export default function QualityAssessmentDetail() {
       </div>
 
       <div className="rounded-md border border-gray-200 bg-white p-4">
-        <h2 className="mb-3 text-lg font-semibold text-gray-900">对话原文</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-gray-900">对话原文</h2>
+          {cleaned ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<LuBookPlus className="h-3.5 w-3.5" />}
+                loading={createFaqMutation.isPending}
+                onClick={handleMarkAsKnowledgeGap}
+              >
+                沉淀为知识待补充
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<LuListPlus className="h-3.5 w-3.5" />}
+                onClick={() => setQaModalOpen(true)}
+              >
+                加入 QA 数据集
+              </Button>
+            </div>
+          ) : null}
+        </div>
         {cleanedQuery.isLoading ? (
           <PageLoading label="正在加载对话..." />
         ) : cleanedQuery.isError ? (
@@ -204,6 +253,15 @@ export default function QualityAssessmentDetail() {
         onClose={() => setReviewOpen(false)}
         datasourceId={currentDatasourceId}
         result={result}
+      />
+
+      <SaveBadcaseToQaModal
+        open={qaModalOpen}
+        onClose={() => setQaModalOpen(false)}
+        question={cleaned?.user_message || ''}
+        referenceAnswer={
+          (Array.isArray(result.suggestions) && result.suggestions[0]) || cleaned?.ai_response || ''
+        }
       />
     </section>
   )
