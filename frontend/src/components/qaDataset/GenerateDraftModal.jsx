@@ -87,7 +87,7 @@ export function GenerateDraftModal({ open, onClose, datasetId, version, onGenera
       await onGenerated?.(result)
       onClose?.()
     } catch (err) {
-      if (err?.response?.status === 428) {
+      if ((err?.status ?? err?.response?.status) === 428) {
         onClose()
         return
       }

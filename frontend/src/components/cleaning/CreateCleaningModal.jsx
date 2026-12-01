@@ -56,7 +56,7 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
       notify.success('清洗任务已入队')
       onClose()
     } catch (submitError) {
-      if (submitError?.response?.status === 428) {
+      if ((submitError?.status ?? submitError?.response?.status) === 428) {
         onClose()
         return
       }

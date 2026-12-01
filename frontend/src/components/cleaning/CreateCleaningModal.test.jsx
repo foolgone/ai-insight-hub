@@ -93,6 +93,18 @@ describe('CreateCleaningModal', () => {
     expect(await screen.findByText('已有同类任务在运行，请稍后再试')).toBeInTheDocument()
   })
 
+  it('遇 428 缺 Key 拦截时自动关闭自身，避免与凭据弹窗叠层', async () => {
+    startCleaning.mockRejectedValue({ status: 428, code: 'LLM_KEY_REQUIRED' })
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    renderModal(onClose)
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('客服1月'))
+
+    await user.click(screen.getByRole('button', { name: '启动清洗' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
   it('无数据源时提供新建/管理入口，不留下空白死路', async () => {
     listDataSources.mockResolvedValue({ items: [], pagination: { total: 0 } })
     renderModal()

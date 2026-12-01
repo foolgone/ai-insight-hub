@@ -63,7 +63,7 @@ function OverviewCards({ distribution }) {
               </Badge>
             </div>
             <p className="mt-2 text-2xl font-bold text-gray-900">{percent}%</p>
-            <Progress percent={percent} className="mt-2" />
+            <Progress percent={percent} color={level.variant} className="mt-2" />
           </div>
         )
       })}
@@ -168,11 +168,11 @@ export default function QualityAssessment() {
       render: value => {
         const level = qualityLevelForScore(value)
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 whitespace-nowrap">
             <span className="font-mono text-base font-bold text-gray-900">
               {Number(value ?? 0).toFixed(1)}
             </span>
-            <Badge variant={level.variant} size="sm">
+            <Badge variant={level.variant} size="sm" className="shrink-0 whitespace-nowrap">
               {level.label}
             </Badge>
           </div>
@@ -220,11 +220,11 @@ export default function QualityAssessment() {
       dataIndex: 'needs_review',
       render: value =>
         value ? (
-          <Badge variant="warning" size="sm">
+          <Badge variant="warning" size="sm" className="whitespace-nowrap">
             待复核
           </Badge>
         ) : (
-          <Badge variant="success" size="sm">
+          <Badge variant="success" size="sm" className="whitespace-nowrap">
             无需复核
           </Badge>
         ),
@@ -233,13 +233,13 @@ export default function QualityAssessment() {
       key: 'agent',
       title: 'Agent 版本',
       dataIndex: 'agent_version',
-      render: value => value || '—',
+      render: value => <span className="whitespace-nowrap">{value || '—'}</span>,
     },
     {
       key: 'created_at',
       title: '创建时间',
       dataIndex: 'created_at',
-      render: value => formatDateTime(value),
+      render: value => <span className="whitespace-nowrap">{formatDateTime(value)}</span>,
     },
     {
       key: 'actions',
@@ -247,7 +247,7 @@ export default function QualityAssessment() {
       render: (_, item) => (
         <Link
           to={`/quality-assessment/${item.id}`}
-          className="text-sm text-primary-600 hover:text-primary-700"
+          className="whitespace-nowrap text-sm text-primary-600 hover:text-primary-700"
         >
           查看详情
         </Link>
