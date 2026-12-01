@@ -61,8 +61,9 @@ export default function DataSources() {
       sort: '-created_at',
       ...(status ? { status } : {}),
       ...(type ? { type } : {}),
+      ...(keyword.trim() ? { search: keyword.trim() } : {}),
     }),
-    [page, status, type]
+    [page, status, type, keyword]
   )
 
   const query = useDataSourcesQuery(params)
@@ -122,7 +123,7 @@ export default function DataSources() {
             setKeyword(value)
             setPage(1)
           }}
-          placeholder="搜索当前页数据源名称"
+          placeholder="搜索数据源名称或描述"
           aria-label="搜索数据源名称"
         />
         <Select

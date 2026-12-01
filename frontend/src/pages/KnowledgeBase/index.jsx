@@ -74,8 +74,15 @@ const GAP_STATUS_META = {
   ignored: { label: '已忽略', variant: 'default' },
 }
 
-/** 知识覆盖率（近 7 天对话能被现有 FAQ 语义命中的比例）。 */
-function CoverageStrip({ query }) {
+const COVERAGE_DAY_OPTIONS = [
+  { label: '近 7 天', value: '7' },
+  { label: '近 14 天', value: '14' },
+  { label: '近 30 天', value: '30' },
+  { label: '近 90 天', value: '90' },
+]
+
+/** 知识覆盖率（指定天数内对话能被现有 FAQ 语义命中的比例）。 */
+function CoverageStrip({ query, days, onDaysChange }) {
   if (query.isLoading) {
     return <p className="text-sm text-gray-500">正在计算知识覆盖率...</p>
   }
@@ -90,25 +97,35 @@ function CoverageStrip({ query }) {
   if (!data) return null
   const percent = Math.round((data.rate || 0) * 1000) / 10
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-gray-200 bg-white px-4 py-3">
-      <div>
-        <p className="text-xs text-gray-600">知识覆盖率（近 {data.days} 天）</p>
-        <p className="mt-1 text-2xl font-bold text-gray-900">{percent}%</p>
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-gray-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div>
+          <p className="text-xs text-gray-600">知识覆盖率（近 {data.days} 天）</p>
+          <p className="mt-1 text-2xl font-bold text-gray-900">{percent}%</p>
+        </div>
+        <p className="text-sm text-gray-600">
+          {data.covered} / {data.total} 条对话能被现有 FAQ 命中
+          <span className="ml-1 text-xs text-gray-500">
+            （top-1 相似度 ≥ {Math.round(data.threshold * 100)}%）
+          </span>
+        </p>
+        <p className="text-xs text-gray-500">
+          {data.method === 'trgm' ? '（按文本相似度估算；向量索引未就绪时自动降级） ' : ''}
+          {data.total === 0
+            ? `近 ${data.days} 天没有可评估的对话`
+            : percent >= 80
+              ? '覆盖良好，继续按盲区补知识即可'
+              : '覆盖率偏低：优先处理下方「知识盲区」'}
+        </p>
       </div>
-      <p className="text-sm text-gray-600">
-        {data.covered} / {data.total} 条对话能被现有 FAQ 命中
-        <span className="ml-1 text-xs text-gray-500">
-          （top-1 相似度 ≥ {Math.round(data.threshold * 100)}%）
-        </span>
-      </p>
-      <p className="text-xs text-gray-500">
-        {data.method === 'trgm' ? '（按文本相似度估算；向量索引未就绪时自动降级） ' : ''}
-        {data.total === 0
-          ? '近 7 天没有可评估的对话'
-          : percent >= 80
-            ? '覆盖良好，继续按盲区补知识即可'
-            : '覆盖率偏低：优先处理下方「知识盲区」'}
-      </p>
+      <div className="w-28 shrink-0">
+        <Select
+          ariaLabel="覆盖率统计周期"
+          options={COVERAGE_DAY_OPTIONS}
+          value={String(days)}
+          onChange={onDaysChange}
+        />
+      </div>
     </div>
   )
 }
@@ -118,6 +135,8 @@ export default function KnowledgeBase() {
   const [activeTab, setActiveTab] = useState('faq')
   const [category, setCategory] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [faqKeyword, setFaqKeyword] = useState('')
+  const [coverageDays, setCoverageDays] = useState('7')
   const [gapStatus, setGapStatus] = useState('open')
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -136,7 +155,10 @@ export default function KnowledgeBase() {
   const gapsQuery = useGapsQuery(currentDatasourceId, {
     ...(gapStatus === 'all' ? {} : { status: gapStatus }),
   })
-  const coverageQuery = useCoverageQuery(currentDatasourceId, { days: 7, threshold: 0.8 })
+  const coverageQuery = useCoverageQuery(currentDatasourceId, {
+    days: Number(coverageDays) || 7,
+    threshold: 0.8,
+  })
   const updateGapMutation = useUpdateGap()
   const searchQuery = useKnowledgeSearchQuery(currentDatasourceId, searchTerm, { limit: 10 })
   const deleteMutation = useDeleteFaq()
@@ -283,13 +305,13 @@ export default function KnowledgeBase() {
         />
       ) : (
         <>
-          <CoverageStrip query={coverageQuery} />
+          <CoverageStrip query={coverageQuery} days={coverageDays} onDaysChange={setCoverageDays} />
 
           <Tabs items={TABS} value={activeTab} onChange={value => setActiveTab(value)} />
 
           {activeTab === 'faq' ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="w-40">
                   <Select
                     ariaLabel="知识分类筛选"
@@ -306,6 +328,15 @@ export default function KnowledgeBase() {
                     onChange={setStatusFilter}
                   />
                 </div>
+                <div className="w-60">
+                  <Input
+                    type="search"
+                    value={faqKeyword}
+                    onChange={setFaqKeyword}
+                    placeholder="过滤问题或答案关键词"
+                    aria-label="过滤知识条目"
+                  />
+                </div>
               </div>
 
               {faqQuery.isLoading ? <PageLoading label="正在加载知识条目..." /> : null}
@@ -313,37 +344,53 @@ export default function KnowledgeBase() {
                 <AsyncState error={faqQuery.error} onRetry={() => faqQuery.refetch()} />
               ) : null}
 
-              {!faqQuery.isLoading && !faqQuery.isError ? (
-                faqItems.length === 0 ? (
-                  <Empty
-                    title="暂无知识条目"
-                    description="点击「提取知识」从清洗结果生成 FAQ，或手动新建。"
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {faqItems.map(faq => (
-                      <KnowledgeEntryCard
-                        key={faq.id}
-                        entry={faq}
-                        onEdit={() => setDrawerState({ open: true, faq, prefill: '' })}
-                        onDelete={() => handleDelete(faq)}
-                        onApprove={() => handleApprove(faq)}
+              {!faqQuery.isLoading && !faqQuery.isError
+                ? (() => {
+                    const kw = faqKeyword.trim().toLowerCase()
+                    const visibleFaqs = kw
+                      ? faqItems.filter(faq =>
+                          [faq.question, faq.answer, faq.category]
+                            .filter(Boolean)
+                            .join(' ')
+                            .toLowerCase()
+                            .includes(kw)
+                        )
+                      : faqItems
+                    return visibleFaqs.length === 0 ? (
+                      <Empty
+                        title={kw ? '未找到匹配的知识条目' : '暂无知识条目'}
+                        description={
+                          kw
+                            ? '请尝试更换关键词，或清空筛选条件。'
+                            : '点击「提取知识」从清洗结果生成 FAQ，或手动新建。'
+                        }
                       />
-                    ))}
-                    {faqQuery.hasNextPage ? (
-                      <div className="flex justify-center">
-                        <Button
-                          variant="outline"
-                          loading={faqQuery.isFetchingNextPage}
-                          onClick={() => faqQuery.fetchNextPage()}
-                        >
-                          加载更多
-                        </Button>
+                    ) : (
+                      <div className="space-y-3">
+                        {visibleFaqs.map(faq => (
+                          <KnowledgeEntryCard
+                            key={faq.id}
+                            entry={faq}
+                            onEdit={() => setDrawerState({ open: true, faq, prefill: '' })}
+                            onDelete={() => handleDelete(faq)}
+                            onApprove={() => handleApprove(faq)}
+                          />
+                        ))}
+                        {faqQuery.hasNextPage ? (
+                          <div className="flex justify-center">
+                            <Button
+                              variant="outline"
+                              loading={faqQuery.isFetchingNextPage}
+                              onClick={() => faqQuery.fetchNextPage()}
+                            >
+                              加载更多
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </div>
-                )
-              ) : null}
+                    )
+                  })()
+                : null}
             </div>
           ) : null}
 
