@@ -27,6 +27,7 @@ export const RagEvaluationCaseDetail = lazyWithPreload(
 export const RagEvaluationCompare = lazyWithPreload(() => import('../pages/RagEvaluations/Compare'))
 export const KnowledgeBase = lazyWithPreload(() => import('../pages/KnowledgeBase'))
 export const Reports = lazyWithPreload(() => import('../pages/Reports'))
+export const AuditLogs = lazyWithPreload(() => import('../pages/AuditLogs'))
 export const NotFound = lazyWithPreload(() => import('../pages/NotFound'))
 
 const ROUTE_COMPONENTS = [
@@ -42,6 +43,7 @@ const ROUTE_COMPONENTS = [
   RagEvaluationCompare,
   KnowledgeBase,
   Reports,
+  AuditLogs,
   NotFound,
 ]
 

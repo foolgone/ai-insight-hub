@@ -23,8 +23,11 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal
-from app.models import AuditLog, AuditOutbox
+from app.core.pagination import PaginationParams
+from app.core.tenancy import tenant_scope
+from app.models import AuditLog, AuditOutbox, User
 from app.repositories import audit_log as audit_log_repo
+from app.schemas.base import Pagination
 
 HIGH_RISK_ACTIONS: frozenset[str] = frozenset(
     {
@@ -249,6 +252,26 @@ async def purge_delivered_outbox(
     return {"purged": purged, "retention_days": retention_days}
 
 
+async def list_audit_logs(
+    session: AsyncSession,
+    *,
+    user: User,
+    action: str | None = None,
+    resource_type: str | None = None,
+    user_id: uuid.UUID | None = None,
+    params: PaginationParams,
+) -> tuple[list[AuditLog], Pagination]:
+    """按当前租户作用域分页查询审计日志（只读）。"""
+    return await audit_log_repo.list_audit_logs(
+        session,
+        tenant_id=tenant_scope(user),
+        action=action,
+        resource_type=resource_type,
+        user_id=user_id,
+        params=params,
+    )
+
+
 __all__ = [
     "DEFAULT_OUTBOX_BATCH_SIZE",
     "DEFAULT_OUTBOX_RETENTION_DAYS",
@@ -256,6 +279,7 @@ __all__ = [
     "OUTBOX_BACKOFF_SECONDS",
     "compute_next_backoff_seconds",
     "dispatch_outbox_batch",
+    "list_audit_logs",
     "purge_delivered_outbox",
     "record_high_risk",
     "record_high_risk_isolated",

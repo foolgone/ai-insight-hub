@@ -90,6 +90,7 @@ async def put_asr_credential(
         user_id=user.id,
         api_key=config.api_key,
         provider=PROVIDER_ASR,
+        tenant_id=user.tenant_id,
         base_url=base_url,
         model=model,
         language=language,
@@ -132,7 +133,7 @@ async def delete_asr_credential(
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     _ensure_enabled()
-    await credential_service.delete(session, user.id, PROVIDER_ASR)
+    await credential_service.delete(session, user.id, PROVIDER_ASR, tenant_id=user.tenant_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

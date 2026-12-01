@@ -81,7 +81,9 @@ async def put_llm_credential(
     if not await credential_service.verify(payload.api_key):
         raise LLMCredentialInvalidError("API Key 连通性校验未通过，请检查 Key 是否正确或余额是否充足")
 
-    row = await credential_service.upsert(session, user_id=user.id, api_key=payload.api_key)
+    row = await credential_service.upsert(
+        session, user_id=user.id, api_key=payload.api_key, tenant_id=user.tenant_id
+    )
     return CredentialStatus(
         byok_enabled=True,
         configured=True,
@@ -118,7 +120,7 @@ async def delete_llm_credential(
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     _ensure_enabled()
-    await credential_service.delete(session, user.id)
+    await credential_service.delete(session, user.id, tenant_id=user.tenant_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -11,9 +11,11 @@ import {
   LuFlaskConical,
   LuLayoutDashboard,
   LuListChecks,
+  LuShieldCheck,
   LuWand2,
 } from 'react-icons/lu'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useUiStore } from '../../stores/uiStore'
 
 const MENU_ITEMS = [
@@ -25,6 +27,13 @@ const MENU_ITEMS = [
   { key: 'rag', label: 'RAG 评测', path: '/rag-evaluations', icon: LuFlaskConical },
   { key: 'knowledge', label: '知识库', path: '/knowledge-base', icon: LuBookOpen },
   { key: 'reports', label: '报告中心', path: '/reports', icon: LuFileText },
+  {
+    key: 'audit-logs',
+    label: '审计日志',
+    path: '/audit-logs',
+    icon: LuShieldCheck,
+    adminOnly: true,
+  },
 ]
 
 /**
@@ -33,6 +42,7 @@ const MENU_ITEMS = [
  */
 export function Sidebar() {
   const isMobile = useMediaQuery('(max-width: 767px)')
+  const { isAdmin } = usePermissions()
   const { pathname } = useLocation()
   const collapsed = useUiStore(state => state.sidebarCollapsed)
   const toggleSidebar = useUiStore(state => state.toggleSidebar)
@@ -113,7 +123,7 @@ export function Sidebar() {
             </p>
           ) : null}
           <div className="space-y-0.5 px-2">
-            {MENU_ITEMS.map(item => {
+            {MENU_ITEMS.filter(item => !item.adminOnly || isAdmin).map(item => {
               const Icon = item.icon
               return (
                 <NavLink

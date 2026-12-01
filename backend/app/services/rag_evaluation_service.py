@@ -942,6 +942,17 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
                     tenant_id=ctx.tenant_id,
                     completed_at=completed_at,
                 )
+            from app.services import audit_service
+
+            await audit_service.record_high_risk(
+                session,
+                action="run.recovered_stale",
+                resource_type="rag_evaluation_run",
+                user_id=run.user_id,
+                tenant_id=ctx.tenant_id,
+                resource_id=run.id,
+                details={"task_id": str(run.task_id) if run.task_id else None},
+            )
             recovered += 1
             logger.warning(
                 "rag evaluation stale recovered scope=system tenant={} run={} task={} "

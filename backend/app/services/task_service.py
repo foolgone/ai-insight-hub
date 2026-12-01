@@ -116,6 +116,17 @@ async def cancel(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Ta
     if task.celery_task_id:
         _revoke(task.celery_task_id)
 
+    from app.services import audit_service
+
+    await audit_service.record_low_risk(
+        session,
+        action="task.cancel",
+        resource_type="task",
+        user_id=user.id,
+        tenant_id=task.tenant_id,
+        resource_id=task.id,
+        details={"task_type": task.task_type},
+    )
     await session.flush()
     await session.refresh(task)
     return task
@@ -141,6 +152,17 @@ async def retry(
     # 真正重新入队（此前只改状态，任务永不执行）
     task.celery_task_id = await _dispatch_retry(session, task, dispatch)
 
+    from app.services import audit_service
+
+    await audit_service.record_low_risk(
+        session,
+        action="task.retry",
+        resource_type="task",
+        user_id=user.id,
+        tenant_id=task.tenant_id,
+        resource_id=task.id,
+        details={"task_type": task.task_type, "retry_count": task.retry_count},
+    )
     await session.flush()
     await session.refresh(task)
     return task
