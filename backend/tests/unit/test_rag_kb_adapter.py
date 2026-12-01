@@ -72,7 +72,9 @@ async def test_knowledge_base_adapter_retrieve_and_query(monkeypatch):
         AsyncMock(return_value=[(faq1, 0.91), (faq2, 0.72)]),
     )
 
-    adapter = build_adapter("knowledge_base", session=session, user=user)
+    adapter = build_adapter("knowledge_base")
+    assert isinstance(adapter, KnowledgeBaseRAGAdapter)
+    adapter.bind_context(session=session, user=user)
 
     retrieved = await adapter.retrieve("我想退款", config={"datasource_id": str(ds_id), "top_k": 3})
     assert retrieved.mode == "retrieve"
@@ -107,7 +109,9 @@ async def test_knowledge_base_adapter_empty_hits_and_embedding_fallback(monkeypa
         AsyncMock(return_value=[]),
     )
 
-    adapter = build_adapter("knowledge_base", session=session, user=user)
+    adapter = build_adapter("knowledge_base")
+    assert isinstance(adapter, KnowledgeBaseRAGAdapter)
+    adapter.bind_context(session=session, user=user)
     queried = await adapter.query("不存在的问题")
     assert queried.contexts == ()
     assert queried.answer == NO_MATCH_ANSWER

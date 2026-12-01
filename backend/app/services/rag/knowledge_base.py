@@ -41,6 +41,11 @@ class KnowledgeBaseRAGAdapter:
         self._session = session
         self._user = user
 
+    def bind_context(self, *, session: AsyncSession, user: User) -> None:
+        """在执行查询前注入数据库会话与用户上下文（不改变 build_adapter 签名）。"""
+        self._session = session
+        self._user = user
+
     def _require_context(self) -> tuple[AsyncSession, User]:
         if self._session is None or self._user is None:
             raise AIInsightHubException(

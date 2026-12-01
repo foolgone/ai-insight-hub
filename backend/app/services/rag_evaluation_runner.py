@@ -622,7 +622,7 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
         return {"status": run.status, "run_id": str(run_id)}
 
     try:
-        adapter = build_adapter(run.adapter, session=session, user=user)
+        adapter = build_adapter(run.adapter)
     except Exception as exc:  # noqa: BLE001 - 配置错误要落到 Run 上
         run.status = service.RUN_FAILED
         run.error_message = f"adapter_unavailable: {exc}"[:1000]
