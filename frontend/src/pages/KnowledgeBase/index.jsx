@@ -235,7 +235,7 @@ export default function KnowledgeBase() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="05"
+        index="07"
         eyebrow="Knowledge"
         title="知识库"
         description="从清洗结果提取 FAQ、管理知识条目与盲区；知识检索返回相似度。"
@@ -489,7 +489,7 @@ export default function KnowledgeBase() {
                 ) : searchResults.length === 0 ? (
                   <Empty
                     title="输入关键词开始检索"
-                    description="检索基于 pg_trgm + 向量混合排序。"
+                    description="结合语义相似度与关键词匹配进行混合检索。"
                   />
                 ) : (
                   <div className="space-y-3">

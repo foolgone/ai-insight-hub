@@ -11,7 +11,7 @@ test.describe('认证与守卫', () => {
 
   test('登录成功进入 Dashboard；登出后受保护路由不可达', async ({ page }) => {
     await loginViaUi(page)
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '数据概览' })).toBeVisible()
 
     await page.getByRole('button', { name: '打开用户菜单' }).click()
     await page.getByRole('menuitem', { name: '退出登录' }).click()

@@ -48,6 +48,9 @@ describe('Chart', () => {
     render(<Chart title={`${type} 图`} type={type} data={DATA} />)
 
     expect(screen.getAllByTestId('recharts').length).toBeGreaterThan(0)
+    if (type === 'pie') {
+      expect(screen.getByTestId('pie-center-total')).toHaveTextContent('n=30')
+    }
   })
 
   it('提供读屏可读的隐藏数据表', () => {

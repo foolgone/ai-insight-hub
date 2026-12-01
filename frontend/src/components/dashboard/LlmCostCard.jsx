@@ -70,11 +70,6 @@ export function LlmCostCard() {
               接近月预算
             </Badge>
           ) : null}
-          {data?.pricing_version ? (
-            <span className="font-mono text-[10px] text-gray-400">
-              price:{data.pricing_version}
-            </span>
-          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <div className="w-32">

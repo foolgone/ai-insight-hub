@@ -77,6 +77,10 @@ export function CreateReportModal({ open, onClose, datasourceId }) {
       notify.success('报告生成任务已入队')
       onClose()
     } catch (submitError) {
+      if (submitError?.response?.status === 428) {
+        onClose()
+        return
+      }
       setError(getErrorMessage(submitError))
     }
   }
@@ -164,9 +168,7 @@ export function CreateReportModal({ open, onClose, datasourceId }) {
             onCheckedChange={setIncludeRecommendations}
             disabled={mutation.isPending}
           />
-          <p className="text-xs text-gray-500">
-            支持 markdown / excel / pdf；html 后端返回 422，界面不提供。
-          </p>
+          <p className="text-xs text-gray-500">支持导出为 Markdown、Excel 或 PDF 格式。</p>
         </div>
       </div>
     </Modal>

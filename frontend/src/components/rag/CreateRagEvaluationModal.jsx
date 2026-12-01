@@ -112,6 +112,10 @@ export function CreateRagEvaluationModal({
       onCreated?.(created)
       onClose?.()
     } catch (error) {
+      if (error?.response?.status === 428) {
+        onClose()
+        return
+      }
       setSubmitError(getErrorMessage(error))
     }
   }

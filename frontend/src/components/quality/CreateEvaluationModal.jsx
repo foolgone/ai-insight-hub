@@ -49,6 +49,10 @@ export function CreateEvaluationModal({ open, onClose, datasourceId = null }) {
       notify.success('评估任务已入队')
       onClose()
     } catch (submitError) {
+      if (submitError?.response?.status === 428) {
+        onClose()
+        return
+      }
       setError(getErrorMessage(submitError))
     }
   }

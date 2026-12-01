@@ -192,9 +192,6 @@ export default function Login() {
                 onCheckedChange={checked => setRemember(checked === true)}
                 disabled={submitting}
               />
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-400">
-                MVP
-              </span>
             </div>
 
             <Button type="submit" fullWidth loading={submitting} disabled={submitting}>
@@ -221,7 +218,7 @@ export default function Login() {
               </button>
             </div>
             <p className="mt-4 text-[11px] leading-relaxed text-gray-500">
-              账号由管理员创建，MVP 不提供注册与找回密码。
+              账号由管理员统一开通，如需协助请联系管理员。
             </p>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import clsx from 'clsx'
 import * as Dialog from '@radix-ui/react-dialog'
 import { LuX } from 'react-icons/lu'
@@ -22,12 +23,27 @@ const SIZE_CLASSES = {
  * }} props
  */
 export function Modal({ open, onClose, title, size = 'md', footer, children, className }) {
+  useEffect(() => {
+    if (!open) return undefined
+    const handleKeyDown = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, onClose])
+
   return (
     <Dialog.Root open={open} onOpenChange={nextOpen => (nextOpen ? undefined : onClose())}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in" />
         <Dialog.Content
           aria-describedby={undefined}
+          onEscapeKeyDown={event => {
+            event.preventDefault()
+            onClose()
+          }}
           className={clsx(
             'fixed inset-0 z-50 flex flex-col bg-white p-6 focus:outline-none',
             'md:inset-auto md:left-1/2 md:top-1/2 md:h-auto md:max-h-[85vh] md:w-[calc(100%-2rem)] md:-translate-x-1/2 md:-translate-y-1/2 md:overflow-y-auto md:rounded-lg md:shadow-xl',

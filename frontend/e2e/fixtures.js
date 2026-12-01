@@ -25,7 +25,7 @@ export async function loginViaUi(page) {
   await page.getByLabel('邮箱').fill(CREDENTIALS.email)
   await page.getByLabel('密码').fill(CREDENTIALS.password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '数据概览' })).toBeVisible()
 }
 
 /** 用测试用户建立带 Bearer 的 API 会话（仅用于数据准备/清理，不替代 UI 断言）。 */

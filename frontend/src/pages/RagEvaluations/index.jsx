@@ -278,10 +278,10 @@ export default function RagEvaluations() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="05"
+        index="06"
         eyebrow="RAG Evaluation"
         title="RAG 评测"
-        description="Run 列表、指标汇总与 invalid / known issues。Judge 为 beta，结果需人工复核。"
+        description="管理评测任务、核心指标趋势与异常用例，支持与人工复核联动。"
         actions={
           <>
             <Button
@@ -338,6 +338,7 @@ export default function RagEvaluations() {
           <Select
             options={STATUS_OPTIONS}
             value={status}
+            placeholder="全部状态"
             onChange={value => {
               setStatus(value)
               setPage(1)
@@ -349,6 +350,7 @@ export default function RagEvaluations() {
           <Select
             options={datasetOptions}
             value={datasetFilter}
+            placeholder="全部数据集"
             onChange={value => {
               setDatasetFilter(value)
               setPage(1)
@@ -360,6 +362,7 @@ export default function RagEvaluations() {
           <Select
             options={MODE_OPTIONS}
             value={modeFilter}
+            placeholder="全部模式"
             onChange={value => {
               setModeFilter(value)
               setPage(1)

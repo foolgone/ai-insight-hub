@@ -79,7 +79,7 @@ export default function Reports() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="06"
+        index="08"
         eyebrow="Reports"
         title="报告中心"
         description="按需生成 4 类分析报告（markdown / excel / pdf），生成中每 3 秒刷新状态。"

@@ -44,7 +44,7 @@ describe('Sidebar', () => {
     renderSidebar()
 
     expect(screen.getByRole('navigation', { name: '主菜单' })).toBeInTheDocument()
-    for (const label of ['Dashboard', '数据源管理', '数据清洗', '质量评估', '知识库', '报告中心']) {
+    for (const label of ['数据概览', '数据源管理', '数据清洗', '质量评估', '知识库', '报告中心']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
     }
   })

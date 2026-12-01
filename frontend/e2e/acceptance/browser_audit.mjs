@@ -22,7 +22,7 @@ const VIEWPORTS = [
 ]
 
 const PAGES = [
-  { name: 'dashboard', path: '/dashboard', heading: 'Dashboard' },
+  { name: 'dashboard', path: '/dashboard', heading: '数据概览' },
   { name: 'data-sources', path: '/data-sources', heading: '数据源管理' },
   { name: 'data-cleaning', path: '/data-cleaning', heading: '数据清洗' },
   { name: 'quality-assessment', path: '/quality-assessment', heading: '质量评估' },
@@ -40,7 +40,8 @@ async function apiRegisterLogin() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, name: '浏览器走查用户' }),
   })
-  if (![201, 409].includes(reg.status)) throw new Error(`register ${reg.status}: ${await reg.text()}`)
+  if (![201, 409].includes(reg.status))
+    throw new Error(`register ${reg.status}: ${await reg.text()}`)
   const login = await fetch(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -62,12 +63,17 @@ async function loginUi(page) {
   await page.getByLabel('邮箱').fill(email)
   await page.getByLabel('密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
+  await page.getByRole('heading', { name: '数据概览' }).waitFor()
 }
 
 function bboxInside(viewport, box) {
   if (!box) return false
-  return box.x >= -1 && box.y >= -1 && box.x + box.width <= viewport.width + 1 && box.y <= viewport.height + 1
+  return (
+    box.x >= -1 &&
+    box.y >= -1 &&
+    box.x + box.width <= viewport.width + 1 &&
+    box.y <= viewport.height + 1
+  )
 }
 
 const results = []
@@ -75,9 +81,7 @@ const axeSummary = {}
 
 async function axeScan(page, pageName) {
   try {
-    const analysis = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa'])
-      .analyze()
+    const analysis = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
     const violations = analysis.violations.map(item => ({
       id: item.id,
       impact: item.impact,
@@ -188,7 +192,9 @@ try {
 
     await context.close()
     results.push(record)
-    console.log(`[OK] ${vp.name} pages=${record.pages.length} overflow=${record.overflow.length} modals=${record.modals.length}`)
+    console.log(
+      `[OK] ${vp.name} pages=${record.pages.length} overflow=${record.overflow.length} modals=${record.modals.length}`
+    )
   }
 } finally {
   await browser.close()
@@ -200,7 +206,9 @@ const allViolations = Object.entries(axeSummary).flatMap(([key, items]) =>
 const serious = allViolations.filter(item => ['serious', 'critical'].includes(item.impact))
 const overflow = results.flatMap(r => r.overflow.map(item => ({ viewport: r.viewport, ...item })))
 const modalIssues = results.flatMap(r =>
-  r.modals.filter(m => !m.inside || m.escapeClosed === false).map(m => ({ viewport: r.viewport, ...m }))
+  r.modals
+    .filter(m => !m.inside || m.escapeClosed === false)
+    .map(m => ({ viewport: r.viewport, ...m }))
 )
 
 const summary = {
@@ -208,7 +216,11 @@ const summary = {
   app: APP,
   viewports: VIEWPORTS,
   screenshots: fs.readdirSync(SHOTS).length,
-  axe: { pages: Object.keys(axeSummary).length, violations: allViolations.length, serious: serious.length },
+  axe: {
+    pages: Object.keys(axeSummary).length,
+    violations: allViolations.length,
+    serious: serious.length,
+  },
   overflow,
   modalIssues,
   keyboard: Object.fromEntries(results.filter(r => r.keyboard).map(r => [r.viewport, r.keyboard])),
@@ -235,13 +247,17 @@ const lines = [
   '## axe serious/critical',
   '',
   serious.length
-    ? serious.map(v => `- [${v.impact}] ${v.id}（${v.page}，${v.nodes} 节点）：${v.help}`).join('\n')
+    ? serious
+        .map(v => `- [${v.impact}] ${v.id}（${v.page}，${v.nodes} 节点）：${v.help}`)
+        .join('\n')
     : '- 无',
   '',
   '## Modal/Drawer 越界/关闭',
   '',
   modalIssues.length
-    ? modalIssues.map(m => `- ${m.viewport} ${m.name}: inside=${m.inside} escapeClosed=${m.escapeClosed}`).join('\n')
+    ? modalIssues
+        .map(m => `- ${m.viewport} ${m.name}: inside=${m.inside} escapeClosed=${m.escapeClosed}`)
+        .join('\n')
     : '- 全部在视口内且 Esc 可关闭',
   '',
 ]

@@ -7,7 +7,7 @@ export function ToastContainer() {
   return (
     <Toaster
       position="top-right"
-      containerStyle={{ top: 24, right: 24 }}
+      containerStyle={{ top: 76, right: 24 }}
       toastOptions={{
         duration: 3000,
         style: {
