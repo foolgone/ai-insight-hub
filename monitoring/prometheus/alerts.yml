@@ -1,0 +1,77 @@
+# AI Insight Hub Prometheus 告警规则（M4-A 生产治理）
+# 观察期说明：前 2 周仅推送观察群（severity=warning），确认误报率后再切正式值班告警。
+
+groups:
+  - name: aiinsight_availability_and_llm
+    interval: 30s
+    rules:
+      - alert: AiInsightApiDown
+        expr: up{job="aiinsight-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          owner: platform-ops
+        annotations:
+          summary: "AI Insight Hub API 实例不可用"
+          description: "Prometheus 连续 1 分钟无法抓取 aiinsight-api /metrics。"
+          runbook: "docs/05-operations/09-alerting-runbook.md#1-aiinsightapidown"
+
+      - alert: AiInsightLlmErrorRateHigh
+        expr: |
+          (
+            sum(rate(llm_calls_total{status="failed"}[5m]))
+            /
+            clamp_min(sum(rate(llm_calls_total[5m])), 1e-6)
+          ) > 0.15
+          and sum(increase(llm_calls_total[5m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+          owner: ai-platform
+        annotations:
+          summary: "LLM 调用 5 分钟失败率超过 15%"
+          description: "当前失败率 {{ $value | humanizePercentage }}，请检查上游模型配额/网络或用户 BYOK 状态。"
+          runbook: "docs/05-operations/09-alerting-runbook.md#2-aiinsightllmerrorratehigh"
+
+      - alert: AiInsightLlmLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(llm_latency_seconds_bucket[5m]))
+          ) > 30
+        for: 10m
+        labels:
+          severity: warning
+          owner: ai-platform
+        annotations:
+          summary: "LLM 调用 P95 延迟超过 30 秒"
+          description: "当前 P95 延迟 {{ $value | printf \"%.1f\" }}s，可能影响清洗/评估吞吐。"
+          runbook: "docs/05-operations/09-alerting-runbook.md#3-aiinsightllmlatencyp95high"
+
+      - alert: AiInsightAgentFailureSpike
+        expr: |
+          (
+            sum by (agent) (rate(agent_invocations_total{status="failed"}[10m]))
+            /
+            clamp_min(sum by (agent) (rate(agent_invocations_total[10m])), 1e-6)
+          ) > 0.20
+          and sum by (agent) (increase(agent_invocations_total[10m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+          owner: ai-platform
+        annotations:
+          summary: "Agent {{ $labels.agent }} 失败率超过 20%"
+          description: "Agent {{ $labels.agent }} 最近 10 分钟失败率 {{ $value | humanizePercentage }}。"
+          runbook: "docs/05-operations/09-alerting-runbook.md#4-aiinsightagentfailurespike"
+
+      - alert: AiInsightDailyCostRateSpike
+        expr: sum(increase(llm_cost_usd_total[1h])) > 20
+        for: 5m
+        labels:
+          severity: warning
+          owner: finops
+        annotations:
+          summary: "1 小时内 LLM 累计成本突增"
+          description: "近 1 小时进程内观测成本增加 {{ $value | printf \"%.2f\" }}，请以 llm_calls 表对账确认。"
+          runbook: "docs/05-operations/09-alerting-runbook.md#5-aiinsightdailycostratespike"

@@ -156,8 +156,27 @@ async def aggregate_by_model(
     ]
 
 
+async def sum_server_cost_since(
+    session: AsyncSession,
+    *,
+    since: datetime,
+    tenant_id: uuid.UUID | None = None,
+) -> float:
+    """汇总 ``since`` 以来平台 Key（``key_source='server'``）成功调用的累计成本。"""
+    conds: list[Any] = [
+        LlmCall.created_at >= since,
+        LlmCall.status == "success",
+        LlmCall.key_source == "server",
+    ]
+    if tenant_id is not None:
+        conds.append(LlmCall.tenant_id == tenant_id)
+    val = await session.scalar(select(func.coalesce(func.sum(LlmCall.total_cost), 0)).where(*conds))
+    return float(val or 0)
+
+
 __all__ = [
     "aggregate_by_model",
     "aggregate_daily",
     "aggregate_totals",
+    "sum_server_cost_since",
 ]

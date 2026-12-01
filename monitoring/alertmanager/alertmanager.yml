@@ -1,0 +1,33 @@
+# Alertmanager 配置模板（M4-A 告警落地）
+# 使用方式：将 FEISHU_WEBHOOK_URL 替换为真实飞书自定义机器人 Webhook 地址（勿提交明文密钥）。
+
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "owner", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  receiver: "feishu-observation"
+  routes:
+    - matchers:
+        - severity = "critical"
+      receiver: "feishu-oncall"
+      repeat_interval: 30m
+
+inhibit_rules:
+  - source_matchers:
+      - alertname = "AiInsightApiDown"
+    target_matchers:
+      - severity = "warning"
+
+receivers:
+  - name: "feishu-observation"
+    webhook_configs:
+      - url: "https://open.feishu.cn/open-apis/bot/v2/hook/REPLACE_WITH_OBSERVATION_WEBHOOK"
+        send_resolved: true
+  - name: "feishu-oncall"
+    webhook_configs:
+      - url: "https://open.feishu.cn/open-apis/bot/v2/hook/REPLACE_WITH_ONCALL_WEBHOOK"
+        send_resolved: true
