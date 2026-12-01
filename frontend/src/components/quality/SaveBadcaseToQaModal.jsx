@@ -52,7 +52,7 @@ export function SaveBadcaseToQaModal({ open, onClose, question = '', referenceAn
   const versionOptions = useMemo(
     () =>
       draftVersions.map(v => ({
-        label: `v${v.version_number}（草稿 · ${v.item_count ?? 0} 条）`,
+        label: `v${v.version ?? v.version_number}（草稿 · ${v.item_count ?? 0} 条）`,
         value: v.id,
       })),
     [draftVersions]
@@ -84,15 +84,18 @@ export function SaveBadcaseToQaModal({ open, onClose, question = '', referenceAn
       return
     }
     try {
+      const itemKey = `BADCASE-${Date.now().toString(36).toUpperCase()}`
       await importMutation.mutateAsync({
         datasetId,
         versionId,
         items: [
           {
-            question: editedQuestion.trim(),
-            reference_answer: editedAnswer.trim() || '（待补充标准答案）',
+            item_key: itemKey,
+            query: editedQuestion.trim(),
+            gold_answer: editedAnswer.trim() || '（待补充标准答案）',
             category: category.trim() || 'badcase',
-            split: 'eval',
+            source: 'quality_badcase',
+            split: 'test',
           },
         ],
       })

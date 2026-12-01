@@ -74,6 +74,8 @@ export function Chart({
   height = 300,
   showLegend = undefined,
   showToolbar = true,
+  centerLabel = '总计',
+  centerValue = undefined,
   onRefresh,
   onExport,
   emptyText = '暂无数据',
@@ -149,13 +151,13 @@ export function Chart({
               className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-6"
             >
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500">
-                总计
+                {centerLabel}
               </span>
               <span
                 data-testid="pie-center-total"
                 className="font-mono text-2xl font-semibold text-gray-900"
               >
-                n={pieTotal}
+                {centerValue ?? `n=${pieTotal}`}
               </span>
             </div>
           ) : null}

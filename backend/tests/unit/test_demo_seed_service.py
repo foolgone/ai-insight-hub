@@ -40,6 +40,11 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
         "task": {},
         "knowledge": {},
         "report": {},
+        "qa_dataset": {},
+        "qa_version": {},
+        "qa_item": {},
+        "rag_run": {},
+        "rag_result": {},
     }
 
     async def get_ds(_session, ds_id):
@@ -92,6 +97,49 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     async def add_report(_session, report):
         store["report"][report.id] = report
 
+    async def get_qa_dataset(_session, dataset_id):
+        return store["qa_dataset"].get(dataset_id)
+
+    async def add_qa_dataset(_session, dataset):
+        store["qa_dataset"][dataset.id] = dataset
+        return dataset
+
+    async def del_qa_dataset(_session, dataset):
+        store["qa_dataset"].pop(dataset.id, None)
+        store["qa_version"].clear()
+        store["qa_item"].clear()
+
+    async def get_qa_version(_session, version_id):
+        return store["qa_version"].get(version_id)
+
+    async def add_qa_version(_session, version):
+        store["qa_version"][version.id] = version
+        return version
+
+    async def get_qa_item(_session, item_id):
+        return store["qa_item"].get(item_id)
+
+    async def add_qa_item(_session, item):
+        store["qa_item"][item.id] = item
+        return item
+
+    async def get_rag_run(_session, run_id):
+        return store["rag_run"].get(run_id)
+
+    async def add_rag_run(_session, run):
+        store["rag_run"][run.id] = run
+        return run
+
+    async def del_rag_run(_session, run):
+        store["rag_run"].pop(run.id, None)
+        store["rag_result"].clear()
+
+    async def get_rag_result(_session, result_id):
+        return store["rag_result"].get(result_id)
+
+    async def add_rag_result(_session, result):
+        store["rag_result"][result.id] = result
+
     async def update_stats(_session, ds, stats):
         ds.statistics = stats
 
@@ -111,6 +159,18 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(demo_seed_service.repo, "add_knowledge", add_kb)
     monkeypatch.setattr(demo_seed_service.repo, "get_report", get_report)
     monkeypatch.setattr(demo_seed_service.repo, "add_report", add_report)
+    monkeypatch.setattr(demo_seed_service.repo, "get_qa_dataset", get_qa_dataset)
+    monkeypatch.setattr(demo_seed_service.repo, "add_qa_dataset", add_qa_dataset)
+    monkeypatch.setattr(demo_seed_service.repo, "delete_qa_dataset", del_qa_dataset)
+    monkeypatch.setattr(demo_seed_service.repo, "get_qa_version", get_qa_version)
+    monkeypatch.setattr(demo_seed_service.repo, "add_qa_version", add_qa_version)
+    monkeypatch.setattr(demo_seed_service.repo, "get_qa_item", get_qa_item)
+    monkeypatch.setattr(demo_seed_service.repo, "add_qa_item", add_qa_item)
+    monkeypatch.setattr(demo_seed_service.repo, "get_rag_run", get_rag_run)
+    monkeypatch.setattr(demo_seed_service.repo, "add_rag_run", add_rag_run)
+    monkeypatch.setattr(demo_seed_service.repo, "delete_rag_run", del_rag_run)
+    monkeypatch.setattr(demo_seed_service.repo, "get_rag_result", get_rag_result)
+    monkeypatch.setattr(demo_seed_service.repo, "add_rag_result", add_rag_result)
     monkeypatch.setattr(demo_seed_service.repo, "update_datasource_statistics", update_stats)
     monkeypatch.setattr(
         demo_seed_service.storage_service,
@@ -128,6 +188,11 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     assert len(store["analysis"]) == 3
     assert len(store["task"]) == 5
     assert len(store["knowledge"]) == 4
+    assert len(store["qa_dataset"]) == 1
+    assert len(store["qa_version"]) == 2
+    assert len(store["qa_item"]) == 4
+    assert len(store["rag_run"]) == 2
+    assert len(store["rag_result"]) == 18
     # 验证 5 维得分使用标准嵌套结构且含 suggestions
     for item in store["analysis"].values():
         dims = item.result["dimensions"]
