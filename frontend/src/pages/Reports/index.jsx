@@ -6,7 +6,9 @@ import { PageLoading } from '../../components/common/PageLoading'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
+import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
+import { Select } from '../../components/Select'
 import { Tabs } from '../../components/Tabs'
 import { ReportPreview } from '../../components/business/ReportPreview'
 import { CreateReportModal } from '../../components/reports/CreateReportModal'
@@ -30,9 +32,18 @@ const TYPE_TABS = [
   { key: 'comprehensive', label: '综合分析' },
 ]
 
+const FORMAT_OPTIONS = [
+  { label: '全部格式', value: '' },
+  { label: 'Markdown', value: 'markdown' },
+  { label: 'Excel', value: 'excel' },
+  { label: 'PDF', value: 'pdf' },
+]
+
 export default function Reports() {
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const [activeType, setActiveType] = useState('all')
+  const [formatFilter, setFormatFilter] = useState('')
+  const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
   const [createOpen, setCreateOpen] = useState(false)
   const [detailReport, setDetailReport] = useState(null)
@@ -51,7 +62,19 @@ export default function Reports() {
   const reportsQuery = useReportsQuery(currentDatasourceId, params)
   const deleteMutation = useDeleteReport()
 
-  const reports = reportsQuery.data?.items || []
+  const reports = useMemo(() => reportsQuery.data?.items || [], [reportsQuery.data])
+  const filteredReports = useMemo(() => {
+    const q = keyword.trim().toLowerCase()
+    return reports.filter(report => {
+      if (formatFilter && report.format !== formatFilter) return false
+      if (!q) return true
+      const haystack = [report.title, report.data?.summary, report.report_type, report.format]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [reports, formatFilter, keyword])
   const pagination = reportsQuery.data?.pagination
 
   const handleDownload = async report => {
@@ -119,28 +142,54 @@ export default function Reports() {
         />
       ) : (
         <>
-          <Tabs
-            items={TYPE_TABS}
-            value={activeType}
-            onChange={value => {
-              setActiveType(value)
-              setPage(1)
-            }}
-          />
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <Tabs
+              items={TYPE_TABS}
+              value={activeType}
+              onChange={value => {
+                setActiveType(value)
+                setPage(1)
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-36">
+                <Select
+                  options={FORMAT_OPTIONS}
+                  value={formatFilter}
+                  placeholder="全部格式"
+                  onChange={setFormatFilter}
+                  ariaLabel="按格式筛选报告"
+                />
+              </div>
+              <div className="w-56">
+                <Input
+                  type="search"
+                  value={keyword}
+                  onChange={setKeyword}
+                  placeholder="搜索报告标题或摘要"
+                  aria-label="搜索报告"
+                />
+              </div>
+            </div>
+          </div>
 
           {reportsQuery.isError ? (
             <AsyncState error={reportsQuery.error} onRetry={() => reportsQuery.refetch()} />
           ) : reportsQuery.isLoading ? (
             <PageLoading label="正在加载报告..." />
-          ) : reports.length === 0 ? (
+          ) : filteredReports.length === 0 ? (
             <Empty
-              title="暂无报告"
-              description="点击「生成报告」选择报告类型与格式，生成完成后可预览/下载。"
+              title={formatFilter || keyword.trim() ? '暂无符合条件的报告' : '暂无报告'}
+              description={
+                formatFilter || keyword.trim()
+                  ? '请调整搜索关键词或格式筛选条件。'
+                  : '点击「生成报告」选择报告类型与格式，生成完成后可预览/下载。'
+              }
             />
           ) : (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {reports.map(report => (
+                {filteredReports.map(report => (
                   <ReportPreview
                     key={report.id}
                     report={report}

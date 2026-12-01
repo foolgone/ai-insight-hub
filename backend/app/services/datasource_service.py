@@ -115,6 +115,7 @@ async def list_datasources(
     params: PaginationParams,
     status: str | None = None,
     data_source_type: str | None = None,
+    search: str | None = None,
 ) -> tuple[list[DataSource], Pagination]:
     stmt = select(DataSource).where(DataSource.deleted_at.is_(None))
     stmt = apply_tenant_filter(stmt, DataSource, user)
@@ -124,6 +125,14 @@ async def list_datasources(
         stmt = stmt.where(DataSource.status == status)
     if data_source_type:
         stmt = stmt.where(DataSource.type == data_source_type)
+    keyword = (search or "").strip()
+    if keyword:
+        escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = stmt.where(
+            DataSource.name.ilike(pattern, escape="\\")
+            | DataSource.description.ilike(pattern, escape="\\")
+        )
     return await paginate(session, stmt, params, sortable=_SORTABLE)
 
 

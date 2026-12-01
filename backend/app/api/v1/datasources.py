@@ -122,6 +122,7 @@ async def list_datasources(
     params: PaginationParams = Depends(pagination_params),
     status: str | None = Query(default=None, description="按状态过滤"),
     type: str | None = Query(default=None, description="按类型过滤"),  # noqa: A002
+    search: str | None = Query(default=None, max_length=200, description="按名称/描述关键字搜索"),
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[DataSourceItem]:
@@ -131,6 +132,7 @@ async def list_datasources(
         params=params,
         status=status,
         data_source_type=type,
+        search=search,
     )
     return Page[DataSourceItem](
         items=[DataSourceItem.model_validate(item) for item in rows],
