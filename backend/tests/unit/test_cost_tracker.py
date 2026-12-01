@@ -7,7 +7,8 @@ from decimal import Decimal
 import pytest
 
 from app.core.config import settings
-from app.core.cost_tracker import CostTracker, compute_cost
+from app.core.cost_tracker import compute_cost
+from app.repositories.cost_tracker import CostTracker
 from app.core.llm import LLMUsage
 
 pytestmark = pytest.mark.unit

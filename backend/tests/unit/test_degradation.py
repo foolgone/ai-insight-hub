@@ -11,7 +11,7 @@ from app.core.degradation import (
     DegradationLevel,
     level_for_ratio,
 )
-from app.core.degradation_manager import DegradationManager
+from app.agents.degradation_manager import DegradationManager
 
 pytestmark = pytest.mark.unit
 

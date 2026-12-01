@@ -33,7 +33,7 @@ api → tasks → services → application → agents → repositories → ports
 
 **5 条 CI 契约**（`backend/.importlinter`）：`declared-layers` / `http-layer-not-depended-on` /
 `data-layer-is-leaf` / `ports-are-inner` / `repositories-are-inner`。
-现存欠账 3 条（`core → models/schemas`）已逐条登记在 `ignore_imports`，**修掉一条就删一行**。
+**当前 0 欠账**（历史 3 条 `core → models/schemas` 欠账已全部清零，`ignore_imports` 为空）。
 
 ## 常用命令
 
