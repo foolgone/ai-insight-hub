@@ -38,6 +38,7 @@ class RagEvaluationCreate(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: ExecutionMode
     adapter: str = Field(default="mock", max_length=50)
+    datasource_id: uuid.UUID | None = None
     split: Literal["train", "valid", "test"] = "test"
     limit: int = Field(default=MAX_ITEMS, ge=1, le=MAX_ITEMS)
     top_k: int = Field(default=5, ge=1, le=50)

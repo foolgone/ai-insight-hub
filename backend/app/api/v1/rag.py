@@ -109,7 +109,7 @@ async def run_query(
     if payload.top_k is not None:
         config["top_k"] = payload.top_k
 
-    adapter = build_adapter(payload.adapter)
+    adapter = build_adapter(payload.adapter, session=session, user=user)
     try:
         trace = await rag_execute.execute_query(
             session,
