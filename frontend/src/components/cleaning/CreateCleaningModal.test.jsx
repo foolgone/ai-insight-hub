@@ -52,7 +52,10 @@ describe('CreateCleaningModal', () => {
     const user = userEvent.setup()
     renderModal(onClose)
 
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('客服1月'))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '选择数据源' })).toHaveTextContent('客服1月')
+    )
+    expect(screen.getByText(/预计处理样本/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '启动清洗' }))
 
     await waitFor(() =>
@@ -67,7 +70,9 @@ describe('CreateCleaningModal', () => {
   it('关闭去重开关后提交 false', async () => {
     const user = userEvent.setup()
     renderModal()
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('客服1月'))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '选择数据源' })).toHaveTextContent('客服1月')
+    )
 
     await user.click(screen.getByRole('switch', { name: /去重/ }))
     await user.click(screen.getByRole('button', { name: '启动清洗' }))
@@ -86,7 +91,9 @@ describe('CreateCleaningModal', () => {
     startCleaning.mockRejectedValue({ status: 409, code: 'TASK_ALREADY_RUNNING' })
     const user = userEvent.setup()
     renderModal()
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('客服1月'))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '选择数据源' })).toHaveTextContent('客服1月')
+    )
 
     await user.click(screen.getByRole('button', { name: '启动清洗' }))
 
@@ -98,7 +105,9 @@ describe('CreateCleaningModal', () => {
     const onClose = vi.fn()
     const user = userEvent.setup()
     renderModal(onClose)
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('客服1月'))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '选择数据源' })).toHaveTextContent('客服1月')
+    )
 
     await user.click(screen.getByRole('button', { name: '启动清洗' }))
 
