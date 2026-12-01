@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,7 @@ from app.models import (
     KnowledgeBase,
     RawData,
     Report,
+    Task,
     User,
 )
 from app.repositories import demo_seed as repo
@@ -29,10 +31,79 @@ from app.services import storage_service
 DEMO_NAMESPACE = uuid.UUID("00000000-0000-0000-0000-000000000010")
 DEMO_DATASOURCE_NAME = "电商客服示例数据集（演示）"
 
-DEMO_DIALOGUES: tuple[tuple[str, str, float], ...] = (
-    ("订单什么时候发货？", "您好，订单一般在付款后 48 小时内发出，节假日顺延 1-2 天。", 88.0),
-    ("我要退款", "您好，退款申请会在 3-5 个工作日内处理，请稍等。", 72.0),
-    ("产品有质量保证吗？", "我们所有产品均提供一年质保，请放心购买。", 91.0),
+DEMO_DIALOGUES: tuple[tuple[str, str, float, list[str]], ...] = (
+    (
+        "订单什么时候发货？",
+        "您好，订单一般在付款后 48 小时内发出，节假日顺延 1-2 天。",
+        88.0,
+        [],
+    ),
+    (
+        "我要退款",
+        "您好，退款申请会尽快处理，请稍等。",
+        64.0,
+        ["退款时效表述模糊", "未提供退款进度查询方式"],
+    ),
+    (
+        "产品有质量保证吗？",
+        "我们所有产品均提供一年质保，请放心购买。",
+        91.0,
+        [],
+    ),
+)
+
+DEMO_ANALYSES: tuple[dict[str, Any], ...] = (
+    {
+        "key": "analysis-quality-1",
+        "overall_score": 88.0,
+        "needs_review": False,
+        "quality_level": "good",
+        "dimensions": {
+            "accuracy": {"score": 90, "issues": []},
+            "completeness": {"score": 84, "issues": ["未补充物流单号查询路径"]},
+            "hallucination": {"score": 92, "issues": []},
+            "tone": {"score": 88, "issues": []},
+            "compliance": {"score": 86, "issues": []},
+        },
+        "suggestions": ["建议在回复中附上「订单详情页查看物流单号」的指引，减少二次追问。"],
+        "confidence": 0.91,
+    },
+    {
+        "key": "analysis-quality-2",
+        "overall_score": 64.0,
+        "needs_review": True,
+        "quality_level": "poor",
+        "dimensions": {
+            "accuracy": {"score": 70, "issues": ["未明确说明退款审核与到账周期"]},
+            "completeness": {
+                "score": 52,
+                "issues": ["未告知退款处理时效（3-5 个工作日）", "未提供退款进度查询入口"],
+            },
+            "hallucination": {"score": 82, "issues": []},
+            "tone": {"score": 68, "issues": ["回复偏敷衍，缺少安抚话术"]},
+            "compliance": {"score": 55, "issues": ["缺少退货/退款前置核验步骤说明"]},
+        },
+        "suggestions": [
+            "明确告知退款审核通过后 3-5 个工作日原路退回，避免使用「尽快」等模糊表述。",
+            "主动引导用户在「我的订单 → 售后进度」查看实时状态，并致歉安抚情绪。",
+        ],
+        "confidence": 0.88,
+    },
+    {
+        "key": "analysis-quality-3",
+        "overall_score": 91.0,
+        "needs_review": False,
+        "quality_level": "excellent",
+        "dimensions": {
+            "accuracy": {"score": 92, "issues": []},
+            "completeness": {"score": 88, "issues": []},
+            "hallucination": {"score": 95, "issues": []},
+            "tone": {"score": 90, "issues": []},
+            "compliance": {"score": 90, "issues": []},
+        },
+        "suggestions": ["可在质保说明后补充「支持 7 天无理由退换」以进一步提升下单信心。"],
+        "confidence": 0.93,
+    },
 )
 
 DEMO_FAQS: tuple[tuple[str, str, str], ...] = (
@@ -81,8 +152,8 @@ async def seed_demo_data(
         )
 
     base_time = _now_naive() - timedelta(days=1)
-    first_cleaned_id: uuid.UUID | None = None
-    for index, (user_message, ai_response, score) in enumerate(DEMO_DIALOGUES, start=1):
+    cleaned_ids: list[uuid.UUID] = []
+    for index, (user_message, ai_response, score, issues) in enumerate(DEMO_DIALOGUES, start=1):
         raw_id = uuid.uuid5(ds_id, f"raw-{index}")
         raw = await repo.get_raw_data(session, raw_id)
         if raw is None:
@@ -106,46 +177,75 @@ async def seed_demo_data(
                 datasource_id=ds_id,
                 raw_data_id=raw.id,
                 dialogue_id=dialogue_id,
-                timestamp=base_time + timedelta(minutes=index),
+                timestamp=base_time + timedelta(minutes=index * 15),
                 user_message=user_message,
                 ai_response=ai_response,
                 metadata_={"agent": "cleaning_agent", "demo": True},
                 quality_score=score,
-                issues=[],
+                issues=list(issues),
             )
             await repo.add_cleaned_data(session, cleaned)
-        if first_cleaned_id is None:
-            first_cleaned_id = cleaned.id
+        cleaned_ids.append(cleaned.id)
 
-    analysis_id = uuid.uuid5(ds_id, "analysis-quality-1")
-    if await repo.get_analysis(session, analysis_id) is None:
-        await repo.add_analysis(
-            session,
-            AnalysisResult(
-                id=analysis_id,
-                tenant_id=tenant_id,
-                datasource_id=ds_id,
-                data_id=first_cleaned_id or uuid.uuid5(ds_id, "dialogue-1"),
-                analysis_type="quality",
-                result={
-                    "overall_score": 83.7,
-                    "dimensions": {
-                        "accuracy": 86,
-                        "completeness": 80,
-                        "politeness": 90,
-                        "efficiency": 78,
-                        "compliance": 85,
+    for index, spec in enumerate(DEMO_ANALYSES):
+        analysis_id = uuid.uuid5(ds_id, str(spec["key"]))
+        if await repo.get_analysis(session, analysis_id) is None:
+            target_cleaned_id = (
+                cleaned_ids[index]
+                if index < len(cleaned_ids)
+                else uuid.uuid5(ds_id, f"dialogue-{index + 1}")
+            )
+            await repo.add_analysis(
+                session,
+                AnalysisResult(
+                    id=analysis_id,
+                    tenant_id=tenant_id,
+                    datasource_id=ds_id,
+                    data_id=target_cleaned_id,
+                    analysis_type="quality",
+                    result={
+                        "overall_score": spec["overall_score"],
+                        "needs_review": spec["needs_review"],
+                        "quality_level": spec["quality_level"],
+                        "dimensions": spec["dimensions"],
+                        "suggestions": spec["suggestions"],
                     },
-                    "summary": "服务应答整体规范，退款时效表述可更具体。",
-                    "issues": ["退款处理时效未给出明确工作日上限"],
-                },
-                agent_name="evaluation_agent",
-                agent_version="v1.0.0",
-                ai_model="deepseek-flash",
-                confidence=0.86,
-                processing_duration=1.2,
-            ),
-        )
+                    agent_name="evaluation_agent",
+                    agent_version="v1.0.0",
+                    ai_model="deepseek-flash",
+                    confidence=float(spec["confidence"]),
+                    processing_duration=1.2,
+                ),
+            )
+
+    demo_tasks = (
+        ("task-clean-1", "clean", base_time - timedelta(days=2), 1.8),
+        ("task-evaluate-1", "evaluate", base_time - timedelta(days=1), 3.4),
+        ("task-extract-1", "extract", base_time - timedelta(hours=12), 2.1),
+        ("task-report-1", "report", base_time - timedelta(hours=2), 2.4),
+    )
+    for task_key, task_type, started_at, duration in demo_tasks:
+        task_id = uuid.uuid5(ds_id, task_key)
+        if await repo.get_task(session, task_id) is None:
+            completed_at = started_at + timedelta(seconds=duration)
+            await repo.add_task(
+                session,
+                Task(
+                    id=task_id,
+                    tenant_id=tenant_id,
+                    user_id=user.id,
+                    datasource_id=ds_id,
+                    task_type=task_type,
+                    status="completed",
+                    progress=100,
+                    current_step="completed",
+                    result={"demo": True, "processed": len(DEMO_DIALOGUES)},
+                    started_at=started_at,
+                    completed_at=completed_at,
+                    duration=duration,
+                    created_at=started_at,
+                ),
+            )
 
     for index, (question, answer, category) in enumerate(DEMO_FAQS, start=1):
         faq_id = uuid.uuid5(ds_id, f"faq-{index}")
@@ -189,10 +289,28 @@ async def seed_demo_data(
     report_id = uuid.uuid5(ds_id, "report-comprehensive-1")
     if await repo.get_report(session, report_id) is None:
         markdown = (
-            "# 电商客服质量综合报告（示例）\n\n"
-            "## 质量概览\n\n平均 83.7 分，好评率 67%。\n\n"
-            "## 主要问题\n\n退款时效表述模糊；发票类问题缺少标准答案。\n\n"
-            "## 建议\n\n补充退款时效 FAQ；将专票问题纳入知识库。\n"
+            "# 电商客服质量综合分析报告（示例）\n\n"
+            "## 1. 核心指标概览\n\n"
+            "| 指标 | 数值 | 说明 |\n"
+            "| :--- | :---: | :--- |\n"
+            "| 评估对话总数 | 3 条 | 覆盖发货、退款、质保三类高频场景 |\n"
+            "| 平均综合得分 | 81.0 分 | 优秀 1 条 / 良好 1 条 / 待复核 1 条 |\n"
+            "| 待人工复核占比 | 33.3% | 退款场景因时效模糊触发复核阈值（< 70 分） |\n"
+            "| 知识库条目 / 盲区 | 3 条 FAQ / 1 项盲区 | 「专票开具」咨询高频出现但缺少标准回复 |\n\n"
+            "## 2. 五维质量表现\n\n"
+            "- **准确性（84.0）**：发货与质保口径清晰，退款时效未给出具体工作日承诺。\n"
+            "- **完整性（74.7）**：退款场景缺少进度查询路径与前置核验说明，拉低整体均分。\n"
+            "- **低幻觉（89.7）**：未出现编造政策或虚构承诺的情况，表现稳定。\n"
+            "- **语气礼貌（82.0）**：常规咨询态度友好，售后场景安抚话术偏弱。\n"
+            "- **合规性（77.0）**：退款流程需补充核验订单号与原路退回规则提示。\n\n"
+            "## 3. 典型 Badcase 与知识盲区\n\n"
+            "- **待复核 Badcase（64.0 分）**：用户提问「我要退款」，AI 仅回复「会尽快处理，请稍等」，"
+            "缺少 3-5 个工作日到账周期与售后进度查询指引。\n"
+            "- **高频知识盲区**：用户咨询「可以开专票吗？」累计出现 12 次，当前知识库无对应条目。\n\n"
+            "## 4. 下一步改进建议\n\n"
+            "1. **补齐退款标准话术**：明确「审核通过后 3-5 个工作日原路退回」并附上「我的订单 → 售后进度」入口。\n"
+            "2. **完善专票 FAQ**：在知识库中补充专票开具条件、税率与寄送周期，消除 12 次高频盲区。\n"
+            "3. **纳入回归评测集**：将本次低分退款案例沉淀为 QA 数据集条目，持续追踪策略优化后的得分变化。\n"
         )
         stored = storage_service.save_bytes(
             markdown.encode(),
@@ -213,16 +331,16 @@ async def seed_demo_data(
                 file_path=stored.object_name,
                 file_size=stored.size,
                 data={
-                    "summary": "整体质量 83.7 分；退款时效与专票问答为主要短板。",
+                    "summary": "平均综合得分 81.0 分；退款时效表述模糊与专票知识盲区为主要改进项。",
                     "sections": [
-                        {"title": "质量概览", "content": "平均 83.7 分，好评率 67%。"},
+                        {"title": "核心指标概览", "content": "评估 3 条样本，平均 81.0 分，待人工复核 1 条。"},
                         {
-                            "title": "主要问题",
-                            "content": "退款时效表述模糊；发票类问题缺少标准答案。",
+                            "title": "典型 Badcase 与知识盲区",
+                            "content": "退款时效表述模糊（64 分）；专票咨询 12 次缺少标准 FAQ。",
                         },
                         {
-                            "title": "建议",
-                            "content": "补充退款时效 FAQ；将专票问题纳入知识库。",
+                            "title": "改进建议",
+                            "content": "补充退款时效与进度查询话术；新增专票 FAQ 并纳入回归评测。",
                         },
                     ],
                 },
@@ -238,7 +356,7 @@ async def seed_demo_data(
             "total_records": len(DEMO_DIALOGUES),
             "cleaned_records": len(DEMO_DIALOGUES),
             "quality_score_avg": round(
-                sum(score for _, _, score in DEMO_DIALOGUES) / len(DEMO_DIALOGUES), 2
+                sum(score for _, _, score, _ in DEMO_DIALOGUES) / len(DEMO_DIALOGUES), 2
             ),
             "last_processed_at": _now_naive().isoformat(),
         }
@@ -250,7 +368,7 @@ async def seed_demo_data(
         datasource_name=datasource.name,
         reset=reset,
         dialogues=len(DEMO_DIALOGUES),
-        analyses=1,
+        analyses=len(DEMO_ANALYSES),
         faqs=len(DEMO_FAQS) + 1,
         reports=1,
     )

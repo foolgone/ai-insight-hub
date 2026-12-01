@@ -36,10 +36,14 @@ export default function QualityAssessmentDetail() {
 
   const dimensionChartData = useMemo(() => {
     if (!result?.dimensions) return []
-    return EVALUATION_DIMENSIONS.map(item => ({
-      name: dimensionLabel(item.key),
-      value: Number(result.dimensions?.[item.key]?.score ?? 0),
-    }))
+    return EVALUATION_DIMENSIONS.map(item => {
+      const raw = result.dimensions?.[item.key]
+      const score = typeof raw === 'object' && raw !== null ? raw.score : raw
+      return {
+        name: dimensionLabel(item.key),
+        value: Number(score ?? 0),
+      }
+    })
   }, [result])
 
   const issues = useMemo(() => {
@@ -113,9 +117,12 @@ export default function QualityAssessmentDetail() {
             <Badge variant={result.needs_review ? 'warning' : 'success'}>
               {result.needs_review ? '待人工复核' : '无需复核'}
             </Badge>
-            {result.needs_review ? (
-              <Button onClick={() => setReviewOpen(true)}>人工复核</Button>
-            ) : null}
+            <Button
+              variant={result.needs_review ? 'primary' : 'outline'}
+              onClick={() => setReviewOpen(true)}
+            >
+              {result.needs_review ? '人工复核' : '人工纠偏'}
+            </Button>
           </div>
         </div>
       </div>
@@ -154,9 +161,16 @@ export default function QualityAssessmentDetail() {
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-gray-500">
-          改进建议（suggestions）当前评估接口不返回，MVP 不展示。
-        </p>
+        {Array.isArray(result.suggestions) && result.suggestions.length > 0 ? (
+          <div className="mt-4 border-t border-gray-100 pt-4">
+            <h3 className="mb-2 text-sm font-semibold text-gray-900">改进建议</h3>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
+              {result.suggestions.map(suggestion => (
+                <li key={suggestion}>{suggestion}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
 
       <div className="rounded-md border border-gray-200 bg-white p-4">

@@ -525,11 +525,20 @@ async def review_analysis_result(
     return row
 
 
+async def load_dialogue_previews(
+    session: AsyncSession, data_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[str | None, str | None]]:
+    """批量读取评估关联对话的用户消息与 AI 回复预览。"""
+    cleaned_map = await cleaned_repo.get_by_ids(session, data_ids)
+    return {data_id: (item.user_message, item.ai_response) for data_id, item in cleaned_map.items()}
+
+
 __all__ = [
     "EVALUATE_TASK_TYPE",
     "PROGRESS_COMMIT_EVERY",
     "create_evaluation_task",
     "list_analysis_results",
+    "load_dialogue_previews",
     "review_analysis_result",
     "run_evaluation_task",
     "should_commit_progress",

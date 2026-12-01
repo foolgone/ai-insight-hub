@@ -99,9 +99,16 @@ async def list_quality_analysis(
     rows, pagination, summary = await evaluation_service.list_analysis_results(
         session, user=user, datasource_id=datasource_id, params=params
     )
+    data_ids = [row.data_id for row in rows if row.data_id is not None]
+    previews = await evaluation_service.load_dialogue_previews(session, data_ids)
     items = []
     for row in rows:
         payload = row.result or {}
+        raw_suggestions = payload.get("suggestions")
+        suggestions = (
+            [str(s) for s in raw_suggestions if s] if isinstance(raw_suggestions, list) else []
+        )
+        user_msg, ai_resp = previews.get(row.data_id, (None, None)) if row.data_id else (None, None)
         items.append(
             QualityAnalysisItem(
                 id=row.id,
@@ -110,6 +117,9 @@ async def list_quality_analysis(
                 needs_review=bool(payload.get("needs_review")),
                 quality_level=payload.get("quality_level"),
                 dimensions=payload.get("dimensions") or {},
+                suggestions=suggestions,
+                user_message=user_msg,
+                ai_response=ai_resp,
                 agent_name=row.agent_name,
                 agent_version=row.agent_version,
                 created_at=row.created_at,

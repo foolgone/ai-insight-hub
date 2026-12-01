@@ -37,6 +37,7 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
         "raw": {},
         "cleaned": {},
         "analysis": {},
+        "task": {},
         "knowledge": {},
         "report": {},
     }
@@ -50,7 +51,7 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
 
     async def del_ds(_session, ds):
         store["datasource"].pop(ds.id, None)
-        for key in ("raw", "cleaned", "analysis", "knowledge", "report"):
+        for key in ("raw", "cleaned", "analysis", "task", "knowledge", "report"):
             store[key].clear()
 
     async def get_raw(_session, raw_id):
@@ -72,6 +73,12 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
 
     async def add_analysis(_session, analysis):
         store["analysis"][analysis.id] = analysis
+
+    async def get_task(_session, task_id):
+        return store["task"].get(task_id)
+
+    async def add_task(_session, task):
+        store["task"][task.id] = task
 
     async def get_kb(_session, kb_id):
         return store["knowledge"].get(kb_id)
@@ -98,6 +105,8 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(demo_seed_service.repo, "add_cleaned_data", add_cleaned)
     monkeypatch.setattr(demo_seed_service.repo, "get_analysis", get_analysis)
     monkeypatch.setattr(demo_seed_service.repo, "add_analysis", add_analysis)
+    monkeypatch.setattr(demo_seed_service.repo, "get_task", get_task)
+    monkeypatch.setattr(demo_seed_service.repo, "add_task", add_task)
     monkeypatch.setattr(demo_seed_service.repo, "get_knowledge", get_kb)
     monkeypatch.setattr(demo_seed_service.repo, "add_knowledge", add_kb)
     monkeypatch.setattr(demo_seed_service.repo, "get_report", get_report)
@@ -111,12 +120,27 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
 
     first = await demo_seed_service.seed_demo_data(session, user=user, reset=False)
     assert first.dialogues == 3
-    assert first.analyses == 1
+    assert first.analyses == 3
     assert first.faqs == 4
     assert first.reports == 1
     assert len(store["datasource"]) == 1
     assert len(store["cleaned"]) == 3
+    assert len(store["analysis"]) == 3
+    assert len(store["task"]) == 4
     assert len(store["knowledge"]) == 4
+    # 验证 5 维得分使用标准嵌套结构且含 suggestions
+    for item in store["analysis"].values():
+        dims = item.result["dimensions"]
+        assert set(dims.keys()) == {
+            "accuracy",
+            "completeness",
+            "hallucination",
+            "tone",
+            "compliance",
+        }
+        for dim_val in dims.values():
+            assert isinstance(dim_val, dict) and "score" in dim_val
+        assert isinstance(item.result["suggestions"], list) and len(item.result["suggestions"]) >= 1
 
     # 幂等再次调用不重复创建
     second = await demo_seed_service.seed_demo_data(session, user=user, reset=False)

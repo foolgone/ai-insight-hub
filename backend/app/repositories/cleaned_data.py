@@ -80,6 +80,21 @@ async def get(session: AsyncSession, data_id: uuid.UUID) -> CleanedData | None:
     return await session.get(CleanedData, data_id)
 
 
+async def get_by_ids(
+    session: AsyncSession, data_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, CleanedData]:
+    """按 ID 批量加载清洗对话，避免列表序列化时 N+1 查询。"""
+    unique_ids = list(dict.fromkeys(data_ids))
+    if not unique_ids:
+        return {}
+    rows = (
+        (await session.execute(select(CleanedData).where(CleanedData.id.in_(unique_ids))))
+        .scalars()
+        .all()
+    )
+    return {row.id: row for row in rows}
+
+
 async def list_for_analysis(
     session: AsyncSession,
     datasource_id: uuid.UUID,
@@ -182,6 +197,7 @@ __all__ = [
     "count_for_datasource",
     "delete_for_raw",
     "get",
+    "get_by_ids",
     "insert_ignore_conflicts",
     "list_for_analysis",
     "list_for_datasource",

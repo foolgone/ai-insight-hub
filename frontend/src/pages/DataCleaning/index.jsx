@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { LuPlus, LuRefreshCw } from 'react-icons/lu'
+import { format } from 'date-fns'
+import { LuDownload, LuPlus, LuRefreshCw } from 'react-icons/lu'
 import { Badge } from '../../components/Badge'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Button } from '../../components/Button'
@@ -22,6 +23,7 @@ import { useClearStaleDatasource } from '../../hooks/useClearStaleDatasource'
 import { useTaskStream } from '../../hooks/useTaskStream'
 import { useCancelTask, useRetryTask, useTasksQuery } from '../../hooks/useTasks'
 import { useDatasourceStore } from '../../stores/datasourceStore'
+import { downloadTextFile, toCsv } from '../../lib/download'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { pollIntervalWithRateLimit } from '../../lib/polling'
 import { formatDateTime } from '../../lib/format'
@@ -65,6 +67,7 @@ export default function DataCleaning() {
 
   const [resultPage, setResultPage] = useState(1)
   const [minScore, setMinScore] = useState('')
+  const [maxScore, setMaxScore] = useState('')
   const [onlyIssues, setOnlyIssues] = useState(false)
   const [dateRange, setDateRange] = useState({ start: '', end: '' })
 
@@ -116,11 +119,12 @@ export default function DataCleaning() {
       page: resultPage,
       limit: RESULT_PAGE_SIZE,
       ...(minScore ? { quality_score_min: Number(minScore) } : {}),
+      ...(maxScore ? { quality_score_max: Number(maxScore) } : {}),
       ...(onlyIssues ? { has_issues: true } : {}),
       ...(dateRange.start ? { date_from: dateRange.start } : {}),
       ...(dateRange.end ? { date_to: `${dateRange.end}T23:59:59` } : {}),
     }),
-    [resultPage, minScore, onlyIssues, dateRange]
+    [resultPage, minScore, maxScore, onlyIssues, dateRange]
   )
 
   const cleanedQuery = useCleanedDataQuery(currentDatasourceId, resultParams)
@@ -384,13 +388,38 @@ export default function DataCleaning() {
                 按当前数据源（Header 选择器）查询，可按质量分/问题/日期筛选。
               </p>
             </div>
-            <Button
-              variant="outline"
-              icon={<LuRefreshCw className="h-4 w-4" />}
-              onClick={() => cleanedQuery.refetch()}
-            >
-              刷新结果
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                icon={<LuDownload className="h-4 w-4" />}
+                onClick={() => {
+                  const rows = [
+                    ['时间', '用户消息', 'AI回复', '质量分', '问题数'],
+                    ...cleanedItems.map(item => [
+                      formatDateTime(item.timestamp),
+                      item.user_message || '',
+                      item.ai_response || '',
+                      Number(item.quality_score ?? 0).toFixed(1),
+                      Array.isArray(item.issues) ? item.issues.length : 0,
+                    ]),
+                  ]
+                  downloadTextFile(
+                    `cleaned-data-${format(new Date(), 'yyyyMMdd')}.csv`,
+                    toCsv(rows)
+                  )
+                }}
+                disabled={cleanedItems.length === 0}
+              >
+                导出 CSV
+              </Button>
+              <Button
+                variant="outline"
+                icon={<LuRefreshCw className="h-4 w-4" />}
+                onClick={() => cleanedQuery.refetch()}
+              >
+                刷新结果
+              </Button>
+            </div>
           </div>
 
           {!currentDatasourceId ? (
@@ -410,7 +439,7 @@ export default function DataCleaning() {
             </div>
           ) : (
             <>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Input
                   type="number"
                   value={minScore}
@@ -420,6 +449,16 @@ export default function DataCleaning() {
                   }}
                   placeholder="最低质量分（0–100）"
                   aria-label="最低质量分"
+                />
+                <Input
+                  type="number"
+                  value={maxScore}
+                  onChange={value => {
+                    setMaxScore(value)
+                    setResultPage(1)
+                  }}
+                  placeholder="最高质量分（如 60）"
+                  aria-label="最高质量分"
                 />
                 <div className="flex items-center">
                   <Checkbox
