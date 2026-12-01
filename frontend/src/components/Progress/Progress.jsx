@@ -1,6 +1,17 @@
 import clsx from 'clsx'
 
-function colorClass(percent) {
+const COLOR_CLASSES = {
+  success: 'text-success-500',
+  info: 'text-info-500',
+  warning: 'text-warning-500',
+  error: 'text-error-500',
+  primary: 'text-primary-600',
+}
+
+function colorClass(percent, color = 'auto') {
+  if (color && color !== 'auto' && COLOR_CLASSES[color]) {
+    return COLOR_CLASSES[color]
+  }
   if (percent < 60) return 'text-error-500'
   if (percent < 80) return 'text-warning-500'
   return 'text-success-500'
@@ -11,6 +22,7 @@ function colorClass(percent) {
  * @param {{
  *   percent?: number,
  *   variant?: 'line'|'circle'|'steps',
+ *   color?: 'auto'|'success'|'info'|'warning'|'error'|'primary',
  *   steps?: string[],
  *   current?: number,
  *   showPercent?: boolean,
@@ -20,6 +32,7 @@ function colorClass(percent) {
 export function Progress({
   percent = 0,
   variant = 'line',
+  color = 'auto',
   steps = [],
   current = 0,
   showPercent = false,
@@ -55,7 +68,7 @@ export function Progress({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className={clsx('transition-all', colorClass(safePercent))}
+          className={clsx('transition-all', colorClass(safePercent, color))}
           style={{ stroke: 'currentColor' }}
         />
       </svg>
@@ -100,7 +113,10 @@ export function Progress({
         className="h-2 w-full overflow-hidden rounded-full bg-gray-200"
       >
         <div
-          className={clsx('h-full rounded-full bg-current transition-all', colorClass(safePercent))}
+          className={clsx(
+            'h-full rounded-full bg-current transition-all',
+            colorClass(safePercent, color)
+          )}
           style={{ width: `${safePercent}%` }}
         />
       </div>

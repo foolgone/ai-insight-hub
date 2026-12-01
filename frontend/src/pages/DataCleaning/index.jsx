@@ -46,6 +46,22 @@ const TASK_TYPE_LABELS = {
   report: '报告',
 }
 
+const TASK_STEP_LABELS = {
+  queued: '排队中',
+  pending: '等待中',
+  running: '处理中',
+  processing: '处理中',
+  cleaning: '清洗中',
+  deduplicating: '去重中',
+  normalizing: '标准化中',
+  scoring: '质量评分中',
+  evaluating: '评估中',
+  extracting: '提取中',
+  completed: '已完成',
+  failed: '已失败',
+  cancelled: '已取消',
+}
+
 const TASK_PAGE_SIZE = 20
 const RESULT_PAGE_SIZE = 10
 
@@ -178,7 +194,9 @@ export default function DataCleaning() {
       dataIndex: 'current_step',
       render: value =>
         value ? (
-          <span className="font-mono text-[11px] tracking-wide text-gray-500">{value}</span>
+          <span className="whitespace-nowrap text-xs text-gray-600">
+            {TASK_STEP_LABELS[value] || value}
+          </span>
         ) : (
           '—'
         ),

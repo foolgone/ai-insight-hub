@@ -3,9 +3,9 @@ import { Badge } from '../Badge'
 import { qualityLevelForScore } from '../../lib/quality'
 
 const SIZES = {
-  sm: { box: 'h-16 w-16', text: 'text-lg', radius: 28 },
+  sm: { box: 'h-16 w-16', text: 'text-lg', radius: 40 },
   md: { box: 'h-24 w-24', text: 'text-3xl', radius: 42 },
-  lg: { box: 'h-32 w-32', text: 'text-4xl', radius: 56 },
+  lg: { box: 'h-32 w-32', text: 'text-4xl', radius: 44 },
 }
 
 /**

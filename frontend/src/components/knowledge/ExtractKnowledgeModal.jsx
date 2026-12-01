@@ -42,7 +42,7 @@ export function ExtractKnowledgeModal({ open, onClose, datasourceId }) {
       notify.success('知识提取任务已入队')
       onClose()
     } catch (submitError) {
-      if (submitError?.response?.status === 428) {
+      if ((submitError?.status ?? submitError?.response?.status) === 428) {
         onClose()
         return
       }

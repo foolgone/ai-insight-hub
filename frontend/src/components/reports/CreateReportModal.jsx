@@ -77,7 +77,7 @@ export function CreateReportModal({ open, onClose, datasourceId }) {
       notify.success('报告生成任务已入队')
       onClose()
     } catch (submitError) {
-      if (submitError?.response?.status === 428) {
+      if ((submitError?.status ?? submitError?.response?.status) === 428) {
         onClose()
         return
       }
