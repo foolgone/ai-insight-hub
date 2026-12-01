@@ -18,6 +18,37 @@ const LANGUAGE_OPTIONS = [
   { label: '自动识别', value: 'auto' },
 ]
 
+const ASR_PRESETS = [
+  {
+    key: 'qwen',
+    label: '通义千问 Qwen3-ASR',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen3-asr-flash',
+    language: 'zh',
+  },
+  {
+    key: 'siliconflow',
+    label: 'SiliconFlow',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'FunAudioLLM/SenseVoiceSmall',
+    language: 'zh',
+  },
+  {
+    key: 'openai',
+    label: 'OpenAI Whisper',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'whisper-1',
+    language: 'zh',
+  },
+  {
+    key: 'groq',
+    label: 'Groq Whisper',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'whisper-large-v3-turbo',
+    language: 'zh',
+  },
+]
+
 const LABEL_CLASS = 'mb-1 block font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500'
 
 /**
@@ -145,6 +176,33 @@ export function AsrKeyPanel() {
       ) : null}
 
       <div className="space-y-3">
+        <div>
+          <span className={LABEL_CLASS}>服务商预设（一键填充地址与推荐模型）</span>
+          <div className="flex flex-wrap gap-1.5">
+            {ASR_PRESETS.map(preset => {
+              const active = baseUrl === preset.baseUrl && model === preset.model
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => {
+                    setBaseUrl(preset.baseUrl)
+                    setModel(preset.model)
+                    setLanguage(preset.language)
+                  }}
+                  className={
+                    active
+                      ? 'rounded border border-primary-600 bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700'
+                      : 'rounded border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50'
+                  }
+                >
+                  {preset.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
         <div>
           <label htmlFor="asr-base-url" className={LABEL_CLASS}>
             服务地址

@@ -278,7 +278,7 @@ export default function RagEvaluations() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="06"
+        index="07"
         eyebrow="RAG Evaluation"
         title="RAG 评测"
         description="管理评测任务、核心指标趋势与异常用例，支持与人工复核联动。"

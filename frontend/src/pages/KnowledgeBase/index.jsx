@@ -235,7 +235,7 @@ export default function KnowledgeBase() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="07"
+        index="08"
         eyebrow="Knowledge"
         title="知识库"
         description="从清洗结果提取 FAQ、管理知识条目与盲区；知识检索返回相似度。"

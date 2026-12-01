@@ -218,13 +218,80 @@ async def seed_demo_data(
                 ),
             )
 
+    demo_insight_result = {
+        "intent_distribution": {
+            "物流发货咨询": 14,
+            "退款与售后进度": 11,
+            "商品质保与退换": 8,
+            "发票与开票流程": 7,
+            "优惠活动咨询": 5,
+        },
+        "sentiment_distribution": {
+            "正面": 0.42,
+            "中性": 0.38,
+            "负面": 0.20,
+        },
+        "top_questions": [
+            {"question": "订单什么时候发货？", "frequency": 14, "category": "物流"},
+            {"question": "我要退款，多久能到账？", "frequency": 11, "category": "售后"},
+            {"question": "可以开增值税专票吗？", "frequency": 7, "category": "发票"},
+            {"question": "产品有质量保证吗？", "frequency": 6, "category": "质保"},
+        ],
+        "pain_points": [
+            {
+                "issue": "退款处理时效与到账周期表述模糊",
+                "frequency": 11,
+                "severity": "high",
+                "suggestions": "在退款标准话术中明确「审核通过后 3-5 个工作日原路退回」，并附上订单售后进度查询入口。",
+            },
+            {
+                "issue": "专票开具政策缺少知识库标准回复",
+                "frequency": 7,
+                "severity": "medium",
+                "suggestions": "将「专票开具条件、税率与寄送周期」补充入知识库 FAQ，减少人工转接。",
+            },
+            {
+                "issue": "发货说明未附物流单号查询指引",
+                "frequency": 5,
+                "severity": "low",
+                "suggestions": "在 48 小时发货说明后追加「可在我的订单查看实时物流轨迹」。",
+            },
+        ],
+        "emerging_topics": ["专票开具", "节假日顺延发货", "售后进度自助查询", "一年质保范围"],
+    }
+
     demo_tasks = (
-        ("task-clean-1", "clean", base_time - timedelta(days=2), 1.8),
-        ("task-evaluate-1", "evaluate", base_time - timedelta(days=1), 3.4),
-        ("task-extract-1", "extract", base_time - timedelta(hours=12), 2.1),
-        ("task-report-1", "report", base_time - timedelta(hours=2), 2.4),
+        (
+            "task-clean-1",
+            "clean",
+            base_time - timedelta(days=2),
+            1.8,
+            {"demo": True, "processed": len(DEMO_DIALOGUES)},
+        ),
+        (
+            "task-evaluate-1",
+            "evaluate",
+            base_time - timedelta(days=1),
+            3.4,
+            {"demo": True, "processed": len(DEMO_DIALOGUES)},
+        ),
+        (
+            "task-extract-1",
+            "extract",
+            base_time - timedelta(hours=12),
+            2.1,
+            {"demo": True, "processed": len(DEMO_DIALOGUES)},
+        ),
+        ("task-analyze-1", "analyze", base_time - timedelta(hours=6), 2.8, demo_insight_result),
+        (
+            "task-report-1",
+            "report",
+            base_time - timedelta(hours=2),
+            2.4,
+            {"demo": True, "processed": len(DEMO_DIALOGUES)},
+        ),
     )
-    for task_key, task_type, started_at, duration in demo_tasks:
+    for task_key, task_type, started_at, duration, task_result in demo_tasks:
         task_id = uuid.uuid5(ds_id, task_key)
         if await repo.get_task(session, task_id) is None:
             completed_at = started_at + timedelta(seconds=duration)
@@ -239,7 +306,7 @@ async def seed_demo_data(
                     status="completed",
                     progress=100,
                     current_step="completed",
-                    result={"demo": True, "processed": len(DEMO_DIALOGUES)},
+                    result=task_result,
                     started_at=started_at,
                     completed_at=completed_at,
                     duration=duration,
