@@ -136,6 +136,8 @@ describe('RagEvaluationsPage', () => {
       expect(screen.getByRole('combobox', { name: '数据集版本' })).toHaveTextContent('v1')
     )
 
+    expect(screen.getByRole('combobox', { name: '目标知识库数据源' })).toBeInTheDocument()
+
     const topKInput = screen.getByLabelText(/top_k/)
     await user.clear(topKInput)
     await user.type(topKInput, '3')
@@ -145,7 +147,7 @@ describe('RagEvaluationsPage', () => {
       expect(createRagEvaluation).toHaveBeenCalledWith(
         expect.objectContaining({
           dataset_version_id: 'v-1',
-          adapter: 'mock',
+          adapter: 'knowledge_base',
           top_k: 3,
         })
       )

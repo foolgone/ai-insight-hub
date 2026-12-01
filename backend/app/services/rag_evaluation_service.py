@@ -100,7 +100,12 @@ def judge_prompt_version_of(run: RagEvaluationRun) -> str:
 
 
 def build_retrieval_config(
-    *, adapter: str, top_k: int, precision_mode: str, split: str
+    *,
+    adapter: str,
+    top_k: int,
+    precision_mode: str,
+    split: str,
+    datasource_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     """Run 的检索配置指纹：Trace 复用要求与当前配置**完全相等**。
 
@@ -111,6 +116,8 @@ def build_retrieval_config(
         "precision_mode": precision_mode,
         "split": split,
     }
+    if adapter == "knowledge_base" and datasource_id is not None:
+        config["datasource_id"] = str(datasource_id)
     if adapter == "weknora":
         config.update(
             {
@@ -251,6 +258,7 @@ async def create_run(
         top_k=payload.top_k,
         precision_mode=payload.precision_mode,
         split=payload.split,
+        datasource_id=payload.datasource_id,
     )
     try:
         judge_config = build_judge_config(

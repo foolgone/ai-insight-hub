@@ -82,6 +82,10 @@ async def execute_query(
             logger.info("rag trace idempotent hit key={} trace={}", idempotency_key, existing.id)
             return existing
 
+    bind_context = getattr(adapter, "bind_context", None)
+    if callable(bind_context):
+        bind_context(session=session, user=user)
+
     started = time.perf_counter()
     result: RAGResult | None = None
     error: str | None = None

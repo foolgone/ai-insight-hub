@@ -5,6 +5,7 @@ import { Input } from '../Input'
 import { Modal } from '../Modal'
 import { Select } from '../Select'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { useDataSourcesQuery } from '../../hooks/useDataSources'
 import {
   useCreateRagEvaluation,
   useDatasetVersionsQuery,
@@ -17,8 +18,9 @@ const MODE_OPTIONS = [
 ]
 
 const ADAPTER_OPTIONS = [
+  { label: '平台知识库（pgvector 混合检索）', value: 'knowledge_base' },
   { label: 'mock（本地模拟，验证链路）', value: 'mock' },
-  { label: 'weknora（真实知识库）', value: 'weknora' },
+  { label: 'weknora（外部知识库）', value: 'weknora' },
 ]
 
 /**
@@ -36,7 +38,8 @@ export function CreateRagEvaluationModal({
   const [datasetId, setDatasetId] = useState(initialDatasetId || '')
   const [versionId, setVersionId] = useState(initialVersionId || '')
   const [mode, setMode] = useState('query')
-  const [adapter, setAdapter] = useState('mock')
+  const [adapter, setAdapter] = useState('knowledge_base')
+  const [datasourceId, setDatasourceId] = useState('')
   const [limit, setLimit] = useState('20')
   const [topK, setTopK] = useState('5')
   const [submitError, setSubmitError] = useState('')
@@ -44,6 +47,10 @@ export function CreateRagEvaluationModal({
 
   const datasetsQuery = useDatasetsQuery(open)
   const versionsQuery = useDatasetVersionsQuery(datasetId)
+  const datasourcesQuery = useDataSourcesQuery(
+    { page: 1, limit: 100, sort: '-created_at' },
+    { enabled: open && adapter === 'knowledge_base' }
+  )
   const createMutation = useCreateRagEvaluation()
 
   useEffect(() => {
@@ -52,7 +59,8 @@ export function CreateRagEvaluationModal({
     setDatasetId('')
     setVersionId('')
     setMode('query')
-    setAdapter('mock')
+    setAdapter('knowledge_base')
+    setDatasourceId('')
     setLimit('20')
     setTopK('5')
     setSubmitError('')
@@ -84,6 +92,17 @@ export function CreateRagEvaluationModal({
     }))
   }, [versionsQuery.data])
 
+  const datasourceOptions = useMemo(
+    () => [
+      { label: '自动选择含知识库的最近数据源', value: '' },
+      ...(datasourcesQuery.data?.items || []).map(item => ({
+        label: item.name,
+        value: item.id,
+      })),
+    ],
+    [datasourcesQuery.data]
+  )
+
   const handleSubmit = async () => {
     setSubmitError('')
     if (!versionId) {
@@ -105,6 +124,7 @@ export function CreateRagEvaluationModal({
         dataset_version_id: versionId,
         execution_mode: mode,
         adapter,
+        ...(adapter === 'knowledge_base' && datasourceId ? { datasource_id: datasourceId } : {}),
         split: 'test',
         limit: Math.trunc(parsedLimit),
         top_k: Math.trunc(parsedTopK),
@@ -197,6 +217,27 @@ export function CreateRagEvaluationModal({
             />
           </div>
         </div>
+
+        {adapter === 'knowledge_base' ? (
+          <div>
+            <label
+              className="mb-1 block text-sm font-medium text-gray-700"
+              htmlFor="rag-datasource"
+            >
+              目标知识库数据源（可选）
+            </label>
+            <Select
+              options={datasourceOptions}
+              value={datasourceId}
+              onChange={setDatasourceId}
+              disabled={datasourcesQuery.isLoading}
+              ariaLabel="目标知识库数据源"
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              直连平台 PostgreSQL pgvector + pg_trgm 混合检索，对自有知识库做真实回归评测。
+            </p>
+          </div>
+        ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

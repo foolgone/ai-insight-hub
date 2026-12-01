@@ -1,6 +1,7 @@
 """RAG 适配器工厂。
 
 - ``mock``：确定性适配器（默认，无外部依赖）；
+- ``knowledge_base``：平台内置 PostgreSQL pgvector + pg_trgm 知识库混合检索；
 - ``weknora``：外部服务（需要 ``WEKNORA_*`` 环境变量）。
 
 新增适配器只在这里登记，业务 service 不感知具体实现。
@@ -11,10 +12,11 @@ from app.core.config import settings
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import AIInsightHubException
 from app.ports.rag import RAGPort
+from app.services.rag.knowledge_base import KnowledgeBaseRAGAdapter
 from app.services.rag.mock import MockRAGAdapter
 from app.services.rag.weknora import WeKnoraAdapter
 
-SUPPORTED_ADAPTERS = ("mock", "weknora")
+SUPPORTED_ADAPTERS = ("mock", "knowledge_base", "weknora")
 
 
 def build_adapter(name: str | None = None, *, require_configured: bool = True) -> RAGPort:
@@ -22,6 +24,8 @@ def build_adapter(name: str | None = None, *, require_configured: bool = True) -
     resolved = (name or settings.RAG_ADAPTER or "mock").strip().lower()
     if resolved == "mock":
         return MockRAGAdapter()
+    if resolved == "knowledge_base":
+        return KnowledgeBaseRAGAdapter()
     if resolved == "weknora":
         adapter = WeKnoraAdapter()
         if require_configured and not adapter.configured:
