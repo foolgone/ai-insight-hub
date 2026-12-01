@@ -6,17 +6,12 @@ service 层若从 ``app.api`` 导入会形成「服务依赖 HTTP 层」的分�
 from __future__ import annotations
 
 import uuid
-from typing import Protocol
+from typing import Any
 
 from app.core.exceptions import PermissionDeniedError
 
 
-class _OwnerActor(Protocol):
-    id: uuid.UUID
-    role: str
-
-
-def assert_owner(resource_user_id: uuid.UUID | None, current_user: _OwnerActor) -> None:
+def assert_owner(resource_user_id: uuid.UUID | None, current_user: Any) -> None:
     """校验资源归属：platform_admin 全通，其余必须本人（越权 → 403）。"""
     if current_user.role == "platform_admin":
         return
