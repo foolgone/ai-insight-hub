@@ -1,13 +1,15 @@
 import { Link, useLocation } from 'react-router-dom'
 
 const ROOT_LABELS = {
-  dashboard: 'Dashboard',
+  dashboard: '数据概览',
   'data-sources': '数据源管理',
   'data-cleaning': '数据清洗',
   'quality-assessment': '质量评估',
   'qa-datasets': 'QA 数据集',
+  'rag-evaluations': 'RAG 评测',
   'knowledge-base': '知识库',
   reports: '报告中心',
+  'audit-logs': '审计日志',
 }
 
 /**

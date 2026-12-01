@@ -119,7 +119,7 @@ describe('DashboardPage', () => {
   it('渲染 4 张统计卡、趋势图、质量分布与最近任务', async () => {
     renderDashboard()
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '数据概览' })).toBeInTheDocument()
     expect(screen.getByText('数据源')).toBeInTheDocument()
     expect(screen.getByText('清洗任务')).toBeInTheDocument()
     expect(screen.getByText('知识条目')).toBeInTheDocument()
@@ -159,7 +159,7 @@ describe('DashboardPage', () => {
     })
 
     const { unmount } = renderDashboard()
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: '数据概览' })
 
     await user.click(screen.getByRole('button', { name: '初始化演示数据' }))
     await user.click(await screen.findByRole('button', { name: '确认初始化' }))
@@ -172,7 +172,7 @@ describe('DashboardPage', () => {
     unmount()
     useAuthStore.setState({ user: { id: 'u2', role: 'user', name: 'Normal' } })
     renderDashboard()
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: '数据概览' })
     expect(screen.queryByRole('button', { name: '初始化演示数据' })).toBeNull()
     expect(screen.queryByRole('button', { name: '重置演示数据' })).toBeNull()
   })

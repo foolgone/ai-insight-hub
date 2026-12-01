@@ -13,13 +13,19 @@ test('侧边栏 5 个业务页可切换，标题与面包屑正确', async ({ pa
   await loginViaUi(page)
 
   for (const item of PAGES) {
-    await page.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: item.menu }).click()
+    await page
+      .getByRole('navigation', { name: '主菜单' })
+      .getByRole('link', { name: item.menu })
+      .click()
 
     await expect(page.getByRole('heading', { name: item.heading })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '面包屑' })).toContainText(item.heading)
   }
 
   // 回到 Dashboard：面包屑不应残留上一页
-  await page.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: 'Dashboard' }).click()
-  await expect(page.getByRole('navigation', { name: '面包屑' })).toContainText('Dashboard')
+  await page
+    .getByRole('navigation', { name: '主菜单' })
+    .getByRole('link', { name: '数据概览' })
+    .click()
+  await expect(page.getByRole('navigation', { name: '面包屑' })).toContainText('数据概览')
 })

@@ -98,10 +98,10 @@ describe('AppRoutes', () => {
     renderAt('/dashboard')
 
     expect(
-      await screen.findByRole('heading', { name: 'Dashboard' }, { timeout: 10000 })
+      await screen.findByRole('heading', { name: '数据概览' }, { timeout: 10000 })
     ).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: '主菜单' })).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: '面包屑' })).toHaveTextContent('Dashboard')
+    expect(screen.getByRole('navigation', { name: '面包屑' })).toHaveTextContent('数据概览')
   })
 
   it('未知路由渲染 404', async () => {
@@ -118,11 +118,11 @@ describe('AppRoutes', () => {
     expect(await screen.findByRole('heading', { name: '欢迎回来' })).toBeInTheDocument()
   })
 
-  it('已登录访问 /login 重定向到 Dashboard', async () => {
+  it('已登录访问 /login 重定向到数据概览', async () => {
     useAuthStore.setState({ user: USER })
     renderAt('/login')
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '数据概览' })).toBeInTheDocument()
   })
 
   it.each([

@@ -81,6 +81,8 @@ export function Chart({
 }) {
   const gradientId = `chart-gradient-${String(useId()).replace(/:/g, '')}`
   const hasData = Array.isArray(data) && data.length > 0
+  const pieTotal =
+    type === 'pie' && hasData ? data.reduce((sum, item) => sum + (Number(item.value) || 0), 0) : 0
   const allZero = hasData && data.every(item => !Number(item.value))
   const showActions = showToolbar && (onRefresh || onExport)
   // 单序列的线/柱/面积图不显示图例（只有一个 "value"，是噪音）；饼图默认显示
@@ -140,7 +142,23 @@ export function Chart({
       ) : !hasData || allZero ? (
         <Empty className="!border-0 py-10" title={emptyText} description="数据接入后展示" />
       ) : (
-        <div className="w-full" style={{ height }}>
+        <div className="relative w-full" style={{ height }}>
+          {type === 'pie' && pieTotal > 0 ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-6"
+            >
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500">
+                总计
+              </span>
+              <span
+                data-testid="pie-center-total"
+                className="font-mono text-2xl font-semibold text-gray-900"
+              >
+                n={pieTotal}
+              </span>
+            </div>
+          ) : null}
           <ResponsiveContainer width="100%" height="100%">
             {type === 'pie' ? (
               <PieChart>
@@ -158,8 +176,24 @@ export function Chart({
                     <Cell key={entry.name || index} fill={PALETTE[index % PALETTE.length]} />
                   ))}
                 </Pie>
-                <RechartsTooltip contentStyle={TOOLTIP_STYLE} />
-                {legendVisible ? <Legend wrapperStyle={LEGEND_STYLE} /> : null}
+                <RechartsTooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  formatter={(value, name) => {
+                    const num = Number(value) || 0
+                    const pct = pieTotal > 0 ? Math.round((num / pieTotal) * 1000) / 10 : 0
+                    return [`${num}（${pct}%）`, name]
+                  }}
+                />
+                {legendVisible ? (
+                  <Legend
+                    wrapperStyle={LEGEND_STYLE}
+                    formatter={(value, entry) => {
+                      const num = Number(entry?.payload?.value) || 0
+                      const pct = pieTotal > 0 ? Math.round((num / pieTotal) * 100) : 0
+                      return `${value} ${num} (${pct}%)`
+                    }}
+                  />
+                ) : null}
               </PieChart>
             ) : type === 'bar' ? (
               <BarChart data={data} barCategoryGap="28%">

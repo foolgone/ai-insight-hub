@@ -56,6 +56,10 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
       notify.success('清洗任务已入队')
       onClose()
     } catch (submitError) {
+      if (submitError?.response?.status === 428) {
+        onClose()
+        return
+      }
       setError(getErrorMessage(submitError))
     }
   }
@@ -140,13 +144,13 @@ export function CreateCleaningModal({ open, onClose, defaultDatasourceId = null 
 
         <div className="space-y-3 rounded border border-gray-200 p-3">
           <Switch
-            label="去重（remove_duplicates）"
+            label="自动去重"
             checked={removeDuplicates}
             onCheckedChange={setRemoveDuplicates}
             disabled={mutation.isPending}
           />
           <Switch
-            label="文本标准化（normalize_text）"
+            label="文本标准化"
             checked={normalizeText}
             onCheckedChange={setNormalizeText}
             disabled={mutation.isPending}

@@ -167,7 +167,7 @@ export default function AuditLogs() {
     return (
       <section className="space-y-6">
         <PageHeader
-          index="08"
+          index="09"
           eyebrow="Security & Governance"
           title="审计日志"
           description="仅租户管理员与平台管理员可查阅不可篡改审计记录。"
@@ -186,7 +186,7 @@ export default function AuditLogs() {
   return (
     <section className="space-y-6">
       <PageHeader
-        index="08"
+        index="09"
         eyebrow="Security & Governance"
         title="审计日志"
         description="基于 append-only 数据库触发器与 Outbox 投递的租户操作审计记录（敏感字段已脱敏）。"

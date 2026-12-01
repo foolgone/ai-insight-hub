@@ -127,7 +127,7 @@ export default function Dashboard() {
   }
 
   if (isLoading) {
-    return <PageLoading label="正在加载 Dashboard..." />
+    return <PageLoading label="正在加载数据概览..." />
   }
 
   return (
@@ -135,7 +135,7 @@ export default function Dashboard() {
       <PageHeader
         index="01"
         eyebrow="Overview"
-        title="Dashboard"
+        title="数据概览"
         description="数据源、清洗、知识库与报告的概览，每 30 秒自动刷新。"
         actions={
           <>

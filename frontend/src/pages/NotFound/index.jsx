@@ -10,7 +10,7 @@ export default function NotFound() {
         to="/dashboard"
         className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
       >
-        返回 Dashboard
+        返回数据概览
       </Link>
     </main>
   )

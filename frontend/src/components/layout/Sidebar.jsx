@@ -19,7 +19,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useUiStore } from '../../stores/uiStore'
 
 const MENU_ITEMS = [
-  { key: 'dashboard', label: 'Dashboard', path: '/dashboard', icon: LuLayoutDashboard },
+  { key: 'dashboard', label: '数据概览', path: '/dashboard', icon: LuLayoutDashboard },
   { key: 'datasources', label: '数据源管理', path: '/data-sources', icon: LuDatabase },
   { key: 'cleaning', label: '数据清洗', path: '/data-cleaning', icon: LuWand2 },
   { key: 'quality', label: '质量评估', path: '/quality-assessment', icon: LuClipboardCheck },

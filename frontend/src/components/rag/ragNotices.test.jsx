@@ -17,13 +17,13 @@ describe('RAG Beta / 噪声提示', () => {
     )
 
     expect(screen.getByRole('note', { name: '评测 Beta 与已知限制' })).toBeInTheDocument()
-    expect(screen.getByText('Judge 评测为 beta，结果需结合人工复核')).toBeInTheDocument()
-    expect(screen.getByText(/invalid、skipped 与失败会原样展示/)).toBeInTheDocument()
+    expect(screen.getByText('自动评测结果为参考指标，建议结合人工复核')).toBeInTheDocument()
+    expect(screen.getByText(/无效、跳过或失败的用例会如实保留并展示/)).toBeInTheDocument()
     expect(screen.getByText(/invalid\s*2/)).toBeInTheDocument()
     expect(screen.getByText(/skipped\s*1/)).toBeInTheDocument()
-    await user.click(screen.getByText('查看已知限制与演示口径'))
-    expect(screen.getByText(/不承诺 target 通过率/)).toBeInTheDocument()
-    expect(screen.getByText(/mock 适配器只验证产品链路/)).toBeInTheDocument()
+    await user.click(screen.getByText('查看评测说明与注意事项'))
+    expect(screen.getByText(/自动评分仅供参考/)).toBeInTheDocument()
+    expect(screen.getByText(/Mock 适配器仅用于联调与流程验证/)).toBeInTheDocument()
   })
 
   it('噪声提示固定展示，同配置时升级为强警告', () => {

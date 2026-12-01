@@ -31,4 +31,12 @@ describe('Breadcrumb', () => {
     const { container } = renderAt('/')
     expect(container.querySelector('nav')).toBeNull()
   })
+
+  it('RAG 评测与审计日志显示中文面包屑', () => {
+    const { unmount } = renderAt('/rag-evaluations')
+    expect(screen.getByText('RAG 评测')).toBeInTheDocument()
+    unmount()
+    renderAt('/audit-logs')
+    expect(screen.getByText('审计日志')).toBeInTheDocument()
+  })
 })

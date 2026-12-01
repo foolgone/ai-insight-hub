@@ -24,9 +24,16 @@ await page.goto('/login')
 await page.getByLabel('邮箱').fill(email)
 await page.getByLabel('密码').fill(password)
 await page.getByRole('button', { name: '登录', exact: true }).click()
-await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
+await page.getByRole('heading', { name: '数据概览' }).waitFor()
 
-const pages = ['/dashboard', '/data-sources', '/data-cleaning', '/quality-assessment', '/knowledge-base', '/reports']
+const pages = [
+  '/dashboard',
+  '/data-sources',
+  '/data-cleaning',
+  '/quality-assessment',
+  '/knowledge-base',
+  '/reports',
+]
 const details = []
 for (const target of pages) {
   await page.goto(target)

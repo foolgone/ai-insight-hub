@@ -40,7 +40,15 @@ export function Select({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
 
-  const selectedValues = multiple ? (Array.isArray(value) ? value : []) : value ? [value] : []
+  const hasEmptyOption = options.some(option => option.value === '')
+  const hasSingleValue = value !== undefined && value !== null && (value !== '' || hasEmptyOption)
+  const selectedValues = multiple
+    ? Array.isArray(value)
+      ? value
+      : []
+    : hasSingleValue
+      ? [value]
+      : []
   const selectedOptions = options.filter(option => selectedValues.includes(option.value))
   const labelText = selectedOptions.map(option => option.label).join('、')
 

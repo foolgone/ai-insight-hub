@@ -156,7 +156,7 @@ describe('页面级集成（F-502）', () => {
     await user.click(screen.getByRole('button', { name: '登录' }))
 
     expect(
-      await screen.findByRole('heading', { name: 'Dashboard' }, { timeout: 6000 })
+      await screen.findByRole('heading', { name: '数据概览' }, { timeout: 6000 })
     ).toBeInTheDocument()
     expect(login).toHaveBeenCalledWith({ email: 'a@example.com', password: 'secret123' })
   })
