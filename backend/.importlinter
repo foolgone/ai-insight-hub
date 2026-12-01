@@ -30,10 +30,8 @@ layers =
     app.schemas
     app.core
 # 欠账 1（已清）：service 曾直接持有 Celery 任务对象，现已迁到 app.composition.enqueue
-ignore_imports =
 # 欠账 2（已清）：agent 取 BYOK 凭据改为 CredentialPort 注入
-# 欠账 3（已清 2/3：pagination、ownership 已解除对 schemas/models 依赖，仅剩 cost_tracker）：
-    app.core.cost_tracker -> app.models
+# 欠账 3（已清 3/3）：pagination、ownership、cost_tracker 全部解除对 schemas/models 依赖，现为 0 欠账！
 
 
 [importlinter:contract:http-layer-not-depended-on]

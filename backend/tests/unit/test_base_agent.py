@@ -16,7 +16,7 @@ from app.agents.base import (
 )
 from app.core.config import settings
 from app.core.degradation import DegradationLevel
-from app.core.degradation_manager import DegradationManager
+from app.agents.degradation_manager import DegradationManager
 from app.core.llm import LLMQuotaError, LLMResponse, LLMTimeoutError, LLMUsage
 
 pytestmark = pytest.mark.unit

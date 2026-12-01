@@ -12,12 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.cost_alerts import CostAlertManager
-from app.core.cost_tracker import CostTracker
 from app.core.degradation import (
     DegradationAction,
     DegradationConfig,
     DegradationLevel,
 )
+from app.repositories.cost_tracker import CostTracker
 
 
 class DegradationManager:
