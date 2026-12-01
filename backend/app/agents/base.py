@@ -29,9 +29,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.guards import neutralize_payload
 from app.core.config import settings
-from app.core.cost_tracker import CostTracker, compute_cost
+from app.agents.degradation_manager import DegradationManager
+from app.core.cost_tracker import compute_cost
 from app.core.degradation import DegradationLevel
-from app.core.degradation_manager import DegradationManager
+from app.repositories.cost_tracker import CostTracker
 from app.core.exceptions import LLMCredentialInvalidError, LLMCredentialNotConfiguredError
 from app.core.llm import LLMAuthenticationError, LLMClient, LLMResponse, LLMUsage, Message
 from app.core.metrics import record_agent_invocation

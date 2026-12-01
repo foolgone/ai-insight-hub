@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.degradation import DegradationLevel
-from app.core.degradation_manager import DegradationManager
+from app.agents.degradation_manager import DegradationManager
 from app.middleware.degradation_middleware import EXEMPT_PATHS
 
 pytestmark = pytest.mark.integration

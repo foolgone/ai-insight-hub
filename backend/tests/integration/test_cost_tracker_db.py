@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.config import settings
-from app.core.cost_tracker import CostTracker
+from app.repositories.cost_tracker import CostTracker
 from app.core.llm import LLMResponse, LLMUsage
 from app.models import LlmCall
 from tests.factories import UserFactory, persist

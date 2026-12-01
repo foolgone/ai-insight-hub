@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 from app.composition import enqueue
 from app.agents.base import AgentResult
-from app.core.cost_tracker import CostTracker
+from app.repositories.cost_tracker import CostTracker
 from app.core.llm import LLMResponse, LLMUsage
 from app.application import task_control
 from app.models import AnalysisResult, CleanedData, LlmCall, Task
