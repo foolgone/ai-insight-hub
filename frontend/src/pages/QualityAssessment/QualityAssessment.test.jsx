@@ -70,7 +70,7 @@ describe('QualityAssessmentPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: '质量评估' })).toBeInTheDocument()
-    expect(await screen.findByText('82.0')).toBeInTheDocument()
+    expect((await screen.findAllByText('82.0')).length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('优秀')).toBeInTheDocument()
     expect(screen.getAllByText('良好').length).toBeGreaterThan(0)
     expect(screen.getByText('合格')).toBeInTheDocument()
@@ -130,7 +130,7 @@ describe('QualityAssessmentPage', () => {
       })
     })
 
-    expect(await screen.findByText('82.0')).toBeInTheDocument()
+    expect((await screen.findAllByText('82.0')).length).toBeGreaterThanOrEqual(2)
   })
 
   it('数据源 404 时清理本地选中项并展示引导', async () => {

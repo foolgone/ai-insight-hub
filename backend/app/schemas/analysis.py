@@ -30,6 +30,9 @@ class QualityAnalysisItem(BaseSchema):
     needs_review: bool
     quality_level: str | None = None
     dimensions: dict[str, Any] = Field(default_factory=dict)
+    suggestions: list[str] = Field(default_factory=list)
+    user_message: str | None = None
+    ai_response: str | None = None
     agent_name: str
     agent_version: str | None = None
     created_at: datetime | None = None

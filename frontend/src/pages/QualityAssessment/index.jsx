@@ -1,15 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { LuPlus, LuRefreshCw } from 'react-icons/lu'
+import { format } from 'date-fns'
+import { LuDownload, LuPlus, LuRefreshCw } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
+import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
 import { Progress } from '../../components/Progress'
+import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CreateEvaluationModal } from '../../components/quality/CreateEvaluationModal'
 import { RunComparisonPanel } from '../../components/quality/RunComparisonPanel'
@@ -17,10 +20,31 @@ import { useQualityResultsQuery, qualityKeys } from '../../hooks/useQuality'
 import { useClearStaleDatasource } from '../../hooks/useClearStaleDatasource'
 import { useTaskStream } from '../../hooks/useTaskStream'
 import { useDatasourceStore } from '../../stores/datasourceStore'
+import { downloadTextFile, toCsv } from '../../lib/download'
+import { EVALUATION_DIMENSIONS, dimensionLabel } from '../../lib/evaluation'
 import { formatDateTime } from '../../lib/format'
 import { countQualityLevels, qualityLevelForScore, QUALITY_LEVELS } from '../../lib/quality'
 
 const PAGE_SIZE = 10
+
+const REVIEW_FILTER_OPTIONS = [
+  { label: '全部复核状态', value: '' },
+  { label: '仅看待复核', value: 'needs_review' },
+  { label: '无需复核', value: 'passed' },
+]
+
+function extractWeakDimensions(dimensions) {
+  if (!dimensions || typeof dimensions !== 'object') return []
+  return EVALUATION_DIMENSIONS.reduce((acc, dim) => {
+    const raw = dimensions[dim.key]
+    const score = typeof raw === 'object' && raw !== null ? raw.score : raw
+    const hasIssues = Array.isArray(raw?.issues) && raw.issues.length > 0
+    if ((typeof score === 'number' && score < 75) || hasIssues) {
+      acc.push({ key: dim.key, label: dimensionLabel(dim.key), score })
+    }
+    return acc
+  }, [])
+}
 
 function OverviewCards({ distribution }) {
   const total = distribution.reduce((sum, item) => sum + item.value, 0)
@@ -50,6 +74,8 @@ function OverviewCards({ distribution }) {
 export default function QualityAssessment() {
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const [page, setPage] = useState(1)
+  const [reviewFilter, setReviewFilter] = useState('')
+  const [keyword, setKeyword] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
 
   const queryClient = useQueryClient()
@@ -84,12 +110,55 @@ export default function QualityAssessment() {
   useTaskStream(Boolean(currentDatasourceId), { onTasks: handleTasks })
 
   const items = useMemo(() => listQuery.data?.items || [], [listQuery.data])
+  const filteredItems = useMemo(() => {
+    const q = keyword.trim().toLowerCase()
+    return items.filter(item => {
+      if (reviewFilter === 'needs_review' && !item.needs_review) return false
+      if (reviewFilter === 'passed' && item.needs_review) return false
+      if (!q) return true
+      const haystack = [item.user_message, item.ai_response, item.agent_version, item.id]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [items, reviewFilter, keyword])
   const distribution = useMemo(
     () => countQualityLevels(overviewQuery.data?.items || []),
     [overviewQuery.data]
   )
   const summary = listQuery.data?.summary
   const pagination = listQuery.data?.pagination
+
+  const handleExportCsv = () => {
+    const rows = [
+      [
+        '评估ID',
+        '总分',
+        '等级',
+        '复核状态',
+        '用户消息',
+        'AI回复',
+        '短板维度',
+        'Agent版本',
+        '创建时间',
+      ],
+      ...filteredItems.map(item => [
+        item.id,
+        Number(item.overall_score ?? 0).toFixed(1),
+        qualityLevelForScore(item.overall_score).label,
+        item.needs_review ? '待复核' : '无需复核',
+        item.user_message || '',
+        item.ai_response || '',
+        extractWeakDimensions(item.dimensions)
+          .map(d => `${d.label}${typeof d.score === 'number' ? `(${d.score})` : ''}`)
+          .join(' / '),
+        item.agent_version || '',
+        formatDateTime(item.created_at),
+      ]),
+    ]
+    downloadTextFile(`quality-assessment-${format(new Date(), 'yyyyMMdd')}.csv`, toCsv(rows))
+  }
 
   const columns = [
     {
@@ -100,10 +169,47 @@ export default function QualityAssessment() {
         const level = qualityLevelForScore(value)
         return (
           <div className="flex items-center gap-2">
-            <span className="text-lg font-bold text-gray-900">{Math.round(value)}</span>
+            <span className="font-mono text-base font-bold text-gray-900">
+              {Number(value ?? 0).toFixed(1)}
+            </span>
             <Badge variant={level.variant} size="sm">
               {level.label}
             </Badge>
+          </div>
+        )
+      },
+    },
+    {
+      key: 'dialogue',
+      title: '对话摘要',
+      render: (_, item) =>
+        item.user_message || item.ai_response ? (
+          <div className="max-w-[280px] space-y-0.5 text-xs">
+            <p className="truncate font-medium text-gray-900" title={item.user_message || ''}>
+              问：{item.user_message || '—'}
+            </p>
+            <p className="truncate text-gray-500" title={item.ai_response || ''}>
+              答：{item.ai_response || '—'}
+            </p>
+          </div>
+        ) : (
+          <span className="text-xs text-gray-400">—</span>
+        ),
+    },
+    {
+      key: 'weak_dims',
+      title: '短板维度',
+      render: (_, item) => {
+        const weak = extractWeakDimensions(item.dimensions)
+        if (weak.length === 0) return <span className="text-xs text-gray-400">无明显短板</span>
+        return (
+          <div className="flex flex-wrap gap-1">
+            {weak.slice(0, 3).map(dim => (
+              <Badge key={dim.key} variant="warning" size="sm">
+                {dim.label}
+                {typeof dim.score === 'number' ? ` ${dim.score}` : ''}
+              </Badge>
+            ))}
           </div>
         )
       },
@@ -227,12 +333,46 @@ export default function QualityAssessment() {
           <RunComparisonPanel datasourceId={currentDatasourceId} />
 
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <h2 className="mb-3 text-lg font-semibold text-gray-900">评估结果</h2>
+            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">评估结果</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-40">
+                  <Select
+                    options={REVIEW_FILTER_OPTIONS}
+                    value={reviewFilter}
+                    placeholder="全部复核状态"
+                    onChange={setReviewFilter}
+                    ariaLabel="按复核状态筛选"
+                  />
+                </div>
+                <div className="w-52">
+                  <Input
+                    value={keyword}
+                    onChange={setKeyword}
+                    placeholder="搜索对话或评估 ID"
+                    aria-label="搜索评估结果"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  icon={<LuDownload className="h-3.5 w-3.5" />}
+                  onClick={handleExportCsv}
+                  disabled={filteredItems.length === 0}
+                >
+                  导出 CSV
+                </Button>
+              </div>
+            </div>
             <Table
               columns={columns}
-              dataSource={items}
+              dataSource={filteredItems}
               loading={listQuery.isLoading}
-              emptyText="暂无评估结果，先新建评估任务"
+              emptyText={
+                reviewFilter || keyword.trim()
+                  ? '暂无符合条件的评估结果'
+                  : '暂无评估结果，先新建评估任务'
+              }
               caption="质量评估结果列表"
             />
             {pagination && pagination.total > 0 ? (

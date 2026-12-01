@@ -14,6 +14,7 @@ from app.models import (
     KnowledgeBase,
     RawData,
     Report,
+    Task,
 )
 
 
@@ -77,6 +78,15 @@ async def get_report(session: AsyncSession, report_id: uuid.UUID) -> Report | No
 
 async def add_report(session: AsyncSession, report: Report) -> None:
     session.add(report)
+    await session.flush()
+
+
+async def get_task(session: AsyncSession, task_id: uuid.UUID) -> Task | None:
+    return await session.get(Task, task_id)
+
+
+async def add_task(session: AsyncSession, task: Task) -> None:
+    session.add(task)
     await session.flush()
 
 
