@@ -12,6 +12,11 @@ from app.models import (
     CleanedData,
     DataSource,
     KnowledgeBase,
+    QaDataset,
+    QaDatasetItem,
+    QaDatasetVersion,
+    RagEvaluationResult,
+    RagEvaluationRun,
     RawData,
     Report,
     Task,
@@ -87,6 +92,65 @@ async def get_task(session: AsyncSession, task_id: uuid.UUID) -> Task | None:
 
 async def add_task(session: AsyncSession, task: Task) -> None:
     session.add(task)
+    await session.flush()
+
+
+async def get_qa_dataset(session: AsyncSession, dataset_id: uuid.UUID) -> QaDataset | None:
+    return await session.get(QaDataset, dataset_id)
+
+
+async def add_qa_dataset(session: AsyncSession, dataset: QaDataset) -> QaDataset:
+    session.add(dataset)
+    await session.flush()
+    return dataset
+
+
+async def delete_qa_dataset(session: AsyncSession, dataset: QaDataset) -> None:
+    await session.delete(dataset)
+    await session.flush()
+
+
+async def get_qa_version(session: AsyncSession, version_id: uuid.UUID) -> QaDatasetVersion | None:
+    return await session.get(QaDatasetVersion, version_id)
+
+
+async def add_qa_version(session: AsyncSession, version: QaDatasetVersion) -> QaDatasetVersion:
+    session.add(version)
+    await session.flush()
+    return version
+
+
+async def get_qa_item(session: AsyncSession, item_id: uuid.UUID) -> QaDatasetItem | None:
+    return await session.get(QaDatasetItem, item_id)
+
+
+async def add_qa_item(session: AsyncSession, item: QaDatasetItem) -> QaDatasetItem:
+    session.add(item)
+    await session.flush()
+    return item
+
+
+async def get_rag_run(session: AsyncSession, run_id: uuid.UUID) -> RagEvaluationRun | None:
+    return await session.get(RagEvaluationRun, run_id)
+
+
+async def add_rag_run(session: AsyncSession, run: RagEvaluationRun) -> RagEvaluationRun:
+    session.add(run)
+    await session.flush()
+    return run
+
+
+async def delete_rag_run(session: AsyncSession, run: RagEvaluationRun) -> None:
+    await session.delete(run)
+    await session.flush()
+
+
+async def get_rag_result(session: AsyncSession, result_id: uuid.UUID) -> RagEvaluationResult | None:
+    return await session.get(RagEvaluationResult, result_id)
+
+
+async def add_rag_result(session: AsyncSession, result: RagEvaluationResult) -> None:
+    session.add(result)
     await session.flush()
 
 

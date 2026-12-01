@@ -19,6 +19,11 @@ from app.models import (
     CleanedData,
     DataSource,
     KnowledgeBase,
+    QaDataset,
+    QaDatasetItem,
+    QaDatasetVersion,
+    RagEvaluationResult,
+    RagEvaluationRun,
     RawData,
     Report,
     Task,
@@ -30,6 +35,7 @@ from app.services import storage_service
 
 DEMO_NAMESPACE = uuid.UUID("00000000-0000-0000-0000-000000000010")
 DEMO_DATASOURCE_NAME = "电商客服示例数据集（演示）"
+DEMO_QA_DATASET_NAME = "电商客服标准评测集（演示）"
 
 DEMO_DIALOGUES: tuple[tuple[str, str, float, list[str]], ...] = (
     (
@@ -130,7 +136,18 @@ async def seed_demo_data(
     tenant_id = tenant_id_for_write(user)
     ds_id = demo_datasource_id_for(tenant_id)
 
+    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:qa-dataset")
+    rag_run_1_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:rag-run-1")
+    rag_run_2_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:rag-run-2")
+
     if reset:
+        for run_id in (rag_run_2_id, rag_run_1_id):
+            existing_run = await repo.get_rag_run(session, run_id)
+            if existing_run is not None:
+                await repo.delete_rag_run(session, existing_run)
+        existing_qa = await repo.get_qa_dataset(session, qa_dataset_id)
+        if existing_qa is not None:
+            await repo.delete_qa_dataset(session, existing_qa)
         existing = await repo.get_datasource(session, ds_id)
         if existing is not None:
             await repo.delete_datasource(session, existing)
@@ -417,6 +434,220 @@ async def seed_demo_data(
             ),
         )
 
+    # 演示 QA 数据集（v1 已发布用于 RAG 评测 + v2 草稿用于 Badcase 一键沉淀闭环）
+    qa_dataset = await repo.get_qa_dataset(session, qa_dataset_id)
+    if qa_dataset is None:
+        qa_dataset = await repo.add_qa_dataset(
+            session,
+            QaDataset(
+                id=qa_dataset_id,
+                tenant_id=tenant_id,
+                user_id=user.id,
+                name=DEMO_QA_DATASET_NAME,
+                description="预置电商客服标准问答评测集（v1 已发布用于 RAG 回归评测，v2 草稿可直接承接质检 Badcase）",
+                source_type="conv",
+            ),
+        )
+
+    qa_v1_id = uuid.uuid5(qa_dataset_id, "version-1")
+    qa_v2_id = uuid.uuid5(qa_dataset_id, "version-2")
+    qa_v1_checksum = "demo-v1-checksum-00000000000000000000000000000000000000000000001"
+    if await repo.get_qa_version(session, qa_v1_id) is None:
+        await repo.add_qa_version(
+            session,
+            QaDatasetVersion(
+                id=qa_v1_id,
+                tenant_id=tenant_id,
+                dataset_id=qa_dataset_id,
+                version=1,
+                status="published",
+                item_count=3,
+                checksum=qa_v1_checksum,
+                note="电商客服核心高频场景基线版（发货 / 退款 / 质保）",
+                published_at=base_time - timedelta(days=2),
+                created_at=base_time - timedelta(days=2),
+            ),
+        )
+    if await repo.get_qa_version(session, qa_v2_id) is None:
+        await repo.add_qa_version(
+            session,
+            QaDatasetVersion(
+                id=qa_v2_id,
+                tenant_id=tenant_id,
+                dataset_id=qa_dataset_id,
+                version=2,
+                status="draft",
+                item_count=1,
+                note="迭代草稿：待补充专票与质检 Badcase",
+                created_at=base_time - timedelta(hours=12),
+            ),
+        )
+
+    demo_v1_items = (
+        (
+            "DEMO-001",
+            "订单什么时候发货？",
+            "订单一般在付款后 48 小时内发出，节假日顺延 1-2 天，可在我的订单查看物流单号。",
+            "物流",
+        ),
+        (
+            "DEMO-002",
+            "我要退款，多久能到账？",
+            "退款审核通过后 3-5 个工作日原路退回，可在「我的订单 → 售后进度」查看实时状态。",
+            "售后",
+        ),
+        (
+            "DEMO-003",
+            "产品有质量保证吗？",
+            "所有商品提供一年质保，并支持 7 天无理由退换。",
+            "质保",
+        ),
+    )
+    v1_item_ids: list[uuid.UUID] = []
+    for item_key, query_text, gold_answer, category in demo_v1_items:
+        item_id = uuid.uuid5(qa_v1_id, item_key)
+        v1_item_ids.append(item_id)
+        if await repo.get_qa_item(session, item_id) is None:
+            await repo.add_qa_item(
+                session,
+                QaDatasetItem(
+                    id=item_id,
+                    tenant_id=tenant_id,
+                    version_id=qa_v1_id,
+                    item_key=item_key,
+                    query=query_text,
+                    gold_answer=gold_answer,
+                    gold_evidence=[
+                        {
+                            "document_id": "demo-kb",
+                            "chunk_id": item_key.lower(),
+                            "evidence_text": gold_answer,
+                        }
+                    ],
+                    category=category,
+                    difficulty="medium",
+                    source="demo_seed",
+                    split="test",
+                ),
+            )
+
+    v2_item_id = uuid.uuid5(qa_v2_id, "DEMO-004")
+    if await repo.get_qa_item(session, v2_item_id) is None:
+        await repo.add_qa_item(
+            session,
+            QaDatasetItem(
+                id=v2_item_id,
+                tenant_id=tenant_id,
+                version_id=qa_v2_id,
+                item_key="DEMO-004",
+                query="可以开增值税专票吗？",
+                gold_answer="支持开具增值税专用发票，订单签收后在订单详情页提交开票信息，3 个工作日内开出。",
+                gold_evidence=[],
+                category="发票",
+                difficulty="medium",
+                source="demo_seed",
+                split="test",
+            ),
+        )
+
+    # 2 条已完成演示 RAG 评测 Run（呈现 F/C/R 指标提升趋势，且支持直接 Run 对比）
+    demo_rag_runs = (
+        (
+            rag_run_1_id,
+            base_time - timedelta(days=2),
+            {"top_k": 3, "threshold": 0.65},
+            {"faithfulness": 0.78, "answer_correctness": 0.74, "answer_relevancy": 0.80},
+            [
+                (0.82, 0.78, 0.85),
+                (0.66, 0.60, 0.70),
+                (0.86, 0.84, 0.85),
+            ],
+        ),
+        (
+            rag_run_2_id,
+            base_time - timedelta(hours=8),
+            {"top_k": 5, "threshold": 0.60},
+            {"faithfulness": 0.89, "answer_correctness": 0.87, "answer_relevancy": 0.91},
+            [
+                (0.92, 0.90, 0.94),
+                (0.82, 0.80, 0.85),
+                (0.93, 0.91, 0.94),
+            ],
+        ),
+    )
+    for run_id, run_time, retrieval_cfg, metric_means, item_scores in demo_rag_runs:
+        if await repo.get_rag_run(session, run_id) is None:
+            judge_cfg = {"model": "deepseek-chat", "prompt_version": "v1.0.0"}
+            aggregate = {
+                "metrics": {
+                    name: {
+                        "mean": mean_val,
+                        "evaluated": len(v1_item_ids),
+                        "invalid": 0,
+                        "failed": 0,
+                        "skipped": 0,
+                        "coverage": 1.0,
+                        "skip_reasons": {},
+                    }
+                    for name, mean_val in metric_means.items()
+                }
+            }
+            await repo.add_rag_run(
+                session,
+                RagEvaluationRun(
+                    id=run_id,
+                    tenant_id=tenant_id,
+                    user_id=user.id,
+                    dataset_id=qa_dataset_id,
+                    dataset_name=DEMO_QA_DATASET_NAME,
+                    dataset_version_id=qa_v1_id,
+                    dataset_checksum=qa_v1_checksum,
+                    execution_mode="query",
+                    adapter="mock",
+                    retrieval_config=retrieval_cfg,
+                    judge_config=judge_cfg,
+                    config_snapshot={
+                        "adapter": "mock",
+                        "execution_mode": "query",
+                        "retrieval_config": retrieval_cfg,
+                        "judge_config": judge_cfg,
+                    },
+                    item_selection={"mode": "all", "item_ids": [str(i) for i in v1_item_ids]},
+                    total_items=len(v1_item_ids),
+                    completed_items=len(v1_item_ids),
+                    evaluated_items=len(v1_item_ids),
+                    status="completed",
+                    aggregate=aggregate,
+                    started_at=run_time,
+                    completed_at=run_time + timedelta(seconds=18),
+                    last_heartbeat_at=run_time + timedelta(seconds=18),
+                    created_at=run_time,
+                ),
+            )
+            metric_names = ("faithfulness", "answer_correctness", "answer_relevancy")
+            for idx, item_id in enumerate(v1_item_ids):
+                scores_tuple = item_scores[idx]
+                for m_idx, metric_name in enumerate(metric_names):
+                    res_id = uuid.uuid5(run_id, f"{item_id}:{metric_name}")
+                    if await repo.get_rag_result(session, res_id) is None:
+                        await repo.add_rag_result(
+                            session,
+                            RagEvaluationResult(
+                                id=res_id,
+                                tenant_id=tenant_id,
+                                run_id=run_id,
+                                dataset_item_id=item_id,
+                                metric_name=metric_name,
+                                metric_version="v1.0.0",
+                                status="evaluated",
+                                score=scores_tuple[m_idx],
+                                details={"reason": "演示评测结果：回复与知识库标准证据一致。"},
+                                judge_config=judge_cfg,
+                                latency_ms=420,
+                                created_at=run_time + timedelta(seconds=5 + idx),
+                            ),
+                        )
+
     statistics = dict(datasource.statistics or {})
     statistics.update(
         {
@@ -448,6 +679,16 @@ async def reset_demo_data(
 ) -> DemoResetResponse:
     tenant_id = tenant_id_for_write(user)
     ds_id = demo_datasource_id_for(tenant_id)
+    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:qa-dataset")
+    for run_key in ("rag-run-2", "rag-run-1"):
+        existing_run = await repo.get_rag_run(
+            session, uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:{run_key}")
+        )
+        if existing_run is not None:
+            await repo.delete_rag_run(session, existing_run)
+    existing_qa = await repo.get_qa_dataset(session, qa_dataset_id)
+    if existing_qa is not None:
+        await repo.delete_qa_dataset(session, existing_qa)
     existing = await repo.get_datasource(session, ds_id)
     if existing is None:
         return DemoResetResponse(datasource_id=ds_id, deleted=False)

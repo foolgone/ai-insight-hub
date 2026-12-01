@@ -55,12 +55,14 @@ describe('SaveBadcaseToQaModal', () => {
 
     await waitFor(() =>
       expect(importQaDatasetItems).toHaveBeenCalledWith('ds-qa-1', 'ver-1', [
-        {
-          question: '我要退款',
-          reference_answer: '3-5个工作日原路退回',
+        expect.objectContaining({
+          item_key: expect.stringMatching(/^BADCASE-/),
+          query: '我要退款',
+          gold_answer: '3-5个工作日原路退回',
           category: 'badcase',
-          split: 'eval',
-        },
+          source: 'quality_badcase',
+          split: 'test',
+        }),
       ])
     )
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))

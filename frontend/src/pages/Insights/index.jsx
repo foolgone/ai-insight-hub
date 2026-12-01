@@ -142,6 +142,8 @@ export default function Insights() {
               type="pie"
               data={sentimentData}
               height={300}
+              centerLabel="占比分布"
+              centerValue="100%"
               emptyText="暂无情感分布数据"
             />
             <Chart
