@@ -189,7 +189,7 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-10">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
         {stats.map(stat => (
           <StatCard
             key={stat.key}
@@ -243,7 +243,7 @@ export default function Dashboard() {
 
       <LlmCostCard />
 
-      <div className="border border-gray-200 bg-white">
+      <div className="surface-card overflow-hidden">
         <div className="flex items-baseline justify-between gap-2 border-b border-gray-200 px-5 py-4">
           <h2 className="font-display text-lg font-normal text-gray-900">最近任务</h2>
           <Link

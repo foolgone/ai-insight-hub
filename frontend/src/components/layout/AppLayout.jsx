@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
+import { MotionConfig, motion } from 'framer-motion'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
 import { PageLoading } from '../common/PageLoading'
@@ -12,26 +13,37 @@ import { APIKeyModalHost } from '../APIKeyModal'
  * 侧栏与页头保持挂载，避免整页闪空（顶层 Suspense 会把布局一起卸载）。
  */
 export function AppLayout() {
+  const { pathname } = useLocation()
+
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header />
-        <main className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-10 lg:px-10">
-            <Suspense
-              fallback={
-                <div className="min-h-[60vh]">
-                  <PageLoading label="正在加载页面..." />
-                </div>
-              }
-            >
-              <Outlet />
-            </Suspense>
-          </div>
-        </main>
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-screen bg-gray-50">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Header />
+          <main className="min-w-0 flex-1">
+            <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-10 lg:px-10">
+              <Suspense
+                fallback={
+                  <div className="min-h-[60vh]">
+                    <PageLoading label="正在加载页面..." />
+                  </div>
+                }
+              >
+                <motion.div
+                  key={pathname}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                >
+                  <Outlet />
+                </motion.div>
+              </Suspense>
+            </div>
+          </main>
+        </div>
+        <APIKeyModalHost />
       </div>
-      <APIKeyModalHost />
-    </div>
+    </MotionConfig>
   )
 }

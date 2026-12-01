@@ -11,7 +11,7 @@ export function Header() {
   const openMobileSidebar = useUiStore(state => state.openMobileSidebar)
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200 bg-gray-50/90 px-3 backdrop-blur md:h-16 md:px-8">
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200/90 bg-gray-50/85 px-3 shadow-sm backdrop-blur-md md:h-16 md:px-8">
       <button
         type="button"
         aria-label="打开菜单"

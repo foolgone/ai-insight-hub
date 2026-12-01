@@ -26,6 +26,18 @@ function formatCny(v) {
   return `¥${num.toFixed(4)}`
 }
 
+const EDITORIAL_TOOLTIP = {
+  background: '#FAF8F3',
+  border: '1px solid #D5CFC0',
+  borderRadius: 2,
+  fontSize: 12,
+  fontFamily: 'monospace',
+  color: '#17160F',
+  boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
+}
+
+const EDITORIAL_AXIS_TICK = { fill: '#7C776A', fontSize: 10, fontFamily: 'monospace' }
+
 export function LlmCostCard() {
   const [days, setDays] = useState('7')
   const query = useCostSummaryQuery(Number(days))
@@ -44,7 +56,7 @@ export function LlmCostCard() {
       : '—'
 
   return (
-    <div className="border border-gray-200 bg-white p-5">
+    <div className="surface-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
         <div className="flex items-center gap-2">
           <LuCoins className="h-4 w-4 text-primary-600" aria-hidden="true" />
@@ -141,18 +153,27 @@ export function LlmCostCard() {
                 <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6B7280' }} />
+                      <CartesianGrid stroke="#E7E2D6" strokeDasharray="2 6" vertical={false} />
+                      <XAxis
+                        dataKey="name"
+                        tick={EDITORIAL_AXIS_TICK}
+                        axisLine={{ stroke: '#E7E2D6' }}
+                        tickLine={false}
+                      />
                       <YAxis
-                        tick={{ fontSize: 11, fill: '#6B7280' }}
+                        tick={EDITORIAL_AXIS_TICK}
+                        axisLine={false}
+                        tickLine={false}
                         tickFormatter={v => `¥${Number(v).toFixed(2)}`}
                       />
                       <Tooltip
+                        contentStyle={EDITORIAL_TOOLTIP}
+                        cursor={{ fill: 'rgba(23,22,15,0.03)' }}
                         formatter={(value, name) =>
                           name === 'cost' ? [formatCny(value), '费用'] : [value, name]
                         }
                       />
-                      <Bar dataKey="cost" fill="#2563EB" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="cost" fill="var(--chart-primary)" radius={[2, 2, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

@@ -35,12 +35,12 @@ const AXIS_LINE = { stroke: '#E7E2D6' }
 const GRID_STROKE = '#E7E2D6'
 const TOOLTIP_STYLE = {
   background: '#FAF8F3',
-  border: '1px solid #E7E2D6',
-  borderRadius: 0,
+  border: '1px solid #D5CFC0',
+  borderRadius: 2,
   fontSize: 12,
   fontFamily: 'monospace',
   color: '#17160F',
-  boxShadow: 'none',
+  boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
 }
 const LEGEND_STYLE = {
   fontSize: 10,
@@ -87,7 +87,7 @@ export function Chart({
   const legendVisible = showLegend ?? type === 'pie'
 
   return (
-    <section aria-label={title} className={clsx('border border-gray-200 bg-white p-5', className)}>
+    <section aria-label={title} className={clsx('surface-card p-5', className)}>
       <header className="mb-4 flex items-baseline justify-between gap-2 border-b border-gray-100 pb-3">
         <h3 className="font-display text-lg font-normal tracking-tight text-gray-900">{title}</h3>
         {showActions ? (
