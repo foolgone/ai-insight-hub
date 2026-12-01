@@ -71,15 +71,13 @@ export function Sidebar() {
         aria-hidden={hiddenOnMobile ? true : undefined}
         inert={hiddenOnMobile ? '' : undefined}
         className={clsx(
-          'flex shrink-0 flex-col border-r border-gray-900 bg-gray-900 text-gray-100 transition-transform duration-300',
+          'flex shrink-0 flex-col border-r border-gray-900 bg-gray-900 text-gray-100 transition-all duration-300',
           isMobile
             ? clsx(
                 'fixed inset-y-0 left-0 z-40 w-64 shadow-xl',
                 mobileOpen ? 'translate-x-0' : '-translate-x-full'
               )
-            : collapsed
-              ? 'w-16'
-              : 'w-60'
+            : clsx('sticky top-0 h-screen', collapsed ? 'w-16' : 'w-60')
         )}
       >
         <div
@@ -159,13 +157,13 @@ export function Sidebar() {
         </nav>
 
         {!isMobile ? (
-          <div className="border-t border-white/10 p-2">
+          <div className="shrink-0 border-t border-white/10 p-2">
             <button
               type="button"
               onClick={toggleSidebar}
               aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
               aria-expanded={!collapsed}
-              className="flex h-9 w-full items-center justify-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500 transition-colors hover:text-gray-100"
+              className="flex h-9 w-full items-center justify-center gap-2 rounded-sm font-mono text-[10px] uppercase tracking-[0.16em] text-gray-400 transition-colors hover:bg-white/[0.06] hover:text-gray-50"
             >
               {collapsed ? (
                 <LuChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
