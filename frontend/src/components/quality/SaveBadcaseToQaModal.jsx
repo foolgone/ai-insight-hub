@@ -7,7 +7,7 @@ import { Modal } from '../Modal'
 import { Select } from '../Select'
 import { Textarea } from '../Textarea'
 import { importQaDatasetItems } from '../../api/qaDatasets'
-import { qaDatasetKeys, useQaDatasetsQuery } from '../../hooks/useQaDatasets'
+import { qaDatasetKeys, useQaDatasetQuery, useQaDatasetsQuery } from '../../hooks/useQaDatasets'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { notify } from '../../lib/toast'
 
@@ -38,6 +38,8 @@ export function SaveBadcaseToQaModal({ open, onClose, question = '', referenceAn
   const [category, setCategory] = useState('badcase')
   const [error, setError] = useState('')
 
+  const datasetDetailQuery = useQaDatasetQuery(datasetId, { enabled: open && Boolean(datasetId) })
+
   const datasets = useMemo(() => datasetsQuery.data?.items || [], [datasetsQuery.data])
   const datasetOptions = useMemo(
     () => datasets.map(item => ({ label: item.name, value: item.id })),
@@ -45,9 +47,11 @@ export function SaveBadcaseToQaModal({ open, onClose, question = '', referenceAn
   )
 
   const draftVersions = useMemo(() => {
-    const selected = datasets.find(item => item.id === datasetId)
-    return (selected?.versions || []).filter(v => v.status === 'draft')
-  }, [datasets, datasetId])
+    const detailVersions = datasetDetailQuery.data?.versions
+    const fallbackVersions = datasets.find(item => item.id === datasetId)?.versions
+    const allVersions = Array.isArray(detailVersions) ? detailVersions : fallbackVersions || []
+    return allVersions.filter(v => v.status === 'draft')
+  }, [datasetDetailQuery.data, datasets, datasetId])
 
   const versionOptions = useMemo(
     () =>

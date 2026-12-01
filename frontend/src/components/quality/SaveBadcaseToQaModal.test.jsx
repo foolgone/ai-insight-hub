@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SaveBadcaseToQaModal } from './SaveBadcaseToQaModal'
-import { importQaDatasetItems, listQaDatasets } from '../../api/qaDatasets'
+import { getQaDataset, importQaDatasetItems, listQaDatasets } from '../../api/qaDatasets'
 
 vi.mock('../../api/qaDatasets', () => ({
   listQaDatasets: vi.fn(),
+  getQaDataset: vi.fn(),
   importQaDatasetItems: vi.fn(),
 }))
 
@@ -34,13 +35,12 @@ describe('SaveBadcaseToQaModal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     listQaDatasets.mockResolvedValue({
-      items: [
-        {
-          id: 'ds-qa-1',
-          name: '售后回归集',
-          versions: [{ id: 'ver-1', version_number: 1, status: 'draft', item_count: 2 }],
-        },
-      ],
+      items: [{ id: 'ds-qa-1', name: '售后回归集' }],
+    })
+    getQaDataset.mockResolvedValue({
+      id: 'ds-qa-1',
+      name: '售后回归集',
+      versions: [{ id: 'ver-1', version: 1, status: 'draft', item_count: 2 }],
     })
     importQaDatasetItems.mockResolvedValue({ imported: 1 })
   })
