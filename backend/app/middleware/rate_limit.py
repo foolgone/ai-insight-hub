@@ -18,14 +18,7 @@ from app.core.config import settings
 from app.core.errors import ErrorCode, error_payload
 from app.core.redis import get_redis
 
-EXEMPT_PATHS = {
-    "/health",
-    f"{settings.API_V1_PREFIX}/health",
-    "/metrics",
-    "/docs",
-    "/openapi.json",
-    "/redoc",
-}
+EXEMPT_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
 
 _ATOMIC_INCR_LUA = """
 local current = redis.call('INCR', KEYS[1])
@@ -60,7 +53,7 @@ def _is_trusted_proxy(host: str | None) -> bool:
 
 
 def _client_ip(request: Request) -> str:
-    """取真实客户端 IP：仅在来源为可信代理时采信 X-Real-IP / X-Forwarded-For 末段，防伪造绕过。"""
+    """取真实客户端 IP：仅在来源为可信代理时采信 X-Real-IP / X-Forwarded-For 最右非代理 IP，防伪造绕过。"""
     socket_host = request.client.host if request.client else None
     if _is_trusted_proxy(socket_host):
         real_ip = request.headers.get("x-real-ip")
@@ -68,10 +61,13 @@ def _client_ip(request: Request) -> str:
             return real_ip.strip()
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            # 反向代理把真实客户端追加在最右（单层 Nginx）；避免客户端伪造最左值绕过
+            # 从右向左跳过内网可信代理跳点，取最右首个非代理 IP（既防客户端伪造最左值，又兼容多级反代）
             parts = [item.strip() for item in forwarded.split(",") if item.strip()]
+            for hop in reversed(parts):
+                if not _is_trusted_proxy(hop):
+                    return hop
             if parts:
-                return parts[-1]
+                return parts[0]
     return socket_host or "unknown"
 
 

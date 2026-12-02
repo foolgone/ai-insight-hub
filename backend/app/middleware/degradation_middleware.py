@@ -25,20 +25,12 @@ from app.core.errors import ErrorCode, error_payload
 from app.core.redis import get_redis
 from app.core.security import decode_token
 
-EXEMPT_PATHS = {
-    "/health",
-    f"{settings.API_V1_PREFIX}/health",
-    "/metrics",
-    "/docs",
-    "/openapi.json",
-    "/redoc",
-}
+EXEMPT_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
 COST_RATIO_CACHE_TTL_SECONDS = 30
-# 控制面路径在 STOPPED 状态下仍必须放行，避免用户无法登出或配置自己的 BYOK Key 解锁（P1-2）
+# 控制面路径在 STOPPED 状态下仍必须放行，避免用户无法登出或配置 BYOK Key 解锁（P1-2）
 CONTROL_PLANE_PREFIXES = (
     f"{settings.API_V1_PREFIX}/auth/",
     f"{settings.API_V1_PREFIX}/me/",
-    f"{settings.API_V1_PREFIX}/users/me",
 )
 
 

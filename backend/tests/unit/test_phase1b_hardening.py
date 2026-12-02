@@ -24,7 +24,6 @@ def test_p1_1_cors_middleware_is_outermost():
 def test_p1_2_degradation_allows_control_plane_routes():
     assert _is_control_plane("/api/v1/auth/logout") is True
     assert _is_control_plane("/api/v1/me/llm-credential") is True
-    assert _is_control_plane("/api/v1/users/me") is True
     assert _is_control_plane("/api/v1/datasources/123/clean") is False
 
 
