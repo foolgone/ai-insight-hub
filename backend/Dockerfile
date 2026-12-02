@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    TZ=Asia/Shanghai
+    TZ=Asia/Shanghai \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus_multiproc
 
 WORKDIR /app
 
@@ -44,8 +45,9 @@ ENV HF_HUB_OFFLINE=1 \
 COPY . .
 
 RUN chmod +x scripts/docker-entrypoint.sh \
+    && mkdir -p "${PROMETHEUS_MULTIPROC_DIR}" \
     && useradd --create-home --shell /bin/bash appuser \
-    && chown -R appuser:appuser /app
+    && chown -R appuser:appuser /app "${PROMETHEUS_MULTIPROC_DIR}"
 USER appuser
 
 EXPOSE 8000

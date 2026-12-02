@@ -20,7 +20,7 @@ _WHITESPACE = re.compile(r"\s+")
 def question_key(question: str) -> str:
     """归一化问题 → md5（用于同数据源内去重，避免长文本做唯一索引）。"""
     normalized = _WHITESPACE.sub("", str(question or "")).lower()
-    return hashlib.md5(normalized.encode("utf-8")).hexdigest()
+    return hashlib.md5(normalized.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def _now() -> datetime:

@@ -1,0 +1,63 @@
+name: Security Scan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 每周一 02:00 UTC 定时复扫依赖漏洞
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+jobs:
+  bandit:
+    name: Python 静态安全扫描（Bandit）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安装 Bandit
+        run: pip install --no-cache-dir bandit
+      - name: 扫描 backend/app（中高危 + 中高置信度）
+        run: bandit -r backend/app -ll -ii
+
+  pip-audit:
+    name: Python 依赖漏洞审计（pip-audit）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安装 pip-audit
+        run: pip install --no-cache-dir pip-audit
+      - name: 审计 backend/requirements.txt
+        # 报告模式：全量输出 CVE 清单供定期治理，避免上游间接依赖新曝漏洞阻塞紧急热修
+        continue-on-error: true
+        run: pip-audit -r backend/requirements.txt --desc on
+
+  npm-audit:
+    name: 前端依赖漏洞审计（npm audit）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 审计生产依赖（high 及以上）
+        continue-on-error: true
+        run: npm audit --audit-level=high --omit=dev

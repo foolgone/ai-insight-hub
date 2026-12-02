@@ -19,5 +19,10 @@ if [ "${SEED_DEMO_DATA_ON_START:-$DEFAULT_SEED}" = "1" ]; then
   python scripts/seed_demo.py || echo "[entrypoint] seed demo data skipped"
 fi
 
+if [ -n "${PROMETHEUS_MULTIPROC_DIR:-}" ]; then
+  mkdir -p "${PROMETHEUS_MULTIPROC_DIR}"
+  rm -f "${PROMETHEUS_MULTIPROC_DIR}"/*.db
+fi
+
 echo "[entrypoint] starting: $*"
 exec "$@"
