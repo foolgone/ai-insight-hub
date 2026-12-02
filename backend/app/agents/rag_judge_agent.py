@@ -471,6 +471,8 @@ class RagJudgeAgent(BaseAgent):
         validator: Any = None,
         raw_sink: list[str] | None = None,
         repair_example: str | None = None,
+        model_name: str | None = None,
+        retry_config: Any | None = None,
     ) -> Any:
         """v1.2.4/v1.2.5: initial schema single-pass + evidence-only patch."""
         if self.metric != "faithfulness" or self.prompt_version not in PATCH_REPAIR_VERSIONS:
@@ -482,6 +484,8 @@ class RagJudgeAgent(BaseAgent):
                 validator=validator,
                 raw_sink=raw_sink,
                 repair_example=repair_example,
+                model_name=model_name,
+                retry_config=retry_config,
             )
         try:
             initial = schema.model_validate_json(extract_json_text(text))
