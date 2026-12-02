@@ -14,7 +14,9 @@ SSE 事件：``response_type ∈ agent_query/tool_call/tool_result/answer/comple
 from __future__ import annotations
 
 import json
+import re
 import time
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -26,10 +28,19 @@ from app.ports.rag import RAGResult, RetrievedContext
 DEFAULT_MAX_CONTEXT_CHARS = 4000
 MAX_RAW_CHARS = 200_000
 _RETRY_STATUS = {429, 502, 503, 504}
+_SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,128}$")
 
 
 class WeKnoraError(RuntimeError):
     """外部服务不可用或响应不符合契约。"""
+
+
+def _safe_path_id(value: str, *, field_name: str) -> str:
+    """严格白名单校验 + URL 编码外部路径标识符，防止路径穿越注入（P0-2）。"""
+    cleaned = value.strip()
+    if not _SAFE_ID_RE.fullmatch(cleaned):
+        raise WeKnoraError(f"非法的 {field_name}：仅允许 1–128 位字母、数字、下划线与短横线")
+    return urllib.parse.quote(cleaned, safe="")
 
 
 class WeKnoraAdapter:
@@ -83,6 +94,7 @@ class WeKnoraAdapter:
         kb_id = str((config or {}).get("knowledge_base_id") or self.kb_id or "")
         if not kb_id:
             raise WeKnoraError("缺少 WEKNORA_KB_ID，无法执行纯检索")
+        safe_kb_id = _safe_path_id(kb_id, field_name="knowledge_base_id")
         payload = {
             "query_text": query,
             "match_count": int((config or {}).get("top_k") or 10),
@@ -92,7 +104,7 @@ class WeKnoraAdapter:
         started = time.perf_counter()
         raw = await self._request(
             "POST",
-            f"/api/v1/knowledge-bases/{kb_id}/hybrid-search",
+            f"/api/v1/knowledge-bases/{safe_kb_id}/hybrid-search",
             payload=payload,
             extra_headers={"X-Tenant-ID": self.tenant_id} if self.tenant_id else None,
         )
@@ -120,6 +132,7 @@ class WeKnoraAdapter:
         agent_id = str((config or {}).get("agent_id") or self.agent_id or "")
         if not agent_id:
             raise WeKnoraError("缺少 WEKNORA_AGENT_ID，无法执行端到端问答")
+        safe_agent_id = _safe_path_id(agent_id, field_name="agent_id")
         started = time.perf_counter()
         session = await self._request(
             "POST",
@@ -129,10 +142,11 @@ class WeKnoraAdapter:
         session_id = (session.get("data") or {}).get("id")
         if not session_id:
             raise WeKnoraError(f"建会话响应缺少 data.id: {str(session)[:200]}")
+        safe_session_id = _safe_path_id(str(session_id), field_name="session_id")
 
-        payload = {"query": query, "agent_enabled": True, "agent_id": agent_id}
+        payload = {"query": query, "agent_enabled": True, "agent_id": safe_agent_id}
         raw_text = await self._request_text(
-            "POST", f"/api/v1/agent-chat/{session_id}", payload=payload
+            "POST", f"/api/v1/agent-chat/{safe_session_id}", payload=payload
         )
         latency_ms = int((time.perf_counter() - started) * 1000)
 

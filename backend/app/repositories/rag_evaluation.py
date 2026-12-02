@@ -57,6 +57,8 @@ async def list_runs(
     params: PaginationParams,
 ) -> tuple[list[RagEvaluationRun], Pagination]:
     stmt: Select = select(RagEvaluationRun)
+    if tenant_id is not None:
+        stmt = stmt.where(RagEvaluationRun.tenant_id == tenant_id)
     if user_id is not None:
         stmt = stmt.where(RagEvaluationRun.user_id == user_id)
     if dataset_id is not None:
@@ -169,6 +171,8 @@ async def list_runs_for_summary(
         .order_by(RagEvaluationRun.created_at.desc())
         .limit(limit)
     )
+    if tenant_id is not None:
+        stmt = stmt.where(RagEvaluationRun.tenant_id == tenant_id)
     if user_id is not None:
         stmt = stmt.where(RagEvaluationRun.user_id == user_id)
     if dataset_id is not None:

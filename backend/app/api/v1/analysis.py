@@ -78,9 +78,7 @@ async def analyze_quality(
         data_ids=request.data_ids,
         config=config,
     )
-    task.celery_task_id = enqueue.enqueue_evaluation(str(task.id))
-    await session.flush()
-    await session.refresh(task)
+    await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_evaluation)
 
     return EvaluationTaskResponse(
         task_id=task.id,
@@ -273,9 +271,7 @@ async def analyze_insights(
     task = await insight_service.create_insight_task(
         session, user=user, datasource_id=datasource.id, request=request
     )
-    task.celery_task_id = enqueue.enqueue_insight(str(task.id))
-    await session.flush()
-    await session.refresh(task)
+    await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_insight)
     return InsightTaskResponse(task_id=task.id, status="pending")
 
 
