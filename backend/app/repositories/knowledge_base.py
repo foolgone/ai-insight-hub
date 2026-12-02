@@ -133,19 +133,55 @@ async def search(
     query_vector: Sequence[float] | None,
     limit: int,
 ) -> list[tuple[KnowledgeBase, float]]:
-    """混合检索：trigram 0.4 + 向量 0.6（无向量时退化为纯 trigram）。"""
+    """两阶段 CTE 混合检索（P2-3）：
+
+    - 阶段 1：向量 Top-K（纯 cosine_distance 排序，命中 pgvector HNSW 索引）与词法 Top-K
+      （纯 pg_trgm 相似度排序）各自独立召回候选集；
+    - 阶段 2：在有界候选并集上计算融合分 ``trigram * 0.4 + vector * 0.6``，兼顾索引性能与阈值语义。
+    """
     trigram = func.similarity(KnowledgeBase.question, query)
-    if query_vector is not None:
-        vector_similarity = 1 - KnowledgeBase.embedding.cosine_distance(query_vector)
-        score = trigram * 0.4 + func.coalesce(vector_similarity, 0.0) * 0.6
-    else:
-        score = trigram
-    stmt = (
-        select(KnowledgeBase, score.label("similarity"))
+    if query_vector is None:
+        stmt = (
+            select(KnowledgeBase, trigram.label("similarity"))
+            .where(
+                KnowledgeBase.datasource_id == datasource_id,
+                KnowledgeBase.status == "active",
+            )
+            .order_by(trigram.desc())
+            .limit(limit)
+        )
+        rows = (await session.execute(stmt)).all()
+        return [(faq, float(similarity or 0)) for faq, similarity in rows]
+
+    candidate_k = max(limit * 4, 20)
+    vec_cte = (
+        select(KnowledgeBase.id.label("id"))
+        .where(
+            KnowledgeBase.datasource_id == datasource_id,
+            KnowledgeBase.status == "active",
+            KnowledgeBase.embedding.is_not(None),
+        )
+        .order_by(KnowledgeBase.embedding.cosine_distance(query_vector))
+        .limit(candidate_k)
+        .cte("vec_candidates")
+    )
+    trgm_cte = (
+        select(KnowledgeBase.id.label("id"))
         .where(
             KnowledgeBase.datasource_id == datasource_id,
             KnowledgeBase.status == "active",
         )
+        .order_by(trigram.desc())
+        .limit(candidate_k)
+        .cte("trgm_candidates")
+    )
+    candidate_ids = select(vec_cte.c.id).union(select(trgm_cte.c.id)).cte("hybrid_candidates")
+
+    vector_similarity = 1 - KnowledgeBase.embedding.cosine_distance(query_vector)
+    score = trigram * 0.4 + func.coalesce(vector_similarity, 0.0) * 0.6
+    stmt = (
+        select(KnowledgeBase, score.label("similarity"))
+        .join(candidate_ids, KnowledgeBase.id == candidate_ids.c.id)
         .order_by(score.desc())
         .limit(limit)
     )

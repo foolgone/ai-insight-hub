@@ -326,6 +326,8 @@ class BaseAgent(ABC):
                     validator=self._validate_parsed,
                     raw_sink=raw_text_sink,
                     repair_example=self._repair_example(),
+                    model_name=model,
+                    retry_config=retry_config,
                 )
             data = self._validate_output(payload)
 
@@ -526,6 +528,8 @@ class BaseAgent(ABC):
         validator: Any = None,
         raw_sink: list[str] | None = None,
         repair_example: str | None = None,
+        model_name: str | None = None,
+        retry_config: Any | None = None,
     ) -> Any:
         """Parse structured output; overridable for version-gated repair strategies."""
         return await _parse_structured(
@@ -536,6 +540,8 @@ class BaseAgent(ABC):
             validator=validator,
             raw_sink=raw_sink,
             repair_example=repair_example,
+            model_name=model_name,
+            retry_config=retry_config,
         )
 
 
@@ -548,6 +554,8 @@ async def _parse_structured(
     validator: Callable[[Any], None] | None = None,
     raw_sink: list[str] | None = None,
     repair_example: str | None = None,
+    model_name: str | None = None,
+    retry_config: Any | None = None,
 ) -> BaseModel:
     """延迟导入避免模块循环（structured_output 依赖 llm，不依赖 base）。"""
     from app.agents.structured_output import parse_with_repair
@@ -560,6 +568,8 @@ async def _parse_structured(
         validator=validator,
         raw_sink=raw_sink,
         repair_example=repair_example,
+        model_name=model_name,
+        retry_config=retry_config,
     )
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
@@ -77,6 +77,8 @@ async def parse_with_repair(
     validator: Callable[[TModel], None] | None = None,
     raw_sink: list[str] | None = None,
     repair_example: str | None = None,
+    model_name: str | None = None,
+    retry_config: Any | None = None,
 ) -> TModel:
     """解析结构化输出；失败时调用模型修复一次。
 
@@ -130,11 +132,22 @@ async def parse_with_repair(
                     ),
                 },
             ]
-            response = await llm.chat(
-                repair_messages,
-                temperature=0.0,
-                response_format={"type": "json_object"},
-            )
+
+            async def _repair_call(_attempt: int = 0) -> Any:
+                chat_kwargs: dict[str, Any] = {
+                    "temperature": 0.0,
+                    "response_format": {"type": "json_object"},
+                }
+                if model_name:
+                    chat_kwargs["model"] = model_name
+                return await llm.chat(repair_messages, **chat_kwargs)
+
+            if retry_config is not None:
+                from app.utils.retry import async_retry
+
+                response = await async_retry(_repair_call, config=retry_config)
+            else:
+                response = await _repair_call(0)
             if usage_collector is not None:
                 usage_collector.append(response.usage)
             raw_output = response.content
