@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { MotionConfig, motion } from 'framer-motion'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
+import { ErrorBoundary } from '../common/ErrorBoundary'
 import { PageLoading } from '../common/PageLoading'
 import { APIKeyModalHost } from '../APIKeyModal'
 
@@ -36,7 +37,9 @@ export function AppLayout() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                 >
-                  <Outlet />
+                  <ErrorBoundary resetKey={pathname} compact>
+                    <Outlet />
+                  </ErrorBoundary>
                 </motion.div>
               </Suspense>
             </div>

@@ -20,19 +20,12 @@ export default defineConfig({
     restoreMocks: true,
     // 页面级集成用例涉及懒加载 + 多 Query，CI 机器较慢时放宽单测超时
     testTimeout: 15000,
-    // 骨架阶段还没有用例，避免 vitest run 以「No test files found」失败；用例补齐后可删除
-    passWithNoTests: true,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
       reportsDirectory: './coverage',
       include: ['src/**/*.{js,jsx}'],
-      exclude: [
-        'src/main.jsx',
-        'src/test/**',
-        'src/**/*.test.{js,jsx}',
-        'src/**/*.spec.{js,jsx}',
-      ],
+      exclude: ['src/main.jsx', 'src/test/**', 'src/**/*.test.{js,jsx}', 'src/**/*.spec.{js,jsx}'],
       // ⚠️ 键名是 thresholds（不是 coverageThresholds）
       thresholds: {
         lines: 80,
