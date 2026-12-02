@@ -6,7 +6,7 @@ export const knowledgeKeys = {
   all: ['knowledge'],
   faq: (datasourceId, params) => ['knowledge', 'faq', datasourceId, params],
   gaps: (datasourceId, params) => ['knowledge', 'gaps', datasourceId, params],
-  coverage: datasourceId => ['knowledge', 'coverage', datasourceId],
+  coverage: (datasourceId, params) => ['knowledge', 'coverage', datasourceId, params],
   search: (datasourceId, params) => ['knowledge', 'search', datasourceId, params],
 }
 
@@ -65,7 +65,7 @@ export function useGapsQuery(datasourceId, params = {}) {
  */
 export function useCoverageQuery(datasourceId, params = {}) {
   return useQuery({
-    queryKey: knowledgeKeys.coverage(datasourceId),
+    queryKey: knowledgeKeys.coverage(datasourceId, params),
     queryFn: () => knowledgeApi.getCoverage(datasourceId, params),
     enabled: Boolean(datasourceId),
   })

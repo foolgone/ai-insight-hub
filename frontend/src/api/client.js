@@ -44,6 +44,20 @@ async function refreshSession() {
 }
 
 /**
+ * 单飞（single-flight）刷新 access token，供 Axios 拦截器与 SSE 任务流共用（P1-14）。
+ * 并发调用复用同一个 refreshPromise，避免 Refresh Cookie 被重复轮换吊销。
+ * @returns {Promise<string>}
+ */
+export function ensureFreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = refreshSession().finally(() => {
+      refreshPromise = null
+    })
+  }
+  return refreshPromise
+}
+
+/**
  * 把 axios 异常归一化为前端错误结构（A-2）。
  * @param {any} error
  * @returns {{ status: number, code: string, message: string, details: any, retryAfter: number|null, rateLimitReset: number|null, isNetworkError: boolean }}
@@ -82,12 +96,7 @@ apiClient.interceptors.request.use(async config => {
   // 静默换一次 token，避免首个请求 401（P1-1 auth hydration 竞态）。
   if (!getAccessToken() && loadAuth()?.user && !isAuthCall) {
     try {
-      if (!refreshPromise) {
-        refreshPromise = refreshSession().finally(() => {
-          refreshPromise = null
-        })
-      }
-      const token = await refreshPromise
+      const token = await ensureFreshAccessToken()
       config.headers.Authorization = `Bearer ${token}`
     } catch {
       // 让请求继续，401 处理器统一清会话/跳登录；标记避免重复刷新
@@ -104,9 +113,9 @@ apiClient.interceptors.response.use(
   async error => {
     const original = error?.config
     const status = error?.response?.status
-    const isRefreshRequest = original?.url?.includes(endpoints.auth.refresh)
+    const isAuthCall = AUTH_ENDPOINTS.some(path => original?.url?.includes(path))
 
-    if (status === 401 && original && !original._retry && !isRefreshRequest) {
+    if (status === 401 && original && !original._retry && !isAuthCall) {
       if (original._authRefreshFailed) {
         clearAuth()
         setAccessToken(null)
@@ -118,12 +127,7 @@ apiClient.interceptors.response.use(
 
       if (hasSession) {
         try {
-          if (!refreshPromise) {
-            refreshPromise = refreshSession().finally(() => {
-              refreshPromise = null
-            })
-          }
-          const token = await refreshPromise
+          const token = await ensureFreshAccessToken()
           original.headers = { ...(original.headers || {}), Authorization: `Bearer ${token}` }
           return apiClient(original)
         } catch {
