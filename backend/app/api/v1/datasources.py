@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import asyncio
 import tempfile
 import uuid
 from datetime import datetime
@@ -269,14 +270,18 @@ async def upload_file(
 
     try:
         # 文本类解析失败归为 415；媒体不解析，交由 clean 任务转写
+        # P1-5：文件读取、解析与 MinIO 上传均为同步阻塞 I/O，放到线程池避免卡死事件循环
         parsed = None
         if not is_media:
             try:
-                parsed = parsers.parse_upload(tmp_path.read_bytes(), filename)
+                parsed = await asyncio.to_thread(
+                    lambda: parsers.parse_upload(tmp_path.read_bytes(), filename)
+                )
             except parsers.ParseError as exc:
                 raise FileFormatInvalidError(str(exc), details={"filename": filename}) from exc
 
-        stored = storage_service.save_upload_from_path(
+        stored = await asyncio.to_thread(
+            storage_service.save_upload_from_path,
             tmp_path,
             tenant_id=datasource.tenant_id,
             datasource_id=datasource.id,

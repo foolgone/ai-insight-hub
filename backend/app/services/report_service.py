@@ -280,6 +280,16 @@ def render_markdown(report: Report, output: dict[str, Any], data: dict[str, Any]
     return template
 
 
+_EXCEL_FORMULA_PREFIX = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _excel_safe(value: Any) -> Any:
+    """防止 Excel 公式注入（P1-10）：以危险字符开头的字符串统一加单引号前缀。"""
+    if isinstance(value, str) and value.startswith(_EXCEL_FORMULA_PREFIX):
+        return "'" + value
+    return value
+
+
 def render_excel(report: Report, output: dict[str, Any]) -> bytes:
     from openpyxl import Workbook
 
@@ -287,21 +297,23 @@ def render_excel(report: Report, output: dict[str, Any]) -> bytes:
     summary = workbook.active
     summary.title = "Summary"
     summary.append(["属性", "值"])
-    summary.append(["标题", report.title])
+    summary.append(["标题", _excel_safe(report.title)])
     summary.append(["报告类型", REPORT_TYPE_LABELS.get(report.report_type, report.report_type)])
-    summary.append(["生成时间", str(output.get("generated_at", ""))])
-    summary.append(["摘要", output.get("summary", "")])
-    summary.append(["核心发现", "\n".join(output.get("highlights") or [])])
+    summary.append(["生成时间", _excel_safe(str(output.get("generated_at", "")))])
+    summary.append(["摘要", _excel_safe(output.get("summary", ""))])
+    summary.append(["核心发现", _excel_safe("\n".join(output.get("highlights") or []))])
 
     sections = workbook.create_sheet("Sections")
     sections.append(["章节", "内容"])
     for section in output.get("sections") or []:
-        sections.append([section.get("title", ""), section.get("content", "")])
+        sections.append(
+            [_excel_safe(section.get("title", "")), _excel_safe(section.get("content", ""))]
+        )
 
     recommendations = workbook.create_sheet("Recommendations")
     recommendations.append(["序号", "建议"])
     for index, item in enumerate(output.get("recommendations") or [], start=1):
-        recommendations.append([index, item])
+        recommendations.append([index, _excel_safe(item)])
 
     buffer = BytesIO()
     workbook.save(buffer)
@@ -390,7 +402,7 @@ def render_pdf(report: Report, output: dict[str, Any], data: dict[str, Any]) -> 
     ]
     if time_range:
         meta_parts.append(f"统计区间：{time_range.get('start', '')} ~ {time_range.get('end', '')}")
-    story.append(Paragraph("　".join(meta_parts), meta_style))
+    story.append(Paragraph(_pdf_escape("　".join(meta_parts)), meta_style))
     story.append(Spacer(1, 8))
 
     blocks: list[tuple[str, str]] = [("摘要", str(output.get("summary") or ""))]
@@ -621,7 +633,14 @@ async def _execute_report(
             "file_size": stored.size,
         }
     except Exception as exc:  # noqa: BLE001
-        logger.opt(exception=exc).error("report generation failed report={}", report.id)
+        logger.opt(exception=exc).error("report generation failed report={}", report_id)
+        if commit:
+            # P1-4：先 rollback 防止 PendingRollbackError 导致报告/任务永久卡死
+            await session.rollback()
+            reloaded_report = await session.get(Report, report_id)
+            if reloaded_report is not None:
+                report = reloaded_report
+            task = await _report_task(session, report_id)
         report.status = "failed"
         report.error_message = str(exc)[:1000]
         report.generation_duration = round(time.perf_counter() - started, 3)

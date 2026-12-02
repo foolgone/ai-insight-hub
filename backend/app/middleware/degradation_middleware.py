@@ -12,17 +12,26 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.degradation import DegradationLevel, level_for_ratio
 from app.agents.degradation_manager import DegradationManager
 from app.core.errors import ErrorCode, error_payload
+from app.core.redis import get_redis
 from app.core.security import decode_token
 
 EXEMPT_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
+COST_RATIO_CACHE_TTL_SECONDS = 30
+# 控制面路径在 STOPPED 状态下仍必须放行，避免用户无法登出或配置 BYOK Key 解锁（P1-2）
+CONTROL_PLANE_PREFIXES = (
+    f"{settings.API_V1_PREFIX}/auth/",
+    f"{settings.API_V1_PREFIX}/me/",
+)
 
 
 def _user_id_from_request(request: Request) -> uuid.UUID | None:
@@ -48,23 +57,48 @@ def _cost_headers(level: DegradationLevel, ratio: float) -> dict[str, str]:
     }
 
 
+async def _cached_cost_ratio(user_id: uuid.UUID) -> float:
+    """优先读 Redis 30s 缓存，未命中再查 DB，避免每个请求都聚合 llm_calls（P1-2）。"""
+    cache_key = f"cost_ratio:{user_id}"
+    try:
+        redis = get_redis()
+        cached = await redis.get(cache_key)
+        if cached is not None:
+            return float(cached)
+    except Exception as exc:  # noqa: BLE001 - 缓存不可用时回退 DB
+        logger.debug("cost ratio cache read skipped: {}", exc)
+
+    async with SessionLocal() as session:
+        ratio = await DegradationManager(session).get_cost_ratio(user_id=user_id)
+
+    try:
+        redis = get_redis()
+        await redis.set(cache_key, str(ratio), ex=COST_RATIO_CACHE_TTL_SECONDS)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("cost ratio cache write skipped: {}", exc)
+    return ratio
+
+
+def _is_control_plane(path: str) -> bool:
+    return any(path.startswith(prefix) for prefix in CONTROL_PLANE_PREFIXES)
+
+
 class DegradationMiddleware(BaseHTTPMiddleware):
     """按当日成本做请求级降级拦截。"""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if request.url.path in EXEMPT_PATHS:
+        if request.method == "OPTIONS" or request.url.path in EXEMPT_PATHS:
             return await call_next(request)
 
         user_id = _user_id_from_request(request)
         if user_id is None:
             return await call_next(request)
 
-        async with SessionLocal() as session:
-            ratio = await DegradationManager(session).get_cost_ratio(user_id=user_id)
+        ratio = await _cached_cost_ratio(user_id)
         level = level_for_ratio(ratio)
         headers = _cost_headers(level, ratio)
 
-        if DegradationManager.is_service_stopped(level):
+        if DegradationManager.is_service_stopped(level) and not _is_control_plane(request.url.path):
             headers["Retry-After"] = "3600"
             return JSONResponse(
                 status_code=429,

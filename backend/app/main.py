@@ -3,6 +3,8 @@ FastAPI 应用主入口
 
 配置全部来自 app.core.config.settings（事实源），不在本文件写死端口、前缀或域名。
 """
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, cast
 
 from fastapi import APIRouter, FastAPI, Response
@@ -13,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import router as api_v1_router
 from app.core import metrics  # noqa: F401  导入即注册 Prometheus 指标
 from app.core.config import settings
+from app.core.database import dispose_engine
 from app.core.errors import (
     aiinsight_exception_handler,
     http_exception_handler,
@@ -20,6 +23,7 @@ from app.core.errors import (
     validation_exception_handler,
 )
 from app.core.exceptions import AIInsightHubException
+from app.core.redis import close_redis
 from app.core.sentry import init_sentry
 from app.middleware.degradation_middleware import DegradationMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -35,13 +39,30 @@ init_sentry()
 # 业务 API 路由（基础路径由配置决定，默认 /api/v1）
 api_router = APIRouter(prefix=settings.API_V1_PREFIX, tags=["system"])
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """应用生命周期（P1-6）：停机时平滑释放数据库连接池与 Redis 连接。"""
+    yield
+    await dispose_engine()
+    await close_redis()
+
+
 app = FastAPI(
     title=f"{settings.APP_NAME} API",
     description="AI 驱动的智能对话数据分析平台",
     version=settings.APP_VERSION,
+    lifespan=lifespan,
 )
 
-# CORS 配置（允许的来源来自 .env 的 BACKEND_CORS_ORIGINS）
+# 成本降级（B-316：STOPPED 返回 429，响应头 X-Cost-*；D-09 只告警不切模型）
+app.add_middleware(DegradationMiddleware)
+
+# 限流（B-211：Redis 固定窗口，60 请求/分钟，超限 429 + X-RateLimit-*）
+app.add_middleware(RateLimitMiddleware)
+
+# CORS 配置必须在最外层（FastAPI LIFO：最后注册 = 最先执行），
+# 确保限流/降级中间件返回 429 时仍携带 CORS 头（P1-1）。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
@@ -49,12 +70,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# 限流（B-211：Redis 固定窗口，60 请求/分钟，超限 429 + X-RateLimit-*）
-app.add_middleware(RateLimitMiddleware)
-
-# 成本降级（B-316：STOPPED 返回 429，响应头 X-Cost-*；D-09 只告警不切模型）
-app.add_middleware(DegradationMiddleware)
 
 # 统一错误响应（B-201：所有失败均为 {"error": {"code", "message", "details"?}}）
 # Note：Starlette 的类型签名要求 handler 接收 Exception 基类，具体异常类型的 handler

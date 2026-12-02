@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_roles
+from app.api.deps import pagination_params, require_llm_credential, require_roles
 from app.composition import enqueue
 from app.core.database import get_db
 from app.core.pagination import PaginationParams
@@ -157,6 +157,9 @@ async def create_evaluation(
     user: User = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
+    # P1-7：query 模式会调用 LLM Judge，需执行 BYOK 凭据守门；retrieve 模式不调用 LLM
+    if payload.execution_mode == "query":
+        await require_llm_credential(user=user, session=session)
     run, task = await service.create_run(session, user=user, payload=payload)
     # 先提交 Run/Task，避免 worker 抢跑读不到；入队失败时把两者标记失败（可重试）
     await session.commit()

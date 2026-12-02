@@ -160,7 +160,7 @@ async def require_llm_credential(
     - 无凭据 → 428 ``LLM_CREDENTIAL_NOT_CONFIGURED``（不入队、不发 LLM）；
     - 凭据已标记 invalid → 400 ``LLM_CREDENTIAL_INVALID``（引导更新）。
     """
-    if settings.ALLOW_SERVER_KEY_FALLBACK:
+    if not settings.BYOK_ENABLED or settings.ALLOW_SERVER_KEY_FALLBACK:
         return user
     credential = await credential_service.get_credential(session, user.id)
     if credential is None:
