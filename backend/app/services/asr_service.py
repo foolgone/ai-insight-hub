@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import AsrCredentialInvalidError, AsrCredentialNotConfiguredError
-from app.core.url_guard import UnsafeUrlError, assert_safe_base_url
+from app.core.url_guard import UnsafeUrlError, assert_safe_base_url_async
 from app.ports.asr import (
     PROTOCOL_CHAT_AUDIO,
     PROTOCOL_TRANSCRIPTIONS,
@@ -109,7 +109,7 @@ def build_chat_audio_payload(config: AsrConfig, data_uri: str) -> dict:
 async def verify_config(config: AsrConfig) -> tuple[bool, str | None]:
     """真调一次转写接口（1 秒音频）：返回 (是否可用, 失败原因)。"""
     try:
-        assert_safe_base_url(config.base_url)
+        await assert_safe_base_url_async(config.base_url)
     except UnsafeUrlError as exc:
         return False, str(exc)
 

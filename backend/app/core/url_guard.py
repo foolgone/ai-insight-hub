@@ -13,13 +13,19 @@ DNS 重绑定无法在纯 HTTP 客户端层彻底消除，MVP 在保存时校验
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import socket
 from urllib.parse import urlsplit
 
 from app.core.config import settings
 
-__all__ = ["UnsafeUrlError", "assert_safe_base_url", "allowed_hosts"]
+__all__ = [
+    "UnsafeUrlError",
+    "allowed_hosts",
+    "assert_safe_base_url",
+    "assert_safe_base_url_async",
+]
 
 # ipaddress 未覆盖、但同样不该被访问的网段
 _EXTRA_BLOCKED = tuple(
@@ -111,3 +117,8 @@ def assert_safe_base_url(url: str) -> str:
 
     path = parts.path.rstrip("/")
     return f"{parts.scheme}://{parts.netloc}{path}"
+
+
+async def assert_safe_base_url_async(url: str) -> str:
+    """异步版 ``assert_safe_base_url``：将阻塞的 ``socket.getaddrinfo`` 卸载到线程池。"""
+    return await asyncio.to_thread(assert_safe_base_url, url)
