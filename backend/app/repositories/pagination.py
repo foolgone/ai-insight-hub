@@ -28,6 +28,15 @@ def apply_sort(
     return stmt.order_by(column.desc() if descending else column.asc())
 
 
+def _tie_breaker_column(stmt: Select) -> Any | None:
+    """提取主表的主键 id 列，作为分页稳定排序的兜底 tie-breaker（P2-2）。"""
+    for desc in stmt.column_descriptions:
+        entity = desc.get("entity")
+        if entity is not None and hasattr(entity, "id"):
+            return entity.id
+    return None
+
+
 async def paginate(
     session: AsyncSession,
     stmt: Select,
@@ -37,6 +46,9 @@ async def paginate(
 ) -> tuple[list[Any], Pagination]:
     """执行分页查询，返回 ``(items, pagination)``。"""
     ordered = apply_sort(stmt, params.sort, sortable)
+    tie_breaker = _tie_breaker_column(ordered)
+    if tie_breaker is not None:
+        ordered = ordered.order_by(tie_breaker.asc())
     count_stmt = select(func.count()).select_from(ordered.order_by(None).subquery())
     total = int(await session.scalar(count_stmt) or 0)
     rows = list(

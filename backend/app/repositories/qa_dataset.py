@@ -137,6 +137,8 @@ async def list_items(
         stmt = stmt.where(QaDatasetItem.category == category)
     if keyword:
         stmt = stmt.where(QaDatasetItem.query.ilike(f"%{keyword}%"))
+    if not params.sort:
+        stmt = stmt.order_by(QaDatasetItem.item_key.asc())
     return await paginate(session, stmt, params, sortable=ITEM_SORTABLE)
 
 

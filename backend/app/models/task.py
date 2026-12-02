@@ -32,7 +32,8 @@ class Task(Base):
         Index("idx_tasks_tenant_status", "tenant_id", "status"),
         Index("idx_tasks_tenant_user_created", "tenant_id", "user_id", "created_at"),
         CheckConstraint(
-            "task_type IN ('clean', 'structure', 'evaluate', 'extract', 'analyze', 'report')",
+            "task_type IN ('clean', 'structure', 'evaluate', 'extract', "
+            "'analyze', 'report', 'rag_eval')",
             name="task_type_valid",
         ),
         CheckConstraint(

@@ -5,6 +5,7 @@ FastAPI 应用主入口
 """
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import os
 from typing import Any, cast
 
 from fastapi import APIRouter, FastAPI, Response
@@ -43,10 +44,14 @@ api_router = APIRouter(prefix=settings.API_V1_PREFIX, tags=["system"])
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """应用生命周期（P1-6）：停机时平滑释放数据库连接池与 Redis 连接。"""
+    """应用生命周期（P1-6）：停机时平滑释放数据库连接池、Redis 连接与多进程指标分片。"""
     yield
     await dispose_engine()
     await close_redis()
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        from prometheus_client import multiprocess
+
+        multiprocess.mark_process_dead(os.getpid())
 
 
 app = FastAPI(

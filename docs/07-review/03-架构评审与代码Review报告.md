@@ -220,3 +220,16 @@ flowchart LR
 ---
 
 > **架构师总结建议**：本项目已经跨过了“能跑起来”的 MVP 阶段，具备非常扎实的底层架构骨架。当前 ROI 最高的投入不是继续堆砌新功能，而是用 **1~1.5 周**集中清零 **P0（6 项）+ P1 核心安全/可靠性/观测项**，把工程质量从“开发期高分”真正提升到“生产级可托付”。
+
+---
+
+## 6. 整改进度台账（实时更新）
+
+| 阶段 | 覆盖项 | 对应 PR / 提交 | 状态 | 备注 |
+| --- | --- | --- | :---: | --- |
+| **Phase 0（止血修复）** | P0-1 ~ P0-6（全部 6 项） | PR #75 (`cf8ba74`) | ✅ 已验收 | 多租户过滤、WeKnora 路径白名单与 IDOR 防护、生产 Fail-Fast、8 接口先提交再入队、Compose 端口收敛与 Redis 密码、Nginx 动态 DNS |
+| **Phase 1-A（前端 P1）** | P1-13 ~ P1-17（全部 5 项） | PR #76 (`f5416e4`) | ✅ 已验收 | 覆盖率 `queryKey`、SSE 单飞刷新与 CRLF 分帧、登录 `withCredentials` & 登出清 `datasourceId`、Markdown v9 行内代码、CSV 防公式注入与防开放重定向 |
+| **Phase 1-B（后端 P1）** | P1-1 ~ P1-10（全部 10 项） | PR #77 (`fcb8127`) | ✅ 已验收 | CORS LIFO 顺序、`lifespan`、降级中间件缓存与控制面放行、Celery 连接池清理、异常 `rollback()`、上传 `to_thread`、BYOK 守门、原子 Lua 限流 + Fail-Open、XLSX 压缩炸弹与报告导出安全 |
+| **Phase 1-C（AI 与基建）** | P1-11 / 12 / 18 / 19 / 20 | PR #78 (`8878637`) + PR #79 (`51e8542`) | ✅ 已验收 | 重试 Token 保守计费、`adhoc` 唯一 scope、保留 Agent 自定义模型、独立 `migrate` 容器、容器限额与日志轮转、Nginx 安全头 snippet 与 Prometheus `alerts.yml` 挂载修正 |
+| **Phase 1-D（观测与安全扫描）** | P1-19 / P1-20 尾项 | PR #80 (`5e6c011`) | ✅ 已验收 | Uvicorn `PROMETHEUS_MULTIPROC_DIR` 聚合、纯 ASGI HTTP RED 指标、`python-jose==3.4.0` / `python-multipart==0.0.20` 升级、CI `Bandit` / `pip-audit` / `npm audit`（Bandit 0 告警） |
+| **Phase 2-A（检索与 DB）** | P2-2 / P2-3 + 2 项多进程微调 | 进行中 | 🔄 进行中 | `pgvector` 两阶段 CTE 混合检索、`_get_model()` 双检锁、`parse_with_repair` 重试/降级模型、`paginate()` `id` tie-breaker、`Task` ORM `'rag_eval'` 约束、`mark_process_dead` 与 worker/beat/migrate 置空多进程目录 |

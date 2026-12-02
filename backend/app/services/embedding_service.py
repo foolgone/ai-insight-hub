@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ class EmbeddingError(Exception):
 
 _model: Any | None = None
 _model_error: Exception | None = None
+_model_lock = threading.Lock()
 
 
 def _resolved_cache_dir() -> str | None:
@@ -38,9 +40,14 @@ def _resolved_cache_dir() -> str | None:
     return None
 
 
-def _get_model():  # noqa: ANN202 - 返回 SentenceTransformer 或测试替身
+def _get_model() -> Any:
+    """线程安全懒加载嵌入模型（双检锁，P2-3），避免多线程并发重复加载 470MB 模型。"""
     global _model, _model_error
-    if _model is None:
+    if _model is not None:
+        return _model
+    with _model_lock:
+        if _model is not None:
+            return _model
         # 失败缓存：避免每条文本都重新尝试加载/联网（离线环境尤为重要）
         if _model_error is not None:
             raise EmbeddingError(f"embedding model unavailable: {_model_error}") from _model_error
@@ -64,8 +71,9 @@ def _get_model():  # noqa: ANN202 - 返回 SentenceTransformer 或测试替身
 def reset_model_cache() -> None:
     """释放模型缓存（测试/模型切换/恢复后重试用）。"""
     global _model, _model_error
-    _model = None
-    _model_error = None
+    with _model_lock:
+        _model = None
+        _model_error = None
 
 
 def _offline_enabled() -> bool:
