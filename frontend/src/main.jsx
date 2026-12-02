@@ -15,8 +15,8 @@ useAuthStore.getState().hydrate()
 // T7：VITE_SENTRY_DSN 为空时 no-op
 initSentry()
 
-// 空闲时预取业务路由 chunk：首次切换栏目不再出现加载空白
-if (typeof window !== 'undefined') {
+// 仅在已登录态下于浏览器空闲时预取业务路由 chunk，避免未登录访问 /login 浪费带宽（P2-7）
+if (typeof window !== 'undefined' && useAuthStore.getState().user) {
   const schedule = () => preloadRoutes()
   if ('requestIdleCallback' in window) {
     window.requestIdleCallback(schedule, { timeout: 3000 })
