@@ -1,8 +1,12 @@
-# 生产镜像构建忽略项（F-508）
+# 生产镜像构建忽略项（F-508 / P1-20）
 .git
 .github
 docs
 backend
+secrets/
+deploy-*.tar.gz
+*.local.md
+.env*
 **/node_modules
 frontend/dist
 frontend/coverage

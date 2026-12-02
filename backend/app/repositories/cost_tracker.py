@@ -68,7 +68,9 @@ class CostTracker:
         """写入一次成功的 LLM 调用（幂等 upsert）。"""
         usage = response.usage
         breakdown = compute_cost(usage)
-        key = self.idempotency_key(task_id, attempt, scope=scope)
+        # P1-11：临时调用（无 task_id 且无 scope）分配唯一 scope，避免 adhoc:0 互相覆盖丢失成本
+        effective_scope = scope or (f"call:{uuid.uuid4().hex}" if task_id is None else None)
+        key = self.idempotency_key(task_id, attempt, scope=effective_scope)
         values: dict[str, Any] = {
             "id": uuid.uuid4(),
             "user_id": user_id,
@@ -194,9 +196,8 @@ class CostTracker:
         now: datetime | None = None,
         only_server_key: bool = True,
     ) -> Decimal:
-        """当日（UTC）成功调用成本合计。"""
+        """当日（UTC）全部已计费调用成本合计（含已扣费的失败/修复调用，P1-11）。"""
         stmt = select(func.coalesce(func.sum(LlmCall.total_cost), 0)).where(
-            LlmCall.status == "success",
             LlmCall.created_at >= _day_start(now),
         )
         if only_server_key:

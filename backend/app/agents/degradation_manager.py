@@ -44,10 +44,11 @@ class DegradationManager:
         return level is DegradationLevel.DEGRADED and bool(settings.DEGRADED_LLM_MODEL.strip())
 
     @staticmethod
-    def model_for_level(level: DegradationLevel) -> str:
+    def model_for_level(level: DegradationLevel, *, preferred_model: str | None = None) -> str:
+        """降级时切至降级模型，正常状态保留 Agent 自定义模型（P1-12）。"""
         if DegradationManager.should_use_degraded_model(level):
             return settings.DEGRADED_LLM_MODEL.strip()
-        return settings.DEFAULT_LLM_MODEL
+        return (preferred_model or "").strip() or settings.DEFAULT_LLM_MODEL
 
     @staticmethod
     def is_service_stopped(level: DegradationLevel) -> bool:

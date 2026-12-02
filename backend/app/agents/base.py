@@ -289,7 +289,7 @@ class BaseAgent(ABC):
             level = await self._resolve_level(session, user_id)
             if DegradationManager.is_service_stopped(level):
                 raise AgentDegradedError("AI service stopped: daily cost limit reached")
-            model = DegradationManager.model_for_level(level)
+            model = DegradationManager.model_for_level(level, preferred_model=self.config.model)
 
             messages = list(self._create_agent(sanitized_input))
             retry_config = RetryConfig(
