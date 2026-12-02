@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import ipaddress
 import time
 
+from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -16,40 +18,88 @@ from app.core.config import settings
 from app.core.errors import ErrorCode, error_payload
 from app.core.redis import get_redis
 
-EXEMPT_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
+EXEMPT_PATHS = {
+    "/health",
+    f"{settings.API_V1_PREFIX}/health",
+    "/metrics",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+}
+
+_ATOMIC_INCR_LUA = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return current
+"""
+
+
+_TRUSTED_PROXY_NETWORKS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+)
+
+
+def _is_trusted_proxy(host: str | None) -> bool:
+    """仅信任内网 RFC1918 / 回环代理（Nginx / Docker 网段）写入的转发头（P1-8）。"""
+    if not host:
+        return False
+    if host in ("testclient", "localhost"):
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+        return any(addr in net for net in _TRUSTED_PROXY_NETWORKS)
+    except ValueError:
+        return False
 
 
 def _client_ip(request: Request) -> str:
-    """取真实客户端 IP：``X-Forwarded-For`` 首段 → ``X-Real-IP`` → socket 地址。
-
-    Nginx 反代后 ``request.client.host`` 恒为代理 IP，若不解析转发头，
-    所有用户会共用一个限流桶（P1-2）。
-    """
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip and real_ip.strip():
-        return real_ip.strip()
-    return request.client.host if request.client else "unknown"
+    """取真实客户端 IP：仅在来源为可信代理时采信 X-Real-IP / X-Forwarded-For 末段，防伪造绕过。"""
+    socket_host = request.client.host if request.client else None
+    if _is_trusted_proxy(socket_host):
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip and real_ip.strip():
+            return real_ip.strip()
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            # 反向代理把真实客户端追加在最右（单层 Nginx）；避免客户端伪造最左值绕过
+            parts = [item.strip() for item in forwarded.split(",") if item.strip()]
+            if parts:
+                return parts[-1]
+    return socket_host or "unknown"
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """基于 Redis 的固定窗口限流。"""
+    """基于 Redis 的固定窗口限流（原子 Lua 计数 + Redis 异常 Fail-Open）。"""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if not settings.RATE_LIMIT_ENABLED or request.url.path in EXEMPT_PATHS:
+        if (
+            not settings.RATE_LIMIT_ENABLED
+            or request.method == "OPTIONS"
+            or request.url.path in EXEMPT_PATHS
+        ):
             return await call_next(request)
 
         client = _client_ip(request)
         window = int(time.time() // 60)
         key = f"ratelimit:{client}:{window}"
-        redis = get_redis()
-        count = await redis.incr(key)
-        if count == 1:
-            await redis.expire(key, 60)
+        try:
+            redis = get_redis()
+            if hasattr(redis, "eval"):
+                count = int(await redis.eval(_ATOMIC_INCR_LUA, 1, key, 60))
+            else:
+                count = int(await redis.incr(key))
+                if count == 1:
+                    await redis.expire(key, 60)
+        except Exception as exc:  # noqa: BLE001 - Redis 抖动 Fail-Open，避免全站 500
+            logger.warning("rate limit redis unavailable, failing open: {}", exc)
+            return await call_next(request)
 
         limit = settings.RATE_LIMIT_PER_MINUTE
         reset_at = (window + 1) * 60

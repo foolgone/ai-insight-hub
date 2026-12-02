@@ -19,8 +19,15 @@ TASK_MODULES = ["app.tasks"]
 
 
 @worker_process_init.connect
-def _start_worker_metrics(**_kwargs: object) -> None:
-    """在 worker 子进程启动 Prometheus HTTP server（仅 WORKER_METRICS_ENABLED）。"""
+def _init_worker_process(**_kwargs: object) -> None:
+    """Prefork 子进程初始化（P1-3）：释放父进程继承的连接池并按需启动指标端口。"""
+    try:
+        from app.core.database import engine
+
+        engine.sync_engine.dispose()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("worker db pool dispose failed: {}", exc)
+
     if not settings.WORKER_METRICS_ENABLED:
         return
     try:
@@ -28,6 +35,9 @@ def _start_worker_metrics(**_kwargs: object) -> None:
 
         start_http_server(settings.WORKER_METRICS_PORT)
         logger.info("worker metrics server started port={}", settings.WORKER_METRICS_PORT)
+    except OSError as exc:
+        # 多进程 prefork 下仅首个子进程绑定成功，其余进程忽略地址占用
+        logger.debug("worker metrics port already bound: {}", exc)
     except Exception as exc:  # noqa: BLE001 - 可观测失败不影响任务
         logger.warning("worker metrics server failed: {}", exc)
 

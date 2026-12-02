@@ -118,7 +118,36 @@ def _parse_json(content: bytes) -> ParsedUpload:
     return ParsedUpload(format="json", encoding=encoding, records=records, raw_text=text)
 
 
+XLSX_ZIP_MAGIC = b"PK\x03\x04"
+XLSX_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024  # 100 MB
+XLSX_MAX_COMPRESSION_RATIO = 100.0
+XLSX_MAX_MEMBERS = 500
+XLSX_MAX_ROWS = 100_000
+
+
+def _validate_xlsx_zip(content: bytes) -> None:
+    """XLSX 魔数与压缩炸弹（Zip Bomb）校验（P1-9）。"""
+    import zipfile
+
+    if not content.startswith(XLSX_ZIP_MAGIC):
+        raise ParseError("XLSX 文件头校验失败（非有效 ZIP/OOXML 文件）")
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            infos = archive.infolist()
+            if len(infos) > XLSX_MAX_MEMBERS:
+                raise ParseError("XLSX 内部条目数量超过安全上限")
+            total_uncompressed = sum(info.file_size for info in infos)
+            total_compressed = max(1, sum(info.compress_size for info in infos))
+            if total_uncompressed > XLSX_MAX_UNCOMPRESSED_BYTES:
+                raise ParseError("XLSX 解压后体积超过 100MB 安全上限")
+            if (total_uncompressed / total_compressed) > XLSX_MAX_COMPRESSION_RATIO:
+                raise ParseError("XLSX 压缩比异常，疑似压缩炸弹已拒绝")
+    except zipfile.BadZipFile as exc:
+        raise ParseError(f"XLSX ZIP 结构损坏：{exc}") from exc
+
+
 def _parse_xlsx(content: bytes) -> ParsedUpload:
+    _validate_xlsx_zip(content)
     try:
         from openpyxl import load_workbook
 
@@ -128,7 +157,11 @@ def _parse_xlsx(content: bytes) -> ParsedUpload:
 
     try:
         sheet = workbook.active
-        rows = list(sheet.iter_rows(values_only=True))
+        rows: list[tuple[Any, ...]] = []
+        for idx, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+            if idx > XLSX_MAX_ROWS + 1:
+                raise ParseError(f"XLSX 行数超过安全上限（{XLSX_MAX_ROWS} 行）")
+            rows.append(row)
     finally:
         workbook.close()
 

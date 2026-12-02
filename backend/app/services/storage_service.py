@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 import uuid as uuid_module
 from dataclasses import dataclass
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -32,14 +33,25 @@ def _object_name(tenant_id: object, datasource_id: object, filename: str) -> str
     return f"tenant/{tenant_id}/uploads/{datasource_id}/{uuid_module.uuid4().hex}_{safe_name}"
 
 
-def _minio_client():
+@lru_cache(maxsize=4)
+def _cached_minio_client(endpoint: str, access_key: str, secret_key: str, secure: bool):
     from minio import Minio
 
     return Minio(
+        endpoint,
+        access_key=access_key,
+        secret_key=secret_key,
+        secure=secure,
+    )
+
+
+def _minio_client():
+    """复用 MinIO 单例客户端连接池（P1-5），按配置键自动缓存。"""
+    return _cached_minio_client(
         settings.MINIO_ENDPOINT,
-        access_key=settings.MINIO_ACCESS_KEY,
-        secret_key=settings.MINIO_SECRET_KEY,
-        secure=settings.MINIO_USE_SSL,
+        settings.MINIO_ACCESS_KEY,
+        settings.MINIO_SECRET_KEY,
+        settings.MINIO_USE_SSL,
     )
 
 
@@ -69,9 +81,16 @@ def _save_minio(
     )
 
 
+def _safe_local_path(root: Path, object_name: str) -> Path:
+    target = (root / object_name).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError(f"illegal local storage path: {object_name}")
+    return target
+
+
 def _save_local(content: bytes, *, object_name: str) -> StoredFile:
     root = Path(settings.STORAGE_LOCAL_DIR).resolve()
-    target = root / object_name
+    target = _safe_local_path(root, object_name)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(content)
     return StoredFile(
