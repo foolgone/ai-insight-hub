@@ -26,9 +26,10 @@ from app.core.exceptions import AIInsightHubException
 from app.core.redis import close_redis
 from app.core.sentry import init_sentry
 from app.middleware.degradation_middleware import DegradationMiddleware
+from app.middleware.http_metrics import HttpMetricsMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.services import embedding_service
-from app.utils.logger import logger, setup_logging
+from app.utils.logger import setup_logging
 
 # 结构化日志（Loguru）：启动即落文件日志（B-202）
 setup_logging()
@@ -60,6 +61,9 @@ app.add_middleware(DegradationMiddleware)
 
 # 限流（B-211：Redis 固定窗口，60 请求/分钟，超限 429 + X-RateLimit-*）
 app.add_middleware(RateLimitMiddleware)
+
+# HTTP RED 指标（P1-19：纯 ASGI，覆盖 429/5xx，位于 CORS 内层）
+app.add_middleware(HttpMetricsMiddleware)
 
 # CORS 配置必须在最外层（FastAPI LIFO：最后注册 = 最先执行），
 # 确保限流/降级中间件返回 429 时仍携带 CORS 头（P1-1）。
@@ -117,18 +121,14 @@ api_router.include_router(api_v1_router)
 app.include_router(api_router)
 
 
-# Prometheus 指标端点（自建可观测方案：Loguru + DB 调用记录 + Prometheus，不使用 LangSmith）
+# Prometheus 指标端点（自建可观测方案：Loguru + DB 调用记录 + Prometheus，支持多进程聚合）
 if settings.PROMETHEUS_ENABLED:
-    try:
-        from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-        @app.get(settings.METRICS_PATH, include_in_schema=False)
-        async def prometheus_metrics() -> Response:
-            """Prometheus 抓取端点（固定路径，避免 mount 产生的 307 重定向）。"""
-            return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
-
-    except ImportError:  # pragma: no cover
-        logger.warning("prometheus_client 未安装，已跳过 {} 端点", settings.METRICS_PATH)
+    @app.get(settings.METRICS_PATH, include_in_schema=False)
+    async def prometheus_metrics() -> Response:
+        """Prometheus 抓取端点（固定路径，支持 PROMETHEUS_MULTIPROC_DIR 多进程聚合）。"""
+        payload, content_type = metrics.render_prometheus_metrics()
+        return Response(content=payload, media_type=content_type)
 
 
 if __name__ == "__main__":

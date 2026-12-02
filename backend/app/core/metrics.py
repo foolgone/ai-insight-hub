@@ -13,7 +13,16 @@
 """
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+import os
+
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+    multiprocess,
+)
 
 LLM_CALLS_TOTAL = Counter(
     "llm_calls_total",
@@ -44,6 +53,18 @@ AGENT_DURATION_SECONDS = Histogram(
     "Agent invocation duration in seconds",
     ["agent"],
     buckets=(0.1, 0.5, 1, 2, 5, 10, 30, 60, 120),
+)
+# P1-19：HTTP RED（Rate / Errors / Duration）指标；path 仅使用路由模板，防止高基数爆炸
+HTTP_REQUESTS_TOTAL = Counter(
+    "http_requests_total",
+    "Total number of HTTP requests",
+    ["method", "path", "status_class"],
+)
+HTTP_REQUEST_DURATION_SECONDS = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request latency in seconds",
+    ["method", "path"],
+    buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
 )
 
 
@@ -78,13 +99,35 @@ def record_agent_invocation(*, agent: str, status: str, duration_seconds: float)
     AGENT_DURATION_SECONDS.labels(agent=agent).observe(duration_seconds)
 
 
+def record_http_request(
+    *, method: str, path: str, status_code: int, duration_seconds: float
+) -> None:
+    """记录一次 HTTP 请求的 RED 指标（P1-19）。"""
+    status_class = f"{max(1, status_code // 100)}xx"
+    HTTP_REQUESTS_TOTAL.labels(method=method, path=path, status_class=status_class).inc()
+    HTTP_REQUEST_DURATION_SECONDS.labels(method=method, path=path).observe(duration_seconds)
+
+
+def render_prometheus_metrics() -> tuple[bytes, str]:
+    """输出 Prometheus 文本；Uvicorn 多进程模式（PROMETHEUS_MULTIPROC_DIR）自动聚合所有 worker。"""
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)
+        return generate_latest(registry), CONTENT_TYPE_LATEST
+    return generate_latest(), CONTENT_TYPE_LATEST
+
+
 __all__ = [
     "AGENT_DURATION_SECONDS",
     "AGENT_INVOCATIONS_TOTAL",
+    "HTTP_REQUESTS_TOTAL",
+    "HTTP_REQUEST_DURATION_SECONDS",
     "LLM_CALLS_TOTAL",
     "LLM_COST_USD_TOTAL",
     "LLM_LATENCY_SECONDS",
     "LLM_TOKENS_TOTAL",
     "record_agent_invocation",
+    "record_http_request",
     "record_llm_call",
+    "render_prometheus_metrics",
 ]
