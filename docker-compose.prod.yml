@@ -29,14 +29,14 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
     networks: [aiinsight]
 
   minio:
-    image: minio/minio:latest
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -64,15 +64,42 @@ services:
       exit 0;"
     networks: [aiinsight]
 
+  # P1-18：独立一次性迁移容器，消除 api/worker/beat 并发执行 alembic upgrade head 的 DDL 锁竞态
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: "no"
+    env_file:
+      - ./backend/.env
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aiinsight}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-aiinsight}
+      RUN_MIGRATIONS_ON_START: "0"
+      SEED_DEMO_DATA_ON_START: "0"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [aiinsight]
+
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 2g
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
     env_file:
       - ./backend/.env
     environment:
       ENVIRONMENT: production
+      RUN_MIGRATIONS_ON_START: "0"
+      SEED_DEMO_DATA_ON_START: ${SEED_DEMO_DATA_ON_START:-0}
       DATABASE_URL: postgresql://${POSTGRES_USER:-aiinsight}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-aiinsight}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/1
@@ -88,6 +115,8 @@ services:
       # P0-5：仅绑定本机回环，禁止绕过 Nginx TLS 与 IP 白名单直接暴露公网
       - "127.0.0.1:8000:8000"
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -107,10 +136,18 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 4g
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
     env_file:
       - ./backend/.env
     environment:
       ENVIRONMENT: production
+      RUN_MIGRATIONS_ON_START: "0"
+      SEED_DEMO_DATA_ON_START: "0"
       DATABASE_URL: postgresql://${POSTGRES_USER:-aiinsight}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-aiinsight}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/1
@@ -124,6 +161,8 @@ services:
       - api_storage:/app/.storage
     command: ["celery", "-A", "app.core.celery:celery_app", "worker", "-l", "info", "--concurrency=${CELERY_CONCURRENCY:-2}", "-Q", "clean,default"]
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -137,16 +176,26 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
     env_file:
       - ./backend/.env
     environment:
       ENVIRONMENT: production
+      RUN_MIGRATIONS_ON_START: "0"
+      SEED_DEMO_DATA_ON_START: "0"
       DATABASE_URL: postgresql://${POSTGRES_USER:-aiinsight}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-aiinsight}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/1
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/2
     command: ["celery", "-A", "app.core.celery:celery_app", "beat", "-l", "info", "-s", "/tmp/celerybeat-schedule"]
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     networks: [aiinsight]
@@ -158,6 +207,12 @@ services:
       args:
         VITE_API_URL: ""
     restart: unless-stopped
+    mem_limit: 256m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
     ports:
       - "80:80"
     depends_on:
@@ -175,6 +230,7 @@ services:
       - "--storage.tsdb.retention.time=15d"
     volumes:
       - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"

@@ -13,10 +13,13 @@ class CostLimitExceededError(Exception):
 
 
 class CostAwareRetryGuard:
-    """累计重试 token，超预算即终止。"""
+    """累计重试 token，超预算即终止（异常缺省 total_tokens 时按保守估算计费，避免空转）。"""
 
-    def __init__(self, max_extra_tokens: int = 20_000) -> None:
+    def __init__(
+        self, max_extra_tokens: int = 20_000, *, fallback_tokens_per_retry: int = 1_000
+    ) -> None:
         self.max_extra_tokens = max_extra_tokens
+        self.fallback_tokens_per_retry = max(0, fallback_tokens_per_retry)
         self._used_tokens = 0
 
     @property
@@ -30,6 +33,8 @@ class CostAwareRetryGuard:
             tokens = int(raw)
         except (TypeError, ValueError):
             tokens = 0
+        if tokens <= 0:
+            tokens = self.fallback_tokens_per_retry
         self._used_tokens += max(0, tokens)
 
         if self._used_tokens > self.max_extra_tokens:

@@ -84,6 +84,11 @@ dist/
 dist-ssr/
 build/
 *.local
+*.local.md
+.env.production
+.env.staging
+secrets/
+deploy-*.tar.gz
 
 # 测试覆盖率产物
 coverage/
