@@ -42,6 +42,24 @@ async def blacklist_token(jti: str, ttl_seconds: int) -> None:
     await get_redis().setex(f"{BLACKLIST_PREFIX}{jti}", ttl_seconds, "1")
 
 
+async def consume_token_once(jti: str, ttl_seconds: int) -> bool:
+    """原子消费单次令牌（refresh 轮换防 TOCTOU）：仅首次返回 True，重复/并发返回 False。
+
+    复用 ``auth:blacklist:{jti}`` 键空间，与登出拉黑完全互通：
+    - 若已登出拉黑，``SET ... NX`` 返回 None → 拒绝；
+    - 若并发携带同一 refresh token，只有先抢到 ``NX`` 的一次成功，其余全部拒绝。
+    """
+    if ttl_seconds <= 0:
+        return False
+    acquired = await get_redis().set(
+        f"{BLACKLIST_PREFIX}{jti}",
+        "1",
+        nx=True,
+        ex=ttl_seconds,
+    )
+    return bool(acquired)
+
+
 async def is_token_blacklisted(jti: str) -> bool:
     return bool(await get_redis().exists(f"{BLACKLIST_PREFIX}{jti}"))
 
@@ -56,6 +74,7 @@ __all__ = [
     "blacklist_token",
     "clear_blacklist",
     "close_redis",
+    "consume_token_once",
     "get_redis",
     "is_token_blacklisted",
 ]

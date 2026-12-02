@@ -16,7 +16,7 @@ from app.core.exceptions import (
     RefreshTokenInvalidError,
     UserEmailExistsError,
 )
-from app.core.redis import blacklist_token, is_token_blacklisted
+from app.core.redis import blacklist_token, consume_token_once
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.core.security import (
     create_access_token,
@@ -106,22 +106,22 @@ async def login(session: AsyncSession, *, email: str, password: str) -> tuple[Us
 
 
 async def refresh(session: AsyncSession, *, refresh_token: str) -> tuple[User, TokenPair]:
-    """刷新：校验 refresh → 旧 jti 立即失效（轮换）→ 签发新 token 对。"""
+    """刷新：校验 refresh → 原子消费旧 jti（SET NX EX 防并发重放）→ 签发新 token 对。"""
     payload = decode_token(refresh_token, "refresh")
     jti = str(payload["jti"])
-    if await is_token_blacklisted(jti):
-        raise RefreshTokenInvalidError("Refresh token already rotated or revoked")
 
     try:
         user_id = uuid.UUID(str(payload["sub"]))
     except ValueError as exc:
         raise RefreshTokenInvalidError("Invalid refresh token subject") from exc
 
+    if not await consume_token_once(jti, token_remaining_seconds(payload)):
+        raise RefreshTokenInvalidError("Refresh token already rotated or revoked")
+
     user = await session.get(User, user_id)
     if user is None or user.deleted_at is not None or not user.is_active:
         raise RefreshTokenInvalidError("User not available for refresh")
 
-    await blacklist_token(jti, token_remaining_seconds(payload))
     return user, await issue_tokens(user)
 
 

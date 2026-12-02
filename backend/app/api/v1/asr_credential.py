@@ -18,7 +18,7 @@ from app.core import credential_encryption as crypto
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AsrCredentialInvalidError
-from app.core.url_guard import UnsafeUrlError, assert_safe_base_url
+from app.core.url_guard import UnsafeUrlError, assert_safe_base_url_async
 from app.models import User
 from app.schemas.asr_credential import AsrCredentialIn, AsrCredentialStatus
 from app.services.asr_service import (
@@ -37,10 +37,10 @@ def _ensure_enabled() -> None:
         raise HTTPException(status_code=404, detail="ASR is not enabled")
 
 
-def _validate_payload(payload: AsrCredentialIn) -> tuple[str, str, str | None]:
+async def _validate_payload(payload: AsrCredentialIn) -> tuple[str, str, str | None]:
     """语义校验：返回 (规范化 base_url, model, language)；非法 → 400。"""
     try:
-        base_url = assert_safe_base_url(payload.base_url)
+        base_url = await assert_safe_base_url_async(payload.base_url)
     except UnsafeUrlError as exc:
         raise AsrCredentialInvalidError(f"服务地址不可用：{exc}") from exc
 
@@ -71,7 +71,7 @@ async def put_asr_credential(
     session: AsyncSession = Depends(get_db),
 ) -> AsrCredentialStatus:
     _ensure_enabled()
-    base_url, model, language = _validate_payload(payload)
+    base_url, model, language = await _validate_payload(payload)
     # 先确认加密密钥可用，避免白花一次校验请求
     crypto.ensure_encryption_ready()
 
