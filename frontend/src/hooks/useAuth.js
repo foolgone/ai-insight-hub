@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import * as authApi from '../api/auth'
 import { queryClient } from '../lib/queryClient'
 import { useAuthStore } from '../stores/authStore'
+import { useDatasourceStore } from '../stores/datasourceStore'
 
 /**
  * 认证动作（F-103/F-104）：登录写会话，登出清会话。
@@ -22,8 +23,9 @@ export function useAuth() {
   const login = useCallback(
     async ({ email, password, remember: rememberMe = false }) => {
       const data = await authApi.login({ email, password })
-      // 多租户：换账号前清空上一个用户的缓存（类型/数据源等按 token 隔离的数据）
+      // 多租户：换账号前清空上一个用户的缓存与选中数据源
       queryClient.clear()
+      useDatasourceStore.getState().clearCurrentId()
       setSession({
         user: data.user,
         accessToken: data.access_token,
@@ -42,6 +44,7 @@ export function useAuth() {
       // 登出接口失败不阻塞本地清理（token 可能已过期）
     }
     clearSession()
+    useDatasourceStore.getState().clearCurrentId()
     // 多租户：清空缓存，避免下一个登录用户看到上一个用户的数据
     queryClient.clear()
   }, [clearSession])

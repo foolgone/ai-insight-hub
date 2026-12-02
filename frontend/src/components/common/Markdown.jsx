@@ -18,20 +18,21 @@ const COMPONENTS = {
       className="text-primary-600 underline hover:text-primary-700"
     />
   ),
-  code: ({ inline, children, ...props }) =>
-    inline ? (
-      <code className="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs text-gray-800" {...props}>
-        {children}
-      </code>
-    ) : (
-      <code
-        className="block overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs text-gray-800"
-        {...props}
-      >
-        {children}
-      </code>
-    ),
-  pre: props => <pre className="mb-2" {...props} />,
+  // react-markdown v9 移除了 inline 属性：行内 code 走默认样式，块级由外层 pre 统一覆盖
+  code: ({ children, className, ...props }) => (
+    <code
+      className={clsx('rounded bg-gray-100 px-1 py-0.5 font-mono text-xs text-gray-800', className)}
+      {...props}
+    >
+      {children}
+    </code>
+  ),
+  pre: props => (
+    <pre
+      className="mb-2 overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs text-gray-800 [&>code]:bg-transparent [&>code]:p-0"
+      {...props}
+    />
+  ),
   table: props => (
     <div className="mb-2 overflow-x-auto">
       <table className="min-w-full border-collapse text-xs" {...props} />

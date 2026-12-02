@@ -1,5 +1,7 @@
+const FORMULA_PREFIX = /^[=+\-@\t\r]/
+
 /**
- * 生成 CSV 文本（字段加引号并转义内部引号）。
+ * 生成 CSV 文本（字段加引号、转义内部引号，并对公式前缀做防注入处理）。
  *
  * 文本以 UTF-8 BOM（U+FEFF）开头：Excel 在无 BOM 时按系统 ANSI 代码页
  * （简体中文 Windows 为 GBK）解码 .csv，中文会显示为乱码；BOM 用于声明
@@ -12,7 +14,15 @@ export function toCsv(rows) {
   return (
     '\uFEFF' +
     rows
-      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .map(row =>
+        row
+          .map(cell => {
+            const text = String(cell ?? '')
+            const safe = FORMULA_PREFIX.test(text) ? `'${text}` : text
+            return `"${safe.replace(/"/g, '""')}"`
+          })
+          .join(',')
+      )
       .join('\r\n')
   )
 }
