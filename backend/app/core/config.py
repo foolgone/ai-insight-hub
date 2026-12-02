@@ -10,7 +10,12 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_JWT_SECRET_KEY = "your-jwt-secret-key-change-this"
+DEFAULT_MINIO_CREDENTIAL = "minioadmin"
+MIN_PRODUCTION_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -228,6 +233,32 @@ class Settings(BaseSettings):
     WEKNORA_AGENT_ID: str = ""
     WEKNORA_KB_ID: str = ""
     WEKNORA_TENANT_ID: str = ""
+
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> "Settings":
+        """生产 / 预发环境启动期 Fail-Fast 校验（P0-3）：拒绝弱默认密钥与不安全开关。"""
+        if self.ENVIRONMENT.strip().lower() not in ("production", "staging"):
+            return self
+        problems: list[str] = []
+        if (
+            self.JWT_SECRET_KEY == DEFAULT_JWT_SECRET_KEY
+            or len(self.JWT_SECRET_KEY.strip()) < MIN_PRODUCTION_JWT_SECRET_LENGTH
+        ):
+            problems.append("JWT_SECRET_KEY 必须为非默认值且长度 >= 32")
+        if self.DEBUG:
+            problems.append("DEBUG 必须为 false")
+        if not self.AUTH_COOKIE_SECURE:
+            problems.append("AUTH_COOKIE_SECURE 必须为 true")
+        if self.STORAGE_BACKEND != "local" and (
+            self.MINIO_ACCESS_KEY == DEFAULT_MINIO_CREDENTIAL
+            or self.MINIO_SECRET_KEY == DEFAULT_MINIO_CREDENTIAL
+        ):
+            problems.append("MINIO_ACCESS_KEY / MINIO_SECRET_KEY 不可使用默认 minioadmin")
+        if problems:
+            raise ValueError(
+                f"生产/预发环境配置安全校验失败（ENVIRONMENT={self.ENVIRONMENT}）：" + "；".join(problems)
+            )
+        return self
 
 
 @lru_cache

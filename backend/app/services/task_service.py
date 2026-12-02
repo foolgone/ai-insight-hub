@@ -149,9 +149,6 @@ async def retry(
     task.completed_at = None
     task.retry_count = (task.retry_count or 0) + 1
 
-    # 真正重新入队（此前只改状态，任务永不执行）
-    task.celery_task_id = await _dispatch_retry(session, task, dispatch)
-
     from app.services import audit_service
 
     await audit_service.record_low_risk(
@@ -163,7 +160,16 @@ async def retry(
         resource_id=task.id,
         details={"task_type": task.task_type, "retry_count": task.retry_count},
     )
-    await session.flush()
+    # P0-4：先提交重试状态，避免 Worker 抢跑读到旧的 failed 状态；入队失败回写 failed
+    await session.commit()
+    try:
+        task.celery_task_id = await _dispatch_retry(session, task, dispatch)
+    except Exception as exc:  # noqa: BLE001
+        task.status = "failed"
+        task.error_message = f"enqueue_failed: {type(exc).__name__}: {exc}"[:1000]
+        await session.commit()
+        raise
+    await session.commit()
     await session.refresh(task)
     return task
 

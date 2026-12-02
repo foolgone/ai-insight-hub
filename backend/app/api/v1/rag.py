@@ -13,8 +13,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import pagination_params, require_roles
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import RagTraceNotFoundError
+from app.core.errors import ErrorCode
+from app.core.exceptions import AIInsightHubException, RagTraceNotFoundError
 from app.core.ownership import assert_owner
 from app.core.tenancy import require_tenant, tenant_scope
 from app.core.pagination import PaginationParams
@@ -108,6 +110,23 @@ async def run_query(
     config = dict(payload.config or {})
     if payload.top_k is not None:
         config["top_k"] = payload.top_k
+
+    # P0-2 防跨租户 IDOR：非 platform_admin 禁止在请求体中覆盖共享 WeKnora 的 KB/Agent/Tenant 标识
+    resolved_adapter = (payload.adapter or settings.RAG_ADAPTER or "mock").strip().lower()
+    if resolved_adapter == "weknora" and user.role != "platform_admin":
+        restricted = {
+            "knowledge_base_id": settings.WEKNORA_KB_ID,
+            "agent_id": settings.WEKNORA_AGENT_ID,
+            "tenant_id": settings.WEKNORA_TENANT_ID,
+        }
+        for key, allowed_default in restricted.items():
+            if key in config and str(config[key] or "") != str(allowed_default or ""):
+                raise AIInsightHubException(
+                    "非管理员不可覆盖外部 WeKnora 知识库或 Agent 标识",
+                    code=ErrorCode.AUTH_FORBIDDEN,
+                    status_code=403,
+                    details={"field": key, "adapter": "weknora"},
+                )
 
     adapter = build_adapter(payload.adapter)
     try:

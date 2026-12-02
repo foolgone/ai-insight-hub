@@ -51,11 +51,14 @@ async def create_report(
         format=payload.format,
         config=payload.config,
     )
-    # 报告生成纳入统一任务体系（task_type=report）：可查进度、可取消/重试
-    task.celery_task_id = enqueue.enqueue_report(str(report.id))
-    await session.flush()
-    await session.refresh(report)
-    await session.refresh(task)
+    # 报告生成纳入统一任务体系（task_type=report）：先提交再入队，避免 Worker 抢跑读不到
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_report,
+        dispatch_id=str(report.id),
+        extra_targets=(report,),
+    )
     return ReportCreateResponse(
         id=report.id,
         task_id=task.id,

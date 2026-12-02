@@ -54,9 +54,7 @@ async def extract_knowledge(
     task = await knowledge_service.create_extraction_task(
         session, user=user, datasource_id=datasource.id, request=request
     )
-    task.celery_task_id = enqueue.enqueue_extract(str(task.id))
-    await session.flush()
-    await session.refresh(task)
+    await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_extract)
     return KnowledgeExtractionResponse(task_id=task.id, status="pending")
 
 

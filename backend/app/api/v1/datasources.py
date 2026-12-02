@@ -335,9 +335,7 @@ async def upload_file(
                 "config": {"remove_duplicates": True, "normalize_text": True},
             },
         )
-        task.celery_task_id = enqueue.enqueue_clean(str(task.id))
-        await session.flush()
-        await session.refresh(task)
+        await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_clean)
 
         return UploadResponse(
             task_id=task.id,
@@ -400,9 +398,7 @@ async def clean_datasource(
             "config": request.config.model_dump(),
         },
     )
-    task.celery_task_id = enqueue.enqueue_clean(str(task.id))
-    await session.flush()
-    await session.refresh(task)
+    await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_clean)
 
     return CleanResponse(
         task_id=task.id,
@@ -469,9 +465,7 @@ async def structure_raw_data(
             "Raw data not found", code=FrameworkErrorCode.HTTP_ERROR, status_code=404
         )
     task = await structure_task_service.create_structure_task(session, user_id=user.id, raw=raw)
-    task.celery_task_id = enqueue.enqueue_structure(str(task.id))
-    await session.flush()
-    await session.refresh(task)
+    await enqueue.commit_and_dispatch(session, task, enqueue.enqueue_structure)
     return StructureResponse(task_id=task.id, message="Structure task queued")
 
 

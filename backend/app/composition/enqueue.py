@@ -6,7 +6,13 @@
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
 __all__ = [
+    "commit_and_dispatch",
     "enqueue_clean",
     "enqueue_evaluation",
     "enqueue_extract",
@@ -15,6 +21,42 @@ __all__ = [
     "enqueue_report",
     "enqueue_structure",
 ]
+
+
+async def commit_and_dispatch(
+    session: AsyncSession,
+    task: Any,
+    enqueue_fn: Callable[[str], str],
+    *,
+    dispatch_id: str | None = None,
+    extra_targets: tuple[Any, ...] = (),
+) -> Any:
+    """先提交事务再入队 Celery，避免 Worker 抢跑读不到未提交的 Task（P0-4）。
+
+    若 Broker 入队失败，将 Task（以及关联的 Report 等）状态回写为 failed 并持久化，
+    防止记录永久卡死在 pending / generating。
+    """
+    target_id = dispatch_id or str(task.id)
+    await session.commit()
+    try:
+        celery_id = enqueue_fn(target_id)
+    except Exception as exc:  # noqa: BLE001 - Broker 异常需落库失败状态后再透传
+        error_msg = f"enqueue_failed: {type(exc).__name__}: {exc}"[:1000]
+        task.status = "failed"
+        task.error_message = error_msg
+        for extra in extra_targets:
+            if hasattr(extra, "status"):
+                extra.status = "failed"
+            if hasattr(extra, "error_message"):
+                extra.error_message = error_msg
+        await session.commit()
+        raise
+    task.celery_task_id = celery_id
+    await session.commit()
+    await session.refresh(task)
+    for extra in extra_targets:
+        await session.refresh(extra)
+    return task
 
 
 def enqueue_clean(task_id: str) -> str:
