@@ -692,18 +692,25 @@ async def _execute_clean(
         }
 
     except Exception as exc:  # noqa: BLE001 - 任务失败需落库
-        logger.opt(exception=exc).error("clean task failed task={}", task.id)
-        task.status = "failed"
-        task.error_message = str(exc)[:1000]
+        logger.opt(exception=exc).error("clean task failed task={}", task_id)
+        failed_task: Task = task
+        if commit:
+            # P1-4：SQLAlchemy 异常后 session 已失效，先 rollback 再重载 task 写失败状态
+            await session.rollback()
+            reloaded = await session.get(Task, task_id)
+            if reloaded is not None:
+                failed_task = reloaded
+        failed_task.status = "failed"
+        failed_task.error_message = str(exc)[:1000]
         try:
-            _advance_state(task, CleaningState.FAILED)
+            _advance_state(failed_task, CleaningState.FAILED)
         except ValueError:  # 已处于终态（如 completed）时直接兜底写入
-            task.current_step = CleaningState.FAILED.value
-        task.completed_at = _now_naive()
+            failed_task.current_step = CleaningState.FAILED.value
+        failed_task.completed_at = _now_naive()
         await session.flush()
         if commit:
             await session.commit()
-        return {"status": "failed", "task_id": str(task.id), "error": str(exc)}
+        return {"status": "failed", "task_id": str(failed_task.id), "error": str(exc)}
 
 
 async def run_clean_task(task_id: str, *, session: AsyncSession | None = None) -> dict[str, Any]:
