@@ -56,7 +56,12 @@ export default function Login() {
       await login({ email: form.email.trim(), password: form.password, remember })
       notify.success('登录成功')
       const returnUrl = searchParams.get('returnUrl')
-      const target = returnUrl && returnUrl.startsWith('/') ? returnUrl : '/dashboard'
+      const isSafeReturnUrl =
+        typeof returnUrl === 'string' &&
+        returnUrl.startsWith('/') &&
+        !returnUrl.startsWith('//') &&
+        !returnUrl.startsWith('/\\')
+      const target = isSafeReturnUrl ? returnUrl : '/dashboard'
       navigate(target, { replace: true })
     } catch (error) {
       const message = getErrorMessage(error)

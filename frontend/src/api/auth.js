@@ -8,7 +8,11 @@ import { endpoints } from './endpoints'
  * @returns {Promise<{ user: Object, access_token: string, token_type: string, expires_in: number, refresh_expires_in: number }>}
  */
 export async function login({ email, password }) {
-  const { data } = await apiClient.post(endpoints.auth.login, { email, password })
+  const { data } = await apiClient.post(
+    endpoints.auth.login,
+    { email, password },
+    { withCredentials: true }
+  )
   return data
 }
 
