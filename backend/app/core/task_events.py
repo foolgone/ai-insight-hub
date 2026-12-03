@@ -25,7 +25,11 @@ async def open_task_event_pubsub() -> tuple[Redis, Any] | None:
     client: Redis | None = None
     pubsub: Any = None
     try:
-        client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        client = Redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=1.0,
+        )
         pubsub = client.pubsub()
         await pubsub.subscribe(TASK_EVENTS_CHANNEL)
         return client, pubsub
