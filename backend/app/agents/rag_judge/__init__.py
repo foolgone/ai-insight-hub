@@ -1,0 +1,36 @@
+"""RAG Judge Agent 子包（P2-6 拆分：prompts / validators / patch_repair / examples）。"""
+from app.agents.rag_judge.prompts import (
+    CLAIM_DECOMPOSITION_VERSION,
+    CONTRACT_REPAIR_VERSION,
+    ContradictionContractError,
+    PATCH_EXAMPLE_CONTEXT,
+    PATCH_REPAIR_VERSION,
+    PATCH_REPAIR_VERSIONS,
+    PATCH_SCHEMA_PATH,
+    PATCH_SCHEMA_PATHS,
+    PATCH_SCHEMA_V125_PATH,
+    PROMPT_DIR,
+    PROMPT_VERSION_PATTERN,
+    RagJudgePromptError,
+    load_judge_prompt,
+    load_prompt_manifest,
+    resolve_prompt_version,
+)
+
+__all__ = [
+    "CLAIM_DECOMPOSITION_VERSION",
+    "CONTRACT_REPAIR_VERSION",
+    "ContradictionContractError",
+    "PATCH_EXAMPLE_CONTEXT",
+    "PATCH_REPAIR_VERSION",
+    "PATCH_REPAIR_VERSIONS",
+    "PATCH_SCHEMA_PATH",
+    "PATCH_SCHEMA_PATHS",
+    "PATCH_SCHEMA_V125_PATH",
+    "PROMPT_DIR",
+    "PROMPT_VERSION_PATTERN",
+    "RagJudgePromptError",
+    "load_judge_prompt",
+    "load_prompt_manifest",
+    "resolve_prompt_version",
+]
