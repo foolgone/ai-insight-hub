@@ -1,6 +1,7 @@
 """任务状态变更事件通道（P2-4：Redis Pub/Sub 驱动 SSE，异常时优雅回退轮询）。"""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from loguru import logger
@@ -31,7 +32,7 @@ async def open_task_event_pubsub() -> tuple[Redis, Any] | None:
             socket_connect_timeout=1.0,
         )
         pubsub = client.pubsub()
-        await pubsub.subscribe(TASK_EVENTS_CHANNEL)
+        await asyncio.wait_for(pubsub.subscribe(TASK_EVENTS_CHANNEL), timeout=1.0)
         return client, pubsub
     except Exception as exc:  # noqa: BLE001
         logger.debug("open_task_event_pubsub fallback to polling: {}", exc)
@@ -48,13 +49,12 @@ async def wait_for_task_event(pubsub: Any, timeout: float) -> bool:
 async def close_task_event_pubsub(client: Redis | None, pubsub: Any | None) -> None:
     if pubsub is not None:
         try:
-            await pubsub.unsubscribe(TASK_EVENTS_CHANNEL)
-            await pubsub.aclose()
+            await asyncio.wait_for(pubsub.aclose(), timeout=1.0)
         except Exception:  # noqa: BLE001
             pass
     if client is not None:
         try:
-            await client.aclose()  # type: ignore[attr-defined]
+            await asyncio.wait_for(client.aclose(), timeout=1.0)  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001
             pass
 
