@@ -12,6 +12,11 @@ import { listCleanedData } from '../../api/cleaning'
 import { listQualityResults } from '../../api/quality'
 import { createFaq, listFaq } from '../../api/knowledge'
 import { createReport, listReports } from '../../api/reports'
+import { getDashboardSummary } from '../../api/dashboard'
+
+vi.mock('../../api/dashboard', () => ({
+  getDashboardSummary: vi.fn(),
+}))
 
 vi.mock('../../api/auth', () => ({
   login: vi.fn(),
@@ -112,6 +117,17 @@ describe('页面级集成（F-502）', () => {
     useDatasourceStore.setState({ currentId: 'ds-1' })
 
     login.mockResolvedValue({ user: USER, access_token: 'a', refresh_token: 'r' })
+    getDashboardSummary.mockResolvedValue({
+      counts: { datasources: 1, tasks: 0, knowledge: 0, reports: 0 },
+      quality_distribution: [
+        { key: 'excellent', name: '优秀', value: 0 },
+        { key: 'good', name: '良好', value: 0 },
+        { key: 'fair', name: '合格', value: 0 },
+        { key: 'poor', name: '较差', value: 0 },
+      ],
+      trend: [],
+      recent_tasks: [],
+    })
     listDataSources.mockResolvedValue({
       items: [
         {

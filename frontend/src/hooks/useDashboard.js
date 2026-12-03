@@ -1,117 +1,69 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { format, subDays } from 'date-fns'
-import { useDataSourcesQuery } from './useDataSources'
-import { useTasksQuery } from './useTasks'
-import { useQualityResultsQuery } from './useQuality'
-import { listFaq } from '../api/knowledge'
-import { listReports } from '../api/reports'
+import { getDashboardSummary } from '../api/dashboard'
 import { pollIntervalWithRateLimit } from '../lib/polling'
-import { countQualityLevels } from '../lib/quality'
+import { QUALITY_LEVELS } from '../lib/quality'
 
 const REFRESH_INTERVAL = 30000
 const dashboardPollInterval = query => pollIntervalWithRateLimit(REFRESH_INTERVAL, query)
 
+const EMPTY_QUALITY_DISTRIBUTION = QUALITY_LEVELS.map(level => ({
+  key: level.key,
+  name: level.label,
+  value: 0,
+}))
+
 /**
- * Dashboard 聚合数据（F-301）：4 卡 + 7 天趋势 + 质量分布（D-F21）+ 最近任务。
+ * Dashboard 聚合数据（P2-7）：单请求 GET /api/v1/dashboard/summary，
+ * 返回 4 卡计数、全量 SQL 聚合的质量分布、近 7 天任务趋势与最近任务。
  * @param {string|null|undefined} datasourceId
  */
 export function useDashboard(datasourceId) {
-  const datasourcesQuery = useDataSourcesQuery(
-    { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: dashboardPollInterval }
-  )
-  const tasksQuery = useTasksQuery(
-    { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: dashboardPollInterval }
-  )
-  const qualityQuery = useQualityResultsQuery(
-    datasourceId,
-    { page: 1, limit: 100, sort: '-created_at' },
-    { refetchInterval: dashboardPollInterval }
-  )
-  const faqQuery = useQuery({
-    queryKey: ['dashboard', 'faq', datasourceId],
-    queryFn: () => listFaq(datasourceId, { page: 1, limit: 1 }),
-    enabled: Boolean(datasourceId),
-    refetchInterval: dashboardPollInterval,
-  })
-  const reportsQuery = useQuery({
-    queryKey: ['dashboard', 'reports', datasourceId],
-    queryFn: () => listReports(datasourceId, { page: 1, limit: 1 }),
-    enabled: Boolean(datasourceId),
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard', 'summary', datasourceId ?? null],
+    queryFn: () =>
+      getDashboardSummary({
+        ...(datasourceId ? { datasource_id: datasourceId } : {}),
+        days: 7,
+        recent_limit: 5,
+      }),
     refetchInterval: dashboardPollInterval,
   })
 
-  const stats = useMemo(
-    () => [
-      {
-        key: 'datasources',
-        label: '数据源',
-        value:
-          datasourcesQuery.data?.pagination?.total ?? datasourcesQuery.data?.items?.length ?? 0,
-      },
-      {
-        key: 'tasks',
-        label: '清洗任务',
-        value: tasksQuery.data?.pagination?.total ?? tasksQuery.data?.items?.length ?? 0,
-      },
-      { key: 'knowledge', label: '知识条目', value: faqQuery.data?.pagination?.total ?? 0 },
-      { key: 'reports', label: '报告数', value: reportsQuery.data?.pagination?.total ?? 0 },
-    ],
-    [datasourcesQuery.data, tasksQuery.data, faqQuery.data, reportsQuery.data]
-  )
+  const stats = useMemo(() => {
+    const counts = summaryQuery.data?.counts || {}
+    return [
+      { key: 'datasources', label: '数据源', value: counts.datasources ?? 0 },
+      { key: 'tasks', label: '清洗任务', value: counts.tasks ?? 0 },
+      { key: 'knowledge', label: '知识条目', value: counts.knowledge ?? 0 },
+      { key: 'reports', label: '报告数', value: counts.reports ?? 0 },
+    ]
+  }, [summaryQuery.data])
 
   const qualityDistribution = useMemo(
-    () => countQualityLevels(qualityQuery.data?.items || []),
-    [qualityQuery.data]
+    () => summaryQuery.data?.quality_distribution || EMPTY_QUALITY_DISTRIBUTION,
+    [summaryQuery.data]
   )
 
-  const trendData = useMemo(() => {
-    const items = tasksQuery.data?.items || []
-    return Array.from({ length: 7 }).map((_, index) => {
-      const day = subDays(new Date(), 6 - index)
-      const dateKey = format(day, 'yyyy-MM-dd')
-      const value = items.filter(
-        item => String(item.created_at || '').slice(0, 10) === dateKey
-      ).length
-      return { name: format(day, 'MM-dd'), value }
-    })
-  }, [tasksQuery.data])
+  const trendData = useMemo(
+    () =>
+      (summaryQuery.data?.trend || []).map(item => ({
+        name: item.name,
+        value: item.value ?? 0,
+      })),
+    [summaryQuery.data]
+  )
 
-  const recentTasks = useMemo(() => (tasksQuery.data?.items || []).slice(0, 5), [tasksQuery.data])
-
-  const errors = [
-    datasourcesQuery.error,
-    tasksQuery.error,
-    qualityQuery.error,
-    faqQuery.error,
-    reportsQuery.error,
-  ].filter(Boolean)
-
-  const isLoading =
-    datasourcesQuery.isLoading ||
-    tasksQuery.isLoading ||
-    (Boolean(datasourceId) &&
-      (qualityQuery.isLoading || faqQuery.isLoading || reportsQuery.isLoading))
-
-  const refetch = () =>
-    Promise.all([
-      datasourcesQuery.refetch(),
-      tasksQuery.refetch(),
-      qualityQuery.refetch(),
-      faqQuery.refetch(),
-      reportsQuery.refetch(),
-    ])
+  const recentTasks = useMemo(() => summaryQuery.data?.recent_tasks || [], [summaryQuery.data])
 
   return {
     stats,
     qualityDistribution,
     trendData,
     recentTasks,
-    isLoading,
-    error: errors[0] || null,
-    refetch,
+    isLoading: summaryQuery.isLoading,
+    error: summaryQuery.error || null,
+    refetch: () => summaryQuery.refetch(),
     hasDatasource: Boolean(datasourceId),
   }
 }
