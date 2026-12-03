@@ -7,6 +7,7 @@ from app.api.v1 import (
     audit_logs,
     auth,
     cost,
+    dashboard,
     datasource_types,
     datasources,
     demo,
@@ -37,6 +38,7 @@ router.include_router(qa_datasets.router, prefix="/qa-datasets", tags=["RAG 评�
 router.include_router(rag.router, prefix="/rag", tags=["RAG 评测"])
 router.include_router(rag_evaluations.router, prefix="/rag/evaluations", tags=["RAG 评测"])
 router.include_router(tasks.router, prefix="/tasks", tags=["任务"])
+router.include_router(dashboard.router, prefix="/dashboard", tags=["仪表盘"])
 router.include_router(cost.router, prefix="/cost", tags=["成本"])
 router.include_router(audit_logs.router, prefix="/audit-logs", tags=["审计"])
 router.include_router(demo.router, prefix="/demo", tags=["演示"])
