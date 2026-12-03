@@ -9,15 +9,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_roles
-from app.api.deps import pagination_params
-from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter
+from app.api.deps import pagination_params, require_roles
 from app.composition import executors
 from app.core.database import SessionLocal, get_db
+from app.core.pagination import PaginationParams
 from app.models import Task, User
 from app.schemas.base import Page
 from app.schemas.task import (
@@ -55,11 +52,7 @@ def _task_snapshot(task: Task) -> dict[str, Any]:
 async def _task_snapshots(user: User) -> list[dict[str, Any]]:
     """按用户权限取最近任务快照（platform_admin 看全部，其余只看自己的）。"""
     async with SessionLocal() as session:
-        stmt = select(Task).order_by(Task.created_at.desc()).limit(STREAM_LIMIT)
-        stmt = apply_tenant_filter(stmt, Task, user)
-        if user.role != "platform_admin":
-            stmt = stmt.where(Task.user_id == user.id)
-        rows = list((await session.execute(stmt)).scalars().all())
+        rows = await task_service.list_recent_for_stream(session, user=user, limit=STREAM_LIMIT)
     return [_task_snapshot(row) for row in rows]
 
 

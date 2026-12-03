@@ -5,7 +5,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -27,6 +26,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models import User
+from app.repositories import user as user_repo
 
 
 @dataclass(frozen=True)
@@ -43,8 +43,7 @@ def _now_naive() -> datetime:
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
-    stmt = select(User).where(User.email == email, User.deleted_at.is_(None))
-    return (await session.execute(stmt)).scalar_one_or_none()
+    return await user_repo.get_active_by_email(session, email)
 
 
 async def register(
@@ -58,17 +57,16 @@ async def register(
     if await get_user_by_email(session, email) is not None:
         raise UserEmailExistsError(details={"email": email})
 
-    user = User(
-        tenant_id=DEFAULT_TENANT_ID,
-        email=email,
-        password_hash=hash_password(password),
-        name=name,
-        role="user",
+    return await user_repo.add(
+        session,
+        User(
+            tenant_id=DEFAULT_TENANT_ID,
+            email=email,
+            password_hash=hash_password(password),
+            name=name,
+            role="user",
+        ),
     )
-    session.add(user)
-    await session.flush()
-    await session.refresh(user)
-    return user
 
 
 async def issue_tokens(user: User) -> TokenPair:
@@ -118,7 +116,7 @@ async def refresh(session: AsyncSession, *, refresh_token: str) -> tuple[User, T
     if not await consume_token_once(jti, token_remaining_seconds(payload)):
         raise RefreshTokenInvalidError("Refresh token already rotated or revoked")
 
-    user = await session.get(User, user_id)
+    user = await user_repo.get_by_id(session, user_id)
     if user is None or user.deleted_at is not None or not user.is_active:
         raise RefreshTokenInvalidError("User not available for refresh")
 

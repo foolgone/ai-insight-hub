@@ -1,0 +1,88 @@
+"""任务仓储（``tasks`` 表的数据访问，只负责 SQL，不含状态机/归属规则）。"""
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
+
+from app.core.pagination import PaginationParams
+from app.core.tenancy import apply_tenant_filter
+from app.models import Task, User
+from app.repositories.pagination import paginate
+from app.schemas.base import Pagination
+
+SORTABLE: dict[str, InstrumentedAttribute] = {
+    "created_at": Task.created_at,
+    "status": Task.status,
+}
+
+
+async def get_by_id(session: AsyncSession, task_id: uuid.UUID) -> Task | None:
+    return await session.get(Task, task_id)
+
+
+async def get_by_ids(session: AsyncSession, task_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Task]:
+    ids = list(task_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(select(Task).where(Task.id.in_(ids)))
+    return {task.id: task for task in rows.scalars().all()}
+
+
+async def list_tasks(
+    session: AsyncSession,
+    *,
+    user: User,
+    params: PaginationParams,
+    datasource_id: uuid.UUID | None = None,
+    task_type: str | None = None,
+    status: str | None = None,
+) -> tuple[list[Task], Pagination]:
+    stmt = select(Task)
+    stmt = apply_tenant_filter(stmt, Task, user)
+    if user.role != "platform_admin":
+        stmt = stmt.where(Task.user_id == user.id)
+    if datasource_id is not None:
+        stmt = stmt.where(Task.datasource_id == datasource_id)
+    if task_type:
+        stmt = stmt.where(Task.task_type == task_type)
+    if status:
+        stmt = stmt.where(Task.status == status)
+    return await paginate(session, stmt, params, sortable=SORTABLE)
+
+
+async def list_recent_for_stream(
+    session: AsyncSession, *, user: User, limit: int = 50
+) -> list[Task]:
+    """SSE 进度流查询最近任务快照（platform_admin 看全部，其余仅本人）。"""
+    stmt = select(Task).order_by(Task.created_at.desc(), Task.id.asc()).limit(limit)
+    stmt = apply_tenant_filter(stmt, Task, user)
+    if user.role != "platform_admin":
+        stmt = stmt.where(Task.user_id == user.id)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def find_latest_for_report(session: AsyncSession, report_id: uuid.UUID) -> Task | None:
+    """按 ``task.params.report_id`` 找报告对应的最新任务。"""
+    return await session.scalar(
+        select(Task)
+        .where(
+            Task.task_type == "report",
+            Task.params["report_id"].astext == str(report_id),
+        )
+        .order_by(Task.created_at.desc())
+        .limit(1)
+    )
+
+
+__all__ = [
+    "SORTABLE",
+    "find_latest_for_report",
+    "get_by_id",
+    "get_by_ids",
+    "list_recent_for_stream",
+    "list_tasks",
+]

@@ -9,7 +9,6 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import pagination_params, require_llm_credential, require_roles
@@ -28,6 +27,7 @@ from app.schemas.rag_evaluation import (
     RagEvaluationSummary,
 )
 from app.services import rag_evaluation_service as service
+from app.services import task_service
 
 router = APIRouter()
 
@@ -39,10 +39,7 @@ async def _tasks_by_id(
     session: AsyncSession, runs: list[RagEvaluationRun]
 ) -> dict[uuid.UUID, Task]:
     ids = [run.task_id for run in runs if run.task_id is not None]
-    if not ids:
-        return {}
-    rows = await session.execute(select(Task).where(Task.id.in_(ids)))
-    return {task.id: task for task in rows.scalars().all()}
+    return await task_service.get_by_ids(session, ids)
 
 
 def _run_read(run: RagEvaluationRun, task: Task | None) -> RagEvaluationRunRead:
