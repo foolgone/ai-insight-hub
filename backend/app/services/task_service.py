@@ -2,35 +2,29 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 
 from loguru import logger
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
 
-from app.core.ownership import assert_owner
-from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter, require_tenant
-from app.repositories.pagination import paginate
 from app.application import task_control
 from app.core.exceptions import (
     TaskNotCancellableError,
     TaskNotFoundError,
     TaskNotRetryableError,
 )
+from app.core.ownership import assert_owner
+from app.core.pagination import PaginationParams
+from app.core.tenancy import require_tenant
 from app.models import Report, Task, User
+from app.repositories import task as task_repo
 from app.schemas.base import Pagination
 
 #: 重新入队的回调（由 API 层注入组合根实现，service 不依赖 Celery）
 DispatchFn = Callable[[AsyncSession, Task], Awaitable[str]]
 
 CANCELLABLE_STATUSES = {"pending", "running"}
-_SORTABLE: dict[str, InstrumentedAttribute] = {
-    "created_at": Task.created_at,
-    "status": Task.status,
-}
 
 
 def _now_naive() -> datetime:
@@ -38,12 +32,24 @@ def _now_naive() -> datetime:
 
 
 async def _get_or_404(session: AsyncSession, task_id: uuid.UUID, user: User) -> Task:
-    task = await session.get(Task, task_id)
+    task = await task_repo.get_by_id(session, task_id)
     if task is None:
         raise TaskNotFoundError(details={"task_id": str(task_id)})
     require_tenant(task, user, TaskNotFoundError)
     assert_owner(task.user_id, user)
     return task
+
+
+async def get_by_ids(session: AsyncSession, task_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Task]:
+    """按 ID 批量查任务（用于 RAG 评测等聚合视图补充任务状态）。"""
+    return await task_repo.get_by_ids(session, task_ids)
+
+
+async def list_recent_for_stream(
+    session: AsyncSession, *, user: User, limit: int = 50
+) -> list[Task]:
+    """SSE 进度流查询最近任务快照。"""
+    return await task_repo.list_recent_for_stream(session, user=user, limit=limit)
 
 
 async def list_tasks(
@@ -55,17 +61,14 @@ async def list_tasks(
     task_type: str | None = None,
     status: str | None = None,
 ) -> tuple[list[Task], Pagination]:
-    stmt = select(Task)
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
-        stmt = stmt.where(Task.user_id == user.id)
-    if datasource_id is not None:
-        stmt = stmt.where(Task.datasource_id == datasource_id)
-    if task_type:
-        stmt = stmt.where(Task.task_type == task_type)
-    if status:
-        stmt = stmt.where(Task.status == status)
-    return await paginate(session, stmt, params, sortable=_SORTABLE)
+    return await task_repo.list_tasks(
+        session,
+        user=user,
+        params=params,
+        datasource_id=datasource_id,
+        task_type=task_type,
+        status=status,
+    )
 
 
 async def get(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Task:
@@ -174,4 +177,13 @@ async def retry(
     return task
 
 
-__all__ = ["CANCELLABLE_STATUSES", "cancel", "get", "is_cancelled", "list_tasks", "retry"]
+__all__ = [
+    "CANCELLABLE_STATUSES",
+    "cancel",
+    "get",
+    "get_by_ids",
+    "is_cancelled",
+    "list_recent_for_stream",
+    "list_tasks",
+    "retry",
+]

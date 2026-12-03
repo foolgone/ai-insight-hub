@@ -103,10 +103,14 @@ jobs:
         run: mypy app
       - name: 分层依赖约束（import-linter）
         run: lint-imports
-      - name: 写路径约束（api/application 不得直接写库）
+      - name: 写路径与 API SQL 约束（api/application 不得直接写库，api 不得直写 select）
         run: |
           if grep -rn "session\.add(\|session\.delete(" app/api app/application; then
             echo "::error::api/application 层不得直接 session.add/delete，请改用 app.repositories"
+            exit 1
+          fi
+          if grep -rnE "from sqlalchemy import.*\bselect\b|sqlalchemy\.select\(" app/api; then
+            echo "::error::api 层不得直接 import 或调用 sqlalchemy.select，请下沉到 app.repositories / app.services"
             exit 1
           fi
 

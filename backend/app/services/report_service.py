@@ -27,9 +27,10 @@ if TYPE_CHECKING:
 
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter, require_tenant, tenant_id_for_write
-from app.repositories.pagination import paginate
+from app.core.tenancy import require_tenant, tenant_id_for_write
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import report as report_repo
+from app.repositories import task as task_repo
 from app.core.exceptions import (
     DataSourceNotFoundError,
     RagEvaluationNotFoundError,
@@ -55,7 +56,6 @@ MEDIA_TYPES = {
     "pdf": "application/pdf",
 }
 EXTENSIONS = {"markdown": "md", "excel": "xlsx", "pdf": "pdf"}
-_SORTABLE = {"created_at": Report.created_at, "completed_at": Report.completed_at}
 
 
 def _now_naive() -> datetime:
@@ -70,15 +70,7 @@ def _build_agent() -> ReportGenerationAgent:  # 允许测试 monkeypatch
 
 async def _report_task(session: AsyncSession, report_id: uuid.UUID) -> Task | None:
     """按 ``task.params.report_id`` 找报告对应的任务（兼容改造前无任务的历史报告）。"""
-    return await session.scalar(
-        select(Task)
-        .where(
-            Task.task_type == "report",
-            Task.params["report_id"].astext == str(report_id),
-        )
-        .order_by(Task.created_at.desc())
-        .limit(1)
-    )
+    return await task_repo.find_latest_for_report(session, report_id)
 
 
 # --------------------------------------------------------------------------- 数据聚合
@@ -685,17 +677,18 @@ async def list_reports(
     status: str | None = None,
 ) -> tuple[list[Report], Any]:
     await _datasource_or_404(session, datasource_id, user)
-    stmt = select(Report).where(Report.datasource_id == datasource_id)
-    stmt = apply_tenant_filter(stmt, Report, user)
-    if report_type:
-        stmt = stmt.where(Report.report_type == report_type)
-    if status:
-        stmt = stmt.where(Report.status == status)
-    return await paginate(session, stmt, params, sortable=_SORTABLE)
+    return await report_repo.list_reports(
+        session,
+        user=user,
+        datasource_id=datasource_id,
+        params=params,
+        report_type=report_type,
+        status=status,
+    )
 
 
 async def _report_or_404(session: AsyncSession, report_id: uuid.UUID, user: User) -> Report:
-    report = await session.get(Report, report_id)
+    report = await report_repo.get_by_id(session, report_id)
     if report is None:
         raise ReportNotFoundError(details={"report_id": str(report_id)})
     require_tenant(report, user, ReportNotFoundError)
@@ -727,8 +720,7 @@ async def download_report(
 
 async def delete_report(session: AsyncSession, *, user: User, report_id: uuid.UUID) -> None:
     report = await _report_or_404(session, report_id, user)
-    await session.delete(report)
-    await session.flush()
+    await report_repo.delete(session, report)
 
 
 __all__ = [
