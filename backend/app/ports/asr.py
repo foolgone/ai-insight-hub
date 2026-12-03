@@ -72,6 +72,10 @@ class Transcript:
         }
 
 
+class MediaCancelledError(Exception):
+    """媒体转写任务在切片处理过程中被取消（P2-4）。"""
+
+
 @runtime_checkable
 class TranscriberPort(Protocol):
     """转写接口。
@@ -85,12 +89,14 @@ class TranscriberPort(Protocol):
         asr: AsrConfig,
         *,
         progress: Callable[[str], Awaitable[None]] | None = None,
+        should_cancel: Callable[[], Awaitable[bool]] | None = None,
     ) -> Transcript:
         ...
 
 
 __all__ = [
     "AsrConfig",
+    "MediaCancelledError",
     "PROTOCOL_CHAT_AUDIO",
     "PROTOCOL_TRANSCRIPTIONS",
     "Transcript",

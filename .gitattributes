@@ -3,6 +3,9 @@
 # 且 tar 打包部署会把 CRLF 一起带到服务器，所以这里强制 LF。
 *.sh text eol=lf
 
+# P3：Prompt 资产与 Agent 代码统一 LF，避免 Windows CRLF 导致 SHA-256 单测误报。
+backend/app/agents/** text eol=lf
+
 # M1-D-6 单案例证据：ledger / raw results / analysis / report 的 SHA 需要逐字节可复现。
 docs/repair/phase3e/m1d6-single-case-ledger.jsonl text eol=lf
 docs/repair/phase3e/m1d6-single-case-results.json text eol=lf

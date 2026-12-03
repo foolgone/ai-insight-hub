@@ -11,6 +11,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.task_events import publish_task_event
+
 __all__ = [
     "commit_and_dispatch",
     "enqueue_clean",
@@ -56,6 +58,7 @@ async def commit_and_dispatch(
     await session.refresh(task)
     for extra in extra_targets:
         await session.refresh(extra)
+    await publish_task_event(str(task.id))
     return task
 
 

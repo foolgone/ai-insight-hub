@@ -24,7 +24,7 @@ import httpx
 from loguru import logger
 
 from app.core.config import settings
-from app.ports.asr import Transcript
+from app.ports.asr import MediaCancelledError, Transcript
 from app.services import storage_service
 from app.services.asr_service import (
     PROTOCOL_CHAT_AUDIO,
@@ -377,6 +377,7 @@ async def _transcribe_track(
     *,
     speaker: str | None,
     progress: Callable[[str], Awaitable[None]] | None,
+    should_cancel: Callable[[], Awaitable[bool]] | None = None,
 ) -> tuple[AsrResult, int]:
     chunks = await chunk_audio(path, _chunk_seconds(config.effective_protocol))
     all_segments: list[AsrSegment] = []
@@ -386,6 +387,8 @@ async def _transcribe_track(
     cost = 0.0
 
     for index, (chunk_path, offset) in enumerate(chunks, start=1):
+        if should_cancel is not None and await should_cancel():
+            raise MediaCancelledError(f"媒体转写已取消（第 {index}/{len(chunks)} 片前中止）")
         if progress is not None:
             await progress(f"parsing asr {index}/{len(chunks)}")
         result = await _transcribe_file(chunk_path, config, offset=offset)
@@ -498,6 +501,7 @@ async def transcribe_media(
     asr: AsrConfig,
     *,
     progress: Callable[[str], Awaitable[None]] | None = None,
+    should_cancel: Callable[[], Awaitable[bool]] | None = None,
 ) -> Transcript:
     """下载媒体 → 抽音轨/拆声道 → ASR → 返回类型化的 ``Transcript``。
 
@@ -537,10 +541,10 @@ async def transcribe_media(
             await extract_audio(input_path, left_path, channel="L")
             await extract_audio(input_path, right_path, channel="R")
             left_result, left_chunks = await _transcribe_track(
-                left_path, asr, speaker="L", progress=progress
+                left_path, asr, speaker="L", progress=progress, should_cancel=should_cancel
             )
             right_result, right_chunks = await _transcribe_track(
-                right_path, asr, speaker="R", progress=progress
+                right_path, asr, speaker="R", progress=progress, should_cancel=should_cancel
             )
             records = _pair_dialogues(
                 left_result.segments,
@@ -563,7 +567,7 @@ async def transcribe_media(
             mono_path = root / "mono.mp3"
             await extract_audio(input_path, mono_path)
             mono_result, chunks = await _transcribe_track(
-                mono_path, asr, speaker=None, progress=progress
+                mono_path, asr, speaker=None, progress=progress, should_cancel=should_cancel
             )
             records = _mono_records(
                 mono_result,
@@ -614,6 +618,7 @@ async def transcribe_media(
 
 __all__ = [
     "AsrRequestError",
+    "MediaCancelledError",
     "MediaDecodeError",
     "MediaError",
     "transcribe_media",
