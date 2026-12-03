@@ -10,6 +10,11 @@ import { listQualityResults } from './api/quality'
 import { listFaq } from './api/knowledge'
 import { listReports } from './api/reports'
 import { listQaDatasets } from './api/qaDatasets'
+import { getDashboardSummary } from './api/dashboard'
+
+vi.mock('./api/dashboard', () => ({
+  getDashboardSummary: vi.fn(),
+}))
 
 vi.mock('./api/datasources', () => ({
   listDataSources: vi.fn(),
@@ -75,6 +80,17 @@ function renderAt(path) {
 
 describe('AppRoutes', () => {
   beforeEach(() => {
+    getDashboardSummary.mockResolvedValue({
+      counts: { datasources: 0, tasks: 0, knowledge: 0, reports: 0 },
+      quality_distribution: [
+        { key: 'excellent', name: '优秀', value: 0 },
+        { key: 'good', name: '良好', value: 0 },
+        { key: 'fair', name: '合格', value: 0 },
+        { key: 'poor', name: '较差', value: 0 },
+      ],
+      trend: [],
+      recent_tasks: [],
+    })
     listDataSources.mockResolvedValue({
       items: [],
       pagination: { page: 1, limit: 100, total: 0, pages: 0 },

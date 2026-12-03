@@ -11,6 +11,9 @@ export const endpoints = {
     logout: '/auth/logout',
     register: '/auth/register',
   },
+  dashboard: {
+    summary: '/dashboard/summary',
+  },
   users: {
     me: '/users/me',
     password: '/users/me/password',

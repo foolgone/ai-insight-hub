@@ -5,11 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Dashboard from './index'
 import { seedDemoData } from '../../api/demo'
-import { listDataSources } from '../../api/datasources'
-import { listTasks } from '../../api/tasks'
-import { listQualityResults } from '../../api/quality'
-import { listFaq } from '../../api/knowledge'
-import { listReports } from '../../api/reports'
+import { getDashboardSummary } from '../../api/dashboard'
 import { useAuthStore } from '../../stores/authStore'
 import { useDatasourceStore } from '../../stores/datasourceStore'
 
@@ -18,40 +14,8 @@ vi.mock('../../api/demo', () => ({
   resetDemoData: vi.fn(),
 }))
 
-vi.mock('../../api/datasources', () => ({
-  listDataSources: vi.fn(),
-  getDataSource: vi.fn(),
-  createDataSource: vi.fn(),
-  updateDataSource: vi.fn(),
-  deleteDataSource: vi.fn(),
-  uploadDataSourceFile: vi.fn(),
-}))
-vi.mock('../../api/tasks', () => ({
-  listTasks: vi.fn(),
-  getTask: vi.fn(),
-  cancelTask: vi.fn(),
-  retryTask: vi.fn(),
-}))
-vi.mock('../../api/quality', () => ({
-  triggerQuality: vi.fn(),
-  listQualityResults: vi.fn(),
-  reviewQuality: vi.fn(),
-}))
-vi.mock('../../api/knowledge', () => ({
-  listFaq: vi.fn(),
-  searchKnowledge: vi.fn(),
-  listGaps: vi.fn(),
-  extractKnowledge: vi.fn(),
-  createFaq: vi.fn(),
-  updateFaq: vi.fn(),
-  deleteFaq: vi.fn(),
-}))
-vi.mock('../../api/reports', () => ({
-  listReports: vi.fn(),
-  createReport: vi.fn(),
-  getReport: vi.fn(),
-  deleteReport: vi.fn(),
-  downloadReport: vi.fn(),
+vi.mock('../../api/dashboard', () => ({
+  getDashboardSummary: vi.fn(),
 }))
 vi.mock('../../api/cost', () => ({
   getCostSummary: vi.fn().mockResolvedValue({
@@ -88,12 +52,16 @@ describe('DashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useDatasourceStore.setState({ currentId: 'ds-1' })
-    listDataSources.mockResolvedValue({
-      items: [{ id: 'ds-1' }],
-      pagination: { total: 3 },
-    })
-    listTasks.mockResolvedValue({
-      items: [
+    getDashboardSummary.mockResolvedValue({
+      counts: { datasources: 3, tasks: 9, knowledge: 7, reports: 2 },
+      quality_distribution: [
+        { key: 'excellent', name: '优秀', value: 0 },
+        { key: 'good', name: '良好', value: 1 },
+        { key: 'fair', name: '合格', value: 0 },
+        { key: 'poor', name: '较差', value: 0 },
+      ],
+      trend: [{ date: '2026-12-03', name: '12-03', value: 1 }],
+      recent_tasks: [
         {
           id: 'task-1234-abcd',
           task_type: 'clean',
@@ -101,14 +69,7 @@ describe('DashboardPage', () => {
           created_at: new Date().toISOString(),
         },
       ],
-      pagination: { total: 9 },
     })
-    listQualityResults.mockResolvedValue({
-      items: [{ id: 'q1', overall_score: 85 }],
-      pagination: { total: 1 },
-    })
-    listFaq.mockResolvedValue({ items: [], pagination: { total: 7 } })
-    listReports.mockResolvedValue({ items: [], pagination: { total: 2 } })
   })
 
   afterEach(() => {
