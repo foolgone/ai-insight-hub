@@ -50,6 +50,7 @@ class RagEvaluationRun(Base):
         ),
         Index("uk_rag_evaluation_runs_task_id", "task_id", unique=True),
         Index("idx_rag_evaluation_runs_user_created", "user_id", "created_at"),
+        Index("idx_rag_evaluation_runs_dataset_id", "dataset_id"),
         Index("idx_rag_evaluation_runs_dataset_version", "dataset_version_id"),
         Index("idx_rag_evaluation_runs_status", "status"),
         Index("idx_rag_evaluation_runs_parent", "parent_run_id"),
