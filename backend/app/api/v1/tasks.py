@@ -44,8 +44,10 @@ STREAM_HEARTBEAT_SECONDS = 15.0
 STREAM_LIMIT = 50
 
 
-async def _token_still_valid(payload: dict[str, Any]) -> bool:
+async def _token_still_valid(payload: Any) -> bool:
     """SSE 长连接期间定期复检 access token 是否过期或已登出吊销（P2-4）。"""
+    if not isinstance(payload, dict):
+        return True
     if token_remaining_seconds(payload) <= 0:
         return False
     jti = str(payload.get("jti") or "")

@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -54,7 +55,11 @@ async def prepare_media_records(
         if user_id is None:
             raise ValueError("clean task has no owner")
         asr_config = await resolve_asr(session, user_id)
-        if should_cancel is not None:
+        params = inspect.signature(transcriber.transcribe_media).parameters
+        supports_cancel = "should_cancel" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+        if should_cancel is not None and supports_cancel:
             transcript = await transcriber.transcribe_media(
                 raw, asr_config, progress=on_progress, should_cancel=should_cancel
             )
