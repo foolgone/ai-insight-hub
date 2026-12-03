@@ -182,7 +182,7 @@ def save_upload_from_path(
             logger.warning("MinIO 不可用，回退本地存储：{}", exc)
 
     root = Path(settings.STORAGE_LOCAL_DIR).resolve()
-    target = root / object_name
+    target = _safe_local_path(root, object_name)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(path), str(target))
     logger.info("upload stored backend=local object={} size={}", object_name, file_size)
@@ -203,7 +203,8 @@ def read_upload(object_name: str, *, backend: str | None = None) -> bytes:
       本地不存在则读 MinIO（对象当初成功写入了 MinIO）。
     """
     selected = (backend or settings.STORAGE_BACKEND or "auto").lower()
-    local_path = Path(settings.STORAGE_LOCAL_DIR).resolve() / object_name
+    root = Path(settings.STORAGE_LOCAL_DIR).resolve()
+    local_path = _safe_local_path(root, object_name)
 
     if selected == "local" or (selected == "auto" and local_path.is_file()):
         return local_path.read_bytes()
@@ -216,6 +217,27 @@ def read_upload(object_name: str, *, backend: str | None = None) -> bytes:
         finally:
             response.close()
             response.release_conn()
+
+    raise FileNotFoundError(f"存储对象不存在：{object_name}")
+
+
+def download_to_path(object_name: str, dest: Path, *, backend: str | None = None) -> Path:
+    """流式落盘到 ``dest``（P2-4）：避免大音视频整文件读入内存。"""
+    selected = (backend or settings.STORAGE_BACKEND or "auto").lower()
+    root = Path(settings.STORAGE_LOCAL_DIR).resolve()
+    local_path = _safe_local_path(root, object_name)
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if selected == "local" or (selected == "auto" and local_path.is_file()):
+        if not local_path.is_file():
+            raise FileNotFoundError(f"存储对象不存在：{object_name}")
+        shutil.copyfile(local_path, dest)
+        return dest
+
+    if selected in ("minio", "auto"):
+        bucket = settings.MINIO_BUCKET_UPLOADS
+        _minio_client().fget_object(bucket, object_name, str(dest))
+        return dest
 
     raise FileNotFoundError(f"存储对象不存在：{object_name}")
 
@@ -260,6 +282,7 @@ def read_bytes(object_name: str, *, backend: str | None = None) -> bytes:
 
 __all__ = [
     "StoredFile",
+    "download_to_path",
     "read_bytes",
     "read_upload",
     "save_bytes",

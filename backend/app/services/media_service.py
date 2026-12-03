@@ -513,12 +513,12 @@ async def transcribe_media(
         root = Path(tmp)
         suffix = Path(filename).suffix or ".bin"
         input_path = root / f"input{suffix}"
-        content = await asyncio.to_thread(
-            storage_service.read_upload,
+        await asyncio.to_thread(
+            storage_service.download_to_path,
             object_name,
+            input_path,
             backend=file_info.get("storage_backend"),
         )
-        input_path.write_bytes(content)
 
         info = await probe(input_path)
         if info.duration <= 0:
