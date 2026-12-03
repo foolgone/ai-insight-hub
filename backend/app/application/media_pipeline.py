@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -18,11 +19,12 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RawData
-from app.ports.asr import AsrConfig, TranscriberPort
+from app.ports.asr import AsrConfig, MediaCancelledError, TranscriberPort
 
 __all__ = ["prepare_media_records"]
 
 ProgressCallback = Callable[[str], Awaitable[None]]
+CancelCheck = Callable[[], Awaitable[bool]]
 #: 解析「当前用户的 ASR 配置」；由调用方注入（application 不依赖 services）
 AsrResolver = Callable[[AsyncSession, uuid.UUID], Awaitable[AsrConfig]]
 
@@ -35,6 +37,7 @@ async def prepare_media_records(
     transcriber: TranscriberPort,
     resolve_asr: AsrResolver,
     on_progress: ProgressCallback | None = None,
+    should_cancel: CancelCheck | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """确保媒体 raw 已完成转写，返回 ``(records, asr 摘要)``。
 
@@ -52,7 +55,18 @@ async def prepare_media_records(
         if user_id is None:
             raise ValueError("clean task has no owner")
         asr_config = await resolve_asr(session, user_id)
-        transcript = await transcriber.transcribe_media(raw, asr_config, progress=on_progress)
+        params = inspect.signature(transcriber.transcribe_media).parameters
+        supports_cancel = "should_cancel" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+        if should_cancel is not None and supports_cancel:
+            transcript = await transcriber.transcribe_media(
+                raw, asr_config, progress=on_progress, should_cancel=should_cancel
+            )
+        else:
+            transcript = await transcriber.transcribe_media(raw, asr_config, progress=on_progress)
+    except MediaCancelledError:
+        raise
     except Exception:
         raw.status = "failed"
         raise

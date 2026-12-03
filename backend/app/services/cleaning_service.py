@@ -474,14 +474,22 @@ async def _execute_clean(
                     task.progress = min(40, (task.progress or 10) + 3)
                     await session.flush()
 
-                records, asr_result = await media_pipeline.prepare_media_records(
-                    raw,
-                    session=session,
-                    user_id=task.user_id,
-                    transcriber=media_service,
-                    resolve_asr=asr_service.resolve_for_user,
-                    on_progress=_report,
-                )
+                async def _should_cancel() -> bool:
+                    return await task_control.is_cancelled(session, task.id)
+
+                try:
+                    records, asr_result = await media_pipeline.prepare_media_records(
+                        raw,
+                        session=session,
+                        user_id=task.user_id,
+                        transcriber=media_service,
+                        resolve_asr=asr_service.resolve_for_user,
+                        on_progress=_report,
+                        should_cancel=_should_cancel,
+                    )
+                except media_service.MediaCancelledError:
+                    await session.refresh(task)
+                    break
                 if asr_result:
                     asr_summary = asr_result
 

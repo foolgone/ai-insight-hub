@@ -16,6 +16,7 @@ from app.core.exceptions import (
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.task_events import publish_task_event
 from app.core.tenancy import require_tenant
 from app.models import Report, Task, User
 from app.repositories import task as task_repo
@@ -132,6 +133,7 @@ async def cancel(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Ta
     )
     await session.flush()
     await session.refresh(task)
+    await publish_task_event(str(task.id))
     return task
 
 
@@ -174,6 +176,7 @@ async def retry(
         raise
     await session.commit()
     await session.refresh(task)
+    await publish_task_event(str(task.id))
     return task
 
 

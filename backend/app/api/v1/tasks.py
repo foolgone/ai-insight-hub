@@ -11,10 +11,17 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_roles
+from app.api.deps import get_token_payload, pagination_params, require_roles
 from app.composition import executors
 from app.core.database import SessionLocal, get_db
 from app.core.pagination import PaginationParams
+from app.core.redis import is_token_blacklisted
+from app.core.security import token_remaining_seconds
+from app.core.task_events import (
+    close_task_event_pubsub,
+    open_task_event_pubsub,
+    wait_for_task_event,
+)
 from app.models import Task, User
 from app.schemas.base import Page
 from app.schemas.task import (
@@ -30,10 +37,26 @@ router = APIRouter()
 READ_ROLES = ("platform_admin", "tenant_admin", "user", "viewer")
 WRITE_ROLES = ("platform_admin", "tenant_admin", "user")
 
-# SSE 参数：服务端 1s 轮询快照、变化即推；15s 心跳保活
+# SSE 参数：优先 Redis Pub/Sub 唤醒（空闲 5s 兜底），Redis 不可用时回退 1s 轮询；15s 心跳保活
 STREAM_POLL_SECONDS = 1.0
+STREAM_EVENT_WAIT_SECONDS = 5.0
 STREAM_HEARTBEAT_SECONDS = 15.0
 STREAM_LIMIT = 50
+
+
+async def _token_still_valid(payload: Any) -> bool:
+    """SSE 长连接期间定期复检 access token 是否过期或已登出吊销（P2-4）。"""
+    if not isinstance(payload, dict):
+        return True
+    if token_remaining_seconds(payload) <= 0:
+        return False
+    jti = str(payload.get("jti") or "")
+    if not jti:
+        return True
+    try:
+        return not await is_token_blacklisted(jti)
+    except Exception:  # noqa: BLE001 - Redis 抖动时 Fail-Open 不误踢在线连接
+        return True
 
 
 def _task_snapshot(task: Task) -> dict[str, Any]:
@@ -92,34 +115,47 @@ async def list_tasks(
 async def stream_tasks(
     request: Request,
     user: User = Depends(require_roles(*READ_ROLES)),
+    token_payload: dict[str, Any] = Depends(get_token_payload),
 ) -> StreamingResponse:
-    """SSE 推送任务状态快照：变化即推、15s 心跳、断线由客户端重连。
-
-    说明（MVP）：服务端 1s 查询一次快照，不依赖 Redis pub/sub；
-    单连接 1 QPS、连接期间不持有数据库会话；后续可替换为事件驱动实现。
-    """
+    """SSE 推送任务状态快照：Redis Pub/Sub 事件驱动 + 降级轮询 + Token 定期复检。"""
 
     async def event_stream() -> AsyncIterator[str]:
         last_payload: str | None = None
         idle_seconds = 0.0
-        while True:
-            if await request.is_disconnected():
-                break
-            try:
-                items = await _task_snapshots(user)
-                payload = json.dumps({"items": items}, ensure_ascii=False)
-            except Exception:  # noqa: BLE001 - 单次查询失败不中断推送
-                payload = last_payload or '{"items": []}'
-            if payload != last_payload:
-                yield f"event: tasks\ndata: {payload}\n\n"
-                last_payload = payload
-                idle_seconds = 0.0
-            else:
-                idle_seconds += STREAM_POLL_SECONDS
-                if idle_seconds >= STREAM_HEARTBEAT_SECONDS:
-                    yield ": keep-alive\n\n"
+        sub = await open_task_event_pubsub()
+        client, pubsub = sub if sub is not None else (None, None)
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                if not await _token_still_valid(token_payload):
+                    break
+                try:
+                    items = await _task_snapshots(user)
+                    payload = json.dumps({"items": items}, ensure_ascii=False)
+                except Exception:  # noqa: BLE001 - 单次查询失败不中断推送
+                    payload = last_payload or '{"items": []}'
+                if payload != last_payload:
+                    yield f"event: tasks\ndata: {payload}\n\n"
+                    last_payload = payload
                     idle_seconds = 0.0
-            await asyncio.sleep(STREAM_POLL_SECONDS)
+                else:
+                    step = STREAM_EVENT_WAIT_SECONDS if pubsub is not None else STREAM_POLL_SECONDS
+                    idle_seconds += step
+                    if idle_seconds >= STREAM_HEARTBEAT_SECONDS:
+                        yield ": keep-alive\n\n"
+                        idle_seconds = 0.0
+                if pubsub is not None:
+                    try:
+                        await wait_for_task_event(pubsub, STREAM_EVENT_WAIT_SECONDS)
+                    except Exception:  # noqa: BLE001 - 订阅异常回退轮询
+                        await close_task_event_pubsub(client, pubsub)
+                        client, pubsub = None, None
+                        await asyncio.sleep(STREAM_POLL_SECONDS)
+                else:
+                    await asyncio.sleep(STREAM_POLL_SECONDS)
+        finally:
+            await close_task_event_pubsub(client, pubsub)
 
     return StreamingResponse(
         event_stream(),

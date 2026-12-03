@@ -81,10 +81,13 @@ jobs:
       - name: 准备测试库扩展
         run: |
           PGPASSWORD=dev_password psql -h localhost -U aiinsight -d aiinsight_test -f scripts/init_db.sql
-      - name: 执行数据库迁移
+      - name: 执行数据库迁移（含最新迁移可回滚校验）
         env:
           DATABASE_URL: postgresql://aiinsight:dev_password@localhost:5432/aiinsight_test
-        run: alembic upgrade head
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
       - name: 单元测试 + 覆盖率（阈值 80%）
         env:
           DATABASE_URL: postgresql://aiinsight:dev_password@localhost:5432/aiinsight_test
