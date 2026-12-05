@@ -11,6 +11,10 @@ export function lazyWithPreload(factory) {
 }
 
 export const Login = lazyWithPreload(() => import('../pages/Login'))
+export const Register = lazyWithPreload(() => import('../pages/Register'))
+export const ForgotPassword = lazyWithPreload(() => import('../pages/ForgotPassword'))
+export const AuthCallback = lazyWithPreload(() => import('../pages/AuthCallback'))
+export const Settings = lazyWithPreload(() => import('../pages/Settings'))
 export const Dashboard = lazyWithPreload(() => import('../pages/Dashboard'))
 export const DataSources = lazyWithPreload(() => import('../pages/DataSources'))
 export const DataCleaning = lazyWithPreload(() => import('../pages/DataCleaning'))
@@ -46,6 +50,7 @@ const ROUTE_COMPONENTS = [
   KnowledgeBase,
   Reports,
   AuditLogs,
+  Settings,
   NotFound,
 ]
 

@@ -22,6 +22,8 @@ vi.mock('../../api/auth', () => ({
   login: vi.fn(),
   logout: vi.fn(),
   fetchCurrentUser: vi.fn(),
+  fetchOAuthProviders: vi.fn().mockResolvedValue({ providers: [] }),
+  getOAuthAuthorizeUrl: provider => `/api/v1/auth/oauth/${provider}/authorize`,
 }))
 vi.mock('../../api/datasources', () => ({
   listDataSources: vi.fn(),

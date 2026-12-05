@@ -6,9 +6,11 @@ import { AppLayout } from './components/layout/AppLayout'
 import { PageLoading } from './components/common/PageLoading'
 import {
   AuditLogs,
+  AuthCallback,
   Dashboard,
   DataCleaning,
   DataSources,
+  ForgotPassword,
   Insights,
   KnowledgeBase,
   Login,
@@ -20,7 +22,9 @@ import {
   RagEvaluationCompare,
   RagEvaluationDetail,
   RagEvaluations,
+  Register,
   Reports,
+  Settings,
 } from './lib/routeComponents'
 
 /** 路由表（D-F06 / §7.1）：8 个业务路由 + 404。 */
@@ -36,7 +40,10 @@ export function AppRoutes() {
       <Routes>
         <Route element={<PublicOnlyRoute />}>
           <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
         </Route>
+        <Route path="/auth/callback" element={<AuthCallback />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
@@ -57,6 +64,7 @@ export function AppRoutes() {
             <Route path="knowledge-base" element={<KnowledgeBase />} />
             <Route path="reports" element={<Reports />} />
             <Route path="audit-logs" element={<AuditLogs />} />
+            <Route path="settings" element={<Settings />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />
