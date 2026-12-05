@@ -30,6 +30,8 @@ BUSINESS_CODES = {
     "AUTH_INVALID_CREDENTIALS",
     "AUTH_TOKEN_EXPIRED",
     "AUTH_REFRESH_TOKEN_INVALID",
+    "EMAIL_CODE_INVALID",
+    "EMAIL_SEND_FAILED",
     "AUTH_FORBIDDEN",
     "USER_NOT_FOUND",
     "USER_EMAIL_EXISTS",
@@ -81,12 +83,25 @@ def test_business_codes_match_api_design_exactly() -> None:
     assert {code.value for code in ErrorCode} == BUSINESS_CODES
     # API §12.2 原定 28 条 + BYOK 扩展 5 条（LLM 3 + ASR 2）+ 类型字典 3 条 + 盲区台账 1 条
     # + RAG 评测数据集 4 条（迁移 019）+ RAG Trace 1 条（迁移 020）+ RAG 批量评测 3 条（迁移 021）
-    assert len(ErrorCode) == 42
+    assert len(ErrorCode) == 44
 
 
 def test_error_status_covers_all_business_codes() -> None:
     assert set(ERROR_STATUS) == set(ErrorCode)
-    assert set(ERROR_STATUS.values()) <= {400, 401, 403, 404, 409, 413, 415, 422, 428, 429, 500}
+    assert set(ERROR_STATUS.values()) <= {
+        400,
+        401,
+        403,
+        404,
+        409,
+        413,
+        415,
+        422,
+        428,
+        429,
+        500,
+        503,
+    }
 
 
 def test_error_payload_shape() -> None:
@@ -114,7 +129,7 @@ def test_exception_classes_map_to_business_codes(name: str) -> None:
     assert issubclass(cls, AIInsightHubException)
     instance = cls()
     assert instance.code in ERROR_STATUS
-    assert instance.status_code in {400, 401, 403, 404, 409, 413, 415, 422, 428, 429, 500}
+    assert instance.status_code in {400, 401, 403, 404, 409, 413, 415, 422, 428, 429, 500, 503}
     assert instance.message
 
 

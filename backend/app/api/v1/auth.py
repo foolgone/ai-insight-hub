@@ -22,8 +22,11 @@ from app.schemas.auth import (
     LoginRequest,
     LogoutRequest,
     MessageResponse,
+    PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
+    SendEmailCodeRequest,
+    SendEmailCodeResponse,
     TokenResponse,
     UserPublic,
 )
@@ -77,6 +80,39 @@ def _extract_refresh_token(request: Request, payload: RefreshRequest | None) -> 
     return token
 
 
+def _client_ip(request: Request) -> str | None:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        first = forwarded.split(",", 1)[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else None
+
+
+@router.post(
+    "/email-codes",
+    response_model=SendEmailCodeResponse,
+    response_model_by_alias=False,
+    summary="发送 6 位邮箱验证码（注册 / 忘记密码 / 绑定邮箱）",
+)
+async def send_email_code(
+    payload: SendEmailCodeRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_db),
+) -> SendEmailCodeResponse:
+    result = await auth_service.send_email_code(
+        session,
+        email=str(payload.email),
+        purpose=payload.purpose,
+        client_ip=_client_ip(request),
+    )
+    return SendEmailCodeResponse(
+        message="验证码已发送，请查收邮件",
+        expires_in=result["expires_in"],
+        cooldown=result["cooldown"],
+    )
+
+
 @router.post(
     "/register",
     status_code=201,
@@ -93,8 +129,28 @@ async def register(
         email=str(payload.email),
         password=payload.password,
         name=payload.name,
+        verification_code=payload.verification_code,
     )
     return UserPublic.model_validate(user)
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+    response_model_by_alias=False,
+    summary="邮箱验证码重置密码",
+)
+async def reset_password(
+    payload: PasswordResetRequest,
+    session: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    await auth_service.reset_password(
+        session,
+        email=str(payload.email),
+        verification_code=payload.verification_code,
+        new_password=payload.new_password,
+    )
+    return MessageResponse(message="密码已重置，请使用新密码登录")
 
 
 @router.post(

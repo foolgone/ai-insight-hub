@@ -152,6 +152,15 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@aiinsight.com"
     SMTP_TIMEOUT: int = 20
+    # 端口 465 自动走隐式 SSL；其他端口可通过 SMTP_USE_SSL 显式开启
+    SMTP_USE_SSL: bool = False
+    # 邮箱验证码注册开关（生产建议开启；本地/CI 默认关闭以保持免 SMTP 可测试）
+    EMAIL_VERIFICATION_REQUIRED: bool = False
+    EMAIL_CODE_TTL_SECONDS: int = 600
+    EMAIL_CODE_COOLDOWN_SECONDS: int = 60
+    EMAIL_CODE_MAX_ATTEMPTS: int = 5
+    EMAIL_CODE_HOURLY_EMAIL_LIMIT: int = 5
+    EMAIL_CODE_HOURLY_IP_LIMIT: int = 20
     # 周报开关与收件人（空 = 发给 SMTP_USER）
     WEEKLY_DIGEST_ENABLED: bool = False
     WEEKLY_DIGEST_TO: str = ""

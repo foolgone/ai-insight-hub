@@ -3,16 +3,37 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import EmailStr, Field
 
 from app.schemas.base import BaseSchema, ORMSchema
+
+EmailCodePurpose = Literal["register", "reset_password", "bind_email"]
+
+
+class SendEmailCodeRequest(BaseSchema):
+    email: EmailStr
+    purpose: EmailCodePurpose = "register"
+
+
+class SendEmailCodeResponse(BaseSchema):
+    message: str
+    expires_in: int
+    cooldown: int
 
 
 class RegisterRequest(BaseSchema):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=100)
+    verification_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class PasswordResetRequest(BaseSchema):
+    email: EmailStr
+    verification_code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseSchema):
@@ -31,9 +52,12 @@ class LogoutRequest(BaseSchema):
 
 class UserPublic(ORMSchema):
     id: uuid.UUID
-    email: EmailStr
+    email: EmailStr | None = None
     name: str | None = None
+    avatar_url: str | None = None
     role: str
+    is_verified: bool = False
+    has_password: bool = True
     created_at: datetime | None = None
 
 
@@ -52,11 +76,15 @@ class MessageResponse(BaseSchema):
 
 
 __all__ = [
+    "EmailCodePurpose",
     "LoginRequest",
     "LogoutRequest",
     "MessageResponse",
+    "PasswordResetRequest",
     "RefreshRequest",
     "RegisterRequest",
+    "SendEmailCodeRequest",
+    "SendEmailCodeResponse",
     "TokenResponse",
     "UserPublic",
 ]
