@@ -67,6 +67,31 @@ class EmailSendFailedError(AIInsightHubException):
     default_message = "邮件发送失败，请稍后重试"
 
 
+class OAuthProviderUnsupportedError(AIInsightHubException):
+    code = ErrorCode.OAUTH_PROVIDER_UNSUPPORTED
+    default_message = "不支持或未启用该第三方登录方式"
+
+
+class OAuthStateInvalidError(AIInsightHubException):
+    code = ErrorCode.OAUTH_STATE_INVALID
+    default_message = "第三方登录状态无效或已过期，请重新发起"
+
+
+class OAuthAuthFailedError(AIInsightHubException):
+    code = ErrorCode.OAUTH_AUTH_FAILED
+    default_message = "第三方登录授权失败，请稍后重试"
+
+
+class OAuthAccountConflictError(AIInsightHubException):
+    code = ErrorCode.OAUTH_ACCOUNT_CONFLICT
+    default_message = "第三方账号存在绑定冲突"
+
+
+class LastLoginMethodError(AIInsightHubException):
+    code = ErrorCode.AUTH_LAST_LOGIN_METHOD
+    default_message = "无法解绑最后一个登录方式，请先设置登录密码或绑定其他方式"
+
+
 class PermissionDeniedError(AIInsightHubException):
     code = ErrorCode.AUTH_FORBIDDEN
     default_message = "Permission denied"
@@ -324,6 +349,11 @@ __all__ = [
     "LLMCredentialDecryptError",
     "LLMCredentialInvalidError",
     "LLMCredentialNotConfiguredError",
+    "LastLoginMethodError",
+    "OAuthAccountConflictError",
+    "OAuthAuthFailedError",
+    "OAuthProviderUnsupportedError",
+    "OAuthStateInvalidError",
     "PermissionDeniedError",
     "QaDatasetImmutableError",
     "QaDatasetImportInvalidError",

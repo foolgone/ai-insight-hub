@@ -75,16 +75,62 @@ class MessageResponse(BaseSchema):
     message: str
 
 
+class OAuthProviderItem(BaseSchema):
+    provider: str
+    name: str
+
+
+class OAuthProvidersResponse(BaseSchema):
+    providers: list[OAuthProviderItem]
+
+
+class OAuthAuthorizeUrlResponse(BaseSchema):
+    authorize_url: str
+
+
+class OAuthExchangeRequest(BaseSchema):
+    code: str = Field(min_length=8, max_length=256)
+
+
+class UserIdentityPublic(ORMSchema):
+    id: uuid.UUID
+    provider: str
+    provider_username: str | None = None
+    provider_email: str | None = None
+    avatar_url: str | None = None
+    last_login_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class AccountIdentitiesResponse(BaseSchema):
+    has_password: bool
+    email: EmailStr | None = None
+    is_verified: bool = False
+    identities: list[UserIdentityPublic]
+
+
+class SetPasswordRequest(BaseSchema):
+    current_password: str | None = Field(default=None, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 __all__ = [
+    "AccountIdentitiesResponse",
     "EmailCodePurpose",
     "LoginRequest",
     "LogoutRequest",
     "MessageResponse",
+    "OAuthAuthorizeUrlResponse",
+    "OAuthExchangeRequest",
+    "OAuthProviderItem",
+    "OAuthProvidersResponse",
     "PasswordResetRequest",
     "RefreshRequest",
     "RegisterRequest",
     "SendEmailCodeRequest",
     "SendEmailCodeResponse",
+    "SetPasswordRequest",
     "TokenResponse",
+    "UserIdentityPublic",
     "UserPublic",
 ]

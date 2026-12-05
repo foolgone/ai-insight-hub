@@ -11,26 +11,37 @@ T4（2026-10-26）：refresh token 只通过 **HttpOnly Cookie** 下发/轮换/�
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_token_payload
+from app.api.deps import get_current_user, get_token_payload
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AIInsightHubException, RefreshTokenInvalidError
+from app.models import User
 from app.schemas.auth import (
+    AccountIdentitiesResponse,
     LoginRequest,
     LogoutRequest,
     MessageResponse,
+    OAuthAuthorizeUrlResponse,
+    OAuthExchangeRequest,
+    OAuthProviderItem,
+    OAuthProvidersResponse,
     PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
     SendEmailCodeRequest,
     SendEmailCodeResponse,
+    SetPasswordRequest,
     TokenResponse,
+    UserIdentityPublic,
     UserPublic,
 )
-from app.services import auth_service
+from app.services import auth_service, oauth_providers, oauth_service
 
 router = APIRouter()
 
@@ -213,6 +224,182 @@ async def logout(
         await auth_service.revoke_refresh_token(refresh_token)
     _clear_refresh_cookie(response)
     return MessageResponse(message="Logged out")
+
+
+# --------------------------------------------------------------------------- 第三方 OAuth2 与账号绑定
+
+
+def _oauth_redirect_uri(request: Request, provider: str) -> str:
+    if provider == "github" and settings.GITHUB_REDIRECT_URI:
+        return settings.GITHUB_REDIRECT_URI
+    return str(request.url_for("oauth_callback", provider=provider))
+
+
+def _frontend_redirect(path: str, params: dict[str, str]) -> RedirectResponse:
+    base = settings.FRONTEND_BASE_URL.rstrip("/")
+    query = urlencode(params)
+    return RedirectResponse(url=f"{base}{path}?{query}", status_code=302)
+
+
+@router.get(
+    "/oauth/providers",
+    response_model=OAuthProvidersResponse,
+    response_model_by_alias=False,
+    summary="查询已启用的第三方登录方式",
+)
+async def list_oauth_providers() -> OAuthProvidersResponse:
+    items = [OAuthProviderItem(**item) for item in oauth_providers.list_enabled_providers()]
+    return OAuthProvidersResponse(providers=items)
+
+
+@router.get(
+    "/oauth/{provider}/authorize",
+    summary="发起第三方 OAuth2 登录授权（302 跳转）",
+)
+async def oauth_authorize(provider: str, request: Request) -> RedirectResponse:
+    redirect_uri = _oauth_redirect_uri(request, provider)
+    url = await oauth_service.create_authorize_url(
+        provider_name=provider,
+        redirect_uri=redirect_uri,
+        mode="login",
+    )
+    return RedirectResponse(url=url, status_code=302)
+
+
+@router.post(
+    "/oauth/{provider}/bind-url",
+    response_model=OAuthAuthorizeUrlResponse,
+    response_model_by_alias=False,
+    summary="获取个人中心绑定第三方账号的授权 URL（需登录）",
+)
+async def oauth_bind_url(
+    provider: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> OAuthAuthorizeUrlResponse:
+    redirect_uri = _oauth_redirect_uri(request, provider)
+    url = await oauth_service.create_authorize_url(
+        provider_name=provider,
+        redirect_uri=redirect_uri,
+        mode="bind",
+        bind_user_id=user.id,
+    )
+    return OAuthAuthorizeUrlResponse(authorize_url=url)
+
+
+@router.get(
+    "/oauth/{provider}/callback",
+    name="oauth_callback",
+    summary="第三方 OAuth2 回调（签发 60s 一次性交换码并跳回前端）",
+)
+async def oauth_callback(
+    provider: str,
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+    error_description: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    if error or not code or not state:
+        return _frontend_redirect(
+            "/auth/callback",
+            {
+                "error": error or "OAUTH_AUTH_FAILED",
+                "message": error_description or "第三方授权已取消或参数缺失",
+            },
+        )
+    try:
+        result = await oauth_service.handle_callback(
+            session,
+            provider_name=provider,
+            code=code,
+            state=state,
+        )
+    except AIInsightHubException as exc:
+        return _frontend_redirect(
+            "/auth/callback",
+            {"error": exc.code.value, "message": exc.message},
+        )
+
+    if result.get("mode") == "bind":
+        return _frontend_redirect(
+            "/settings",
+            {"oauth_bind": "success", "provider": str(result["provider"])},
+        )
+    return _frontend_redirect(
+        "/auth/callback",
+        {"code": str(result["code"]), "provider": str(result["provider"])},
+    )
+
+
+@router.post(
+    "/oauth/exchange",
+    response_model=TokenResponse,
+    response_model_by_alias=False,
+    summary="使用 60 秒一次性交换码换取 JWT 与 HttpOnly Refresh Cookie",
+)
+async def oauth_exchange(
+    payload: OAuthExchangeRequest,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    user, tokens = await oauth_service.exchange_code(session, code=payload.code)
+    _set_refresh_cookie(response, tokens.refresh_token)
+    return _token_response(user, tokens)
+
+
+@router.get(
+    "/identities",
+    response_model=AccountIdentitiesResponse,
+    response_model_by_alias=False,
+    summary="查看当前用户的第三方绑定列表与密码状态",
+)
+async def list_identities(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> AccountIdentitiesResponse:
+    rows = await oauth_service.list_identities(session, user=user)
+    return AccountIdentitiesResponse(
+        has_password=user.has_password,
+        email=user.email,
+        is_verified=bool(user.is_verified),
+        identities=[UserIdentityPublic.model_validate(row) for row in rows],
+    )
+
+
+@router.delete(
+    "/identities/{provider}",
+    response_model=MessageResponse,
+    response_model_by_alias=False,
+    summary="解绑指定第三方账号（禁止解绑最后一个登录方式）",
+)
+async def unbind_identity(
+    provider: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    await oauth_service.unbind_identity(session, user=user, provider=provider)
+    return MessageResponse(message=f"已解绑 {provider} 账号")
+
+
+@router.post(
+    "/password/set",
+    response_model=MessageResponse,
+    response_model_by_alias=False,
+    summary="个人中心补设初始密码（纯 OAuth 用户）或修改已有密码",
+)
+async def set_password(
+    payload: SetPasswordRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    await oauth_service.set_or_change_password(
+        session,
+        user=user,
+        new_password=payload.new_password,
+        current_password=payload.current_password,
+    )
+    return MessageResponse(message="密码已更新")
 
 
 __all__ = ["router"]
