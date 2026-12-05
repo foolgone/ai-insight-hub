@@ -108,7 +108,7 @@ describe('DashboardPage', () => {
 
   it('管理员可触发初始化与重置演示数据；普通用户隐藏', async () => {
     const user = userEvent.setup()
-    useAuthStore.setState({ user: { id: 'u1', role: 'tenant_admin', name: 'Admin' } })
+    useAuthStore.setState({ user: { id: 'u1', role: 'admin', name: 'Admin' } })
     seedDemoData.mockResolvedValue({
       datasource_id: 'demo-ds-1',
       datasource_name: '电商客服示例数据集（演示）',

@@ -1,8 +1,8 @@
 """管理员一键演示数据 Seed 与重置服务（P1）。
 
 安全与隔离约定：
-- 按 ``uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:datasource")`` 确定性生成演示数据源 ID；
-- 重置仅删除当前租户的演示数据源（外键级联清理关联数据），绝不触碰其他业务数据；
+- 按 ``uuid5(DEMO_NAMESPACE, f"user:{user_id}:datasource")`` 确定性生成演示数据源 ID；
+- 重置仅删除当前用户的演示数据源（外键级联清理关联数据），绝不触碰其他业务数据；
 - 幂等补齐：重复调用不会产生重复记录；不调用外部 LLM。
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.tenancy import tenant_id_for_write
 from app.models import (
     AnalysisResult,
     CleanedData,
@@ -123,8 +122,8 @@ def _now_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def demo_datasource_id_for(tenant_id: uuid.UUID) -> uuid.UUID:
-    return uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:datasource")
+def demo_datasource_id_for(user_id: uuid.UUID) -> uuid.UUID:
+    return uuid.uuid5(DEMO_NAMESPACE, f"user:{user_id}:datasource")
 
 
 async def seed_demo_data(
@@ -133,12 +132,11 @@ async def seed_demo_data(
     user: User,
     reset: bool = False,
 ) -> DemoSeedResponse:
-    tenant_id = tenant_id_for_write(user)
-    ds_id = demo_datasource_id_for(tenant_id)
+    ds_id = demo_datasource_id_for(user.id)
 
-    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:qa-dataset")
-    rag_run_1_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:rag-run-1")
-    rag_run_2_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:rag-run-2")
+    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"user:{user.id}:qa-dataset")
+    rag_run_1_id = uuid.uuid5(DEMO_NAMESPACE, f"user:{user.id}:rag-run-1")
+    rag_run_2_id = uuid.uuid5(DEMO_NAMESPACE, f"user:{user.id}:rag-run-2")
 
     if reset:
         for run_id in (rag_run_2_id, rag_run_1_id):
@@ -158,7 +156,6 @@ async def seed_demo_data(
             session,
             DataSource(
                 id=ds_id,
-                tenant_id=tenant_id,
                 user_id=user.id,
                 name=DEMO_DATASOURCE_NAME,
                 description="管理员一键初始化的 AI 客服演示数据，含清洗结果、质量评估、知识库与报告",
@@ -178,7 +175,6 @@ async def seed_demo_data(
                 session,
                 RawData(
                     id=raw_id,
-                    tenant_id=tenant_id,
                     datasource_id=ds_id,
                     raw_content={"format": "txt", "content": f"{user_message}\n{ai_response}"},
                     status="completed",
@@ -190,7 +186,6 @@ async def seed_demo_data(
         cleaned = await repo.get_cleaned_by_dialogue(session, dialogue_id)
         if cleaned is None:
             cleaned = CleanedData(
-                tenant_id=tenant_id,
                 datasource_id=ds_id,
                 raw_data_id=raw.id,
                 dialogue_id=dialogue_id,
@@ -216,7 +211,6 @@ async def seed_demo_data(
                 session,
                 AnalysisResult(
                     id=analysis_id,
-                    tenant_id=tenant_id,
                     datasource_id=ds_id,
                     data_id=target_cleaned_id,
                     analysis_type="quality",
@@ -316,7 +310,6 @@ async def seed_demo_data(
                 session,
                 Task(
                     id=task_id,
-                    tenant_id=tenant_id,
                     user_id=user.id,
                     datasource_id=ds_id,
                     task_type=task_type,
@@ -338,7 +331,6 @@ async def seed_demo_data(
                 session,
                 KnowledgeBase(
                     id=faq_id,
-                    tenant_id=tenant_id,
                     datasource_id=ds_id,
                     question=question,
                     answer=answer,
@@ -357,7 +349,6 @@ async def seed_demo_data(
             session,
             KnowledgeBase(
                 id=gap_id,
-                tenant_id=tenant_id,
                 datasource_id=ds_id,
                 question="可以开专票吗？",
                 answer="（待补充）",
@@ -398,14 +389,13 @@ async def seed_demo_data(
         )
         stored = storage_service.save_bytes(
             markdown.encode(),
-            object_name=f"tenant/{tenant_id}/reports/{report_id}.md",
+            object_name=f"reports/{report_id}.md",
             content_type="text/markdown",
         )
         await repo.add_report(
             session,
             Report(
                 id=report_id,
-                tenant_id=tenant_id,
                 datasource_id=ds_id,
                 user_id=user.id,
                 title="电商客服质量综合报告（示例）",
@@ -441,7 +431,6 @@ async def seed_demo_data(
             session,
             QaDataset(
                 id=qa_dataset_id,
-                tenant_id=tenant_id,
                 user_id=user.id,
                 name=DEMO_QA_DATASET_NAME,
                 description="预置电商客服标准问答评测集（v1 已发布用于 RAG 回归评测，v2 草稿可直接承接质检 Badcase）",
@@ -457,7 +446,6 @@ async def seed_demo_data(
             session,
             QaDatasetVersion(
                 id=qa_v1_id,
-                tenant_id=tenant_id,
                 dataset_id=qa_dataset_id,
                 version=1,
                 status="published",
@@ -473,7 +461,6 @@ async def seed_demo_data(
             session,
             QaDatasetVersion(
                 id=qa_v2_id,
-                tenant_id=tenant_id,
                 dataset_id=qa_dataset_id,
                 version=2,
                 status="draft",
@@ -512,7 +499,6 @@ async def seed_demo_data(
                 session,
                 QaDatasetItem(
                     id=item_id,
-                    tenant_id=tenant_id,
                     version_id=qa_v1_id,
                     item_key=item_key,
                     query=query_text,
@@ -537,7 +523,6 @@ async def seed_demo_data(
             session,
             QaDatasetItem(
                 id=v2_item_id,
-                tenant_id=tenant_id,
                 version_id=qa_v2_id,
                 item_key="DEMO-004",
                 query="可以开增值税专票吗？",
@@ -596,7 +581,6 @@ async def seed_demo_data(
                 session,
                 RagEvaluationRun(
                     id=run_id,
-                    tenant_id=tenant_id,
                     user_id=user.id,
                     dataset_id=qa_dataset_id,
                     dataset_name=DEMO_QA_DATASET_NAME,
@@ -634,7 +618,6 @@ async def seed_demo_data(
                             session,
                             RagEvaluationResult(
                                 id=res_id,
-                                tenant_id=tenant_id,
                                 run_id=run_id,
                                 dataset_item_id=item_id,
                                 metric_name=metric_name,
@@ -677,12 +660,11 @@ async def reset_demo_data(
     *,
     user: User,
 ) -> DemoResetResponse:
-    tenant_id = tenant_id_for_write(user)
-    ds_id = demo_datasource_id_for(tenant_id)
-    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:qa-dataset")
+    ds_id = demo_datasource_id_for(user.id)
+    qa_dataset_id = uuid.uuid5(DEMO_NAMESPACE, f"user:{user.id}:qa-dataset")
     for run_key in ("rag-run-2", "rag-run-1"):
         existing_run = await repo.get_rag_run(
-            session, uuid.uuid5(DEMO_NAMESPACE, f"tenant:{tenant_id}:{run_key}")
+            session, uuid.uuid5(DEMO_NAMESPACE, f"user:{user.id}:{run_key}")
         )
         if existing_run is not None:
             await repo.delete_rag_run(session, existing_run)

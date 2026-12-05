@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
-from app.core.tenancy import require_tenant, tenant_id_for_write
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import rag_evaluation as rag_eval_repo
@@ -363,7 +362,6 @@ async def _datasource_or_404(
     datasource = await session.get(DataSource, datasource_id)
     if datasource is None or datasource.deleted_at is not None:
         raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    require_tenant(datasource, user, DataSourceNotFoundError)
     assert_owner(datasource.user_id, user)
     return datasource
 
@@ -399,7 +397,6 @@ async def create_report(
         await _ensure_comparison_runs_owned(session, user, config.run_comparison)
 
     report = Report(
-        tenant_id=tenant_id_for_write(user),
         datasource_id=datasource_id,
         user_id=user.id,
         title=title,
@@ -413,7 +410,6 @@ async def create_report(
     await session.refresh(report)
 
     task = Task(
-        tenant_id=report.tenant_id,
         task_type="report",
         task_name=f"生成报告：{title}"[:255],
         datasource_id=datasource_id,
@@ -507,7 +503,7 @@ async def _execute_report(
         else:
             content = render_excel(report, output)
         extension = EXTENSIONS[report.format]
-        object_name = f"tenant/{report.tenant_id}/reports/{report.id}.{extension}"
+        object_name = f"reports/{report.id}.{extension}"
         stored = storage_service.save_bytes(
             content,
             object_name=object_name,
@@ -605,7 +601,6 @@ async def _report_or_404(session: AsyncSession, report_id: uuid.UUID, user: User
     report = await report_repo.get_by_id(session, report_id)
     if report is None:
         raise ReportNotFoundError(details={"report_id": str(report_id)})
-    require_tenant(report, user, ReportNotFoundError)
     await _datasource_or_404(session, report.datasource_id, user)
     return report
 

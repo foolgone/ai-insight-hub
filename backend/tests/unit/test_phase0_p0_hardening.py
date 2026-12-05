@@ -19,7 +19,7 @@ from app.services.rag.weknora import WeKnoraAdapter, WeKnoraError, _safe_path_id
 
 
 @pytest.mark.asyncio
-async def test_rag_eval_list_runs_applies_tenant_filter(monkeypatch):
+async def test_rag_eval_list_runs_applies_user_filter(monkeypatch):
     captured: dict[str, str] = {}
 
     async def fake_paginate(session, stmt, params, *, sortable):
@@ -27,11 +27,10 @@ async def test_rag_eval_list_runs_applies_tenant_filter(monkeypatch):
         return [], SimpleNamespace(page=1, limit=10, total=0, pages=0)
 
     monkeypatch.setattr(rag_eval_repo, "paginate", fake_paginate)
-    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
     await rag_eval_repo.list_runs(
         AsyncMock(),
-        user_id=None,
-        tenant_id=tenant_id,
+        user_id=user_id,
         dataset_id=None,
         dataset_version_id=None,
         status=None,
@@ -40,11 +39,11 @@ async def test_rag_eval_list_runs_applies_tenant_filter(monkeypatch):
         parent_run_id=None,
         params=PaginationParams(page=1, limit=10),
     )
-    assert "rag_evaluation_runs.tenant_id" in captured["sql"]
+    assert "rag_evaluation_runs.user_id" in captured["sql"]
 
 
 @pytest.mark.asyncio
-async def test_rag_eval_list_runs_for_summary_applies_tenant_filter():
+async def test_rag_eval_list_runs_for_summary_applies_user_filter():
     captured: dict[str, str] = {}
 
     class _Scalars:
@@ -63,12 +62,11 @@ async def test_rag_eval_list_runs_for_summary_applies_tenant_filter():
     session.execute = fake_execute
     await rag_eval_repo.list_runs_for_summary(
         session,
-        user_id=None,
-        tenant_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
         execution_mode=None,
         adapter=None,
     )
-    assert "rag_evaluation_runs.tenant_id" in captured["sql"]
+    assert "rag_evaluation_runs.user_id" in captured["sql"]
 
 
 # --------------------------------------------------------------------------- P0-2

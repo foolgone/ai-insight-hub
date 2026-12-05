@@ -11,25 +11,24 @@ from app.api.v1 import demo as demo_api
 from app.services import demo_seed_service
 
 
-def test_demo_datasource_id_is_deterministic_per_tenant() -> None:
-    tenant_a = uuid.uuid4()
-    tenant_b = uuid.uuid4()
+def test_demo_datasource_id_is_deterministic_per_user() -> None:
+    user_a = uuid.uuid4()
+    user_b = uuid.uuid4()
 
-    id_a1 = demo_seed_service.demo_datasource_id_for(tenant_a)
-    id_a2 = demo_seed_service.demo_datasource_id_for(tenant_a)
-    id_b = demo_seed_service.demo_datasource_id_for(tenant_b)
+    id_a1 = demo_seed_service.demo_datasource_id_for(user_a)
+    id_a2 = demo_seed_service.demo_datasource_id_for(user_a)
+    id_b = demo_seed_service.demo_datasource_id_for(user_b)
 
     assert id_a1 == id_a2
     assert id_a1 != id_b
 
 
 def test_demo_routes_restricted_to_admin_roles() -> None:
-    assert set(demo_api.ADMIN_ROLES) == {"platform_admin", "tenant_admin"}
+    assert set(demo_api.ADMIN_ROLES) == {"admin"}
 
 
 async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPatch) -> None:
-    tenant_id = uuid.uuid4()
-    user = SimpleNamespace(id=uuid.uuid4(), tenant_id=tenant_id, role="tenant_admin")
+    user = SimpleNamespace(id=uuid.uuid4(), role="admin")
     session = AsyncMock()
 
     store: dict[str, dict[uuid.UUID, object]] = {
@@ -143,7 +142,6 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     async def update_stats(_session, ds, stats):
         ds.statistics = stats
 
-    monkeypatch.setattr(demo_seed_service, "tenant_id_for_write", lambda _u: tenant_id)
     monkeypatch.setattr(demo_seed_service.repo, "get_datasource", get_ds)
     monkeypatch.setattr(demo_seed_service.repo, "add_datasource", add_ds)
     monkeypatch.setattr(demo_seed_service.repo, "delete_datasource", del_ds)
@@ -175,7 +173,7 @@ async def test_seed_demo_data_idempotent_and_reset(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(
         demo_seed_service.storage_service,
         "save_bytes",
-        MagicMock(return_value=SimpleNamespace(object_name="tenant/t/reports/r.md", size=128)),
+        MagicMock(return_value=SimpleNamespace(object_name="reports/r.md", size=128)),
     )
 
     first = await demo_seed_service.seed_demo_data(session, user=user, reset=False)

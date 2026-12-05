@@ -21,7 +21,6 @@ from app.core.exceptions import (
     RagEvaluationNotFoundError,
 )
 from app.core.ownership import assert_owner
-from app.core.tenancy import require_tenant, tenant_scope
 from app.core.pagination import PaginationParams
 from app.models import (
     QaDatasetItem,
@@ -205,7 +204,6 @@ async def _dataset_bundle(
     dataset = await qa_repo.get_dataset(session, version.dataset_id)
     if dataset is None:
         raise RagEvaluationNotFoundError(details={"dataset_id": str(version.dataset_id)})
-    require_tenant(dataset, user, RagEvaluationNotFoundError)
     assert_owner(dataset.user_id, user)
     return dataset, version
 
@@ -304,7 +302,6 @@ async def create_run(
 
     run_id = uuid.uuid4()
     task = Task(
-        tenant_id=dataset.tenant_id,
         task_type="rag_eval",
         task_name="RAG 批量评测",
         user_id=user.id,
@@ -317,7 +314,6 @@ async def create_run(
 
     run = RagEvaluationRun(
         id=run_id,
-        tenant_id=dataset.tenant_id,
         user_id=user.id,
         task_id=task.id,
         attempt=1,
@@ -354,7 +350,6 @@ async def get_run(session: AsyncSession, *, user: User, run_id: uuid.UUID) -> Ra
     run = await repo.get_run(session, run_id)
     if run is None:
         raise RagEvaluationNotFoundError(details={"run_id": str(run_id)})
-    require_tenant(run, user, RagEvaluationNotFoundError)
     assert_owner(run.user_id, user)
     return run
 
@@ -370,11 +365,10 @@ async def list_runs(
     adapter: str | None,
     params: PaginationParams,
 ) -> tuple[list[RagEvaluationRun], Any]:
-    scope = None if user.role == "platform_admin" else user.id
+    scope = None if user.role == "admin" else user.id
     return await repo.list_runs(
         session,
         user_id=scope,
-        tenant_id=tenant_scope(user),
         dataset_id=dataset_id,
         dataset_version_id=dataset_version_id,
         status=status,
@@ -531,7 +525,6 @@ async def retry_run(
 
     new_run_id = uuid.uuid4()
     task = Task(
-        tenant_id=parent.tenant_id,
         task_type="rag_eval",
         task_name="RAG 批量评测（重试失败）",
         user_id=user.id,
@@ -552,7 +545,6 @@ async def retry_run(
 
     run = RagEvaluationRun(
         id=new_run_id,
-        tenant_id=parent.tenant_id,
         user_id=user.id,
         task_id=task.id,
         parent_run_id=parent.id,
@@ -794,11 +786,10 @@ async def summary(
     adapter: str | None,
     limit: int = 1000,
 ) -> list[dict[str, Any]]:
-    scope = None if user.role == "platform_admin" else user.id
+    scope = None if user.role == "admin" else user.id
     runs = await repo.list_runs_for_summary(
         session,
         user_id=scope,
-        tenant_id=tenant_scope(user),
         dataset_id=dataset_id,
         execution_mode=execution_mode,
         adapter=adapter,
@@ -908,14 +899,11 @@ async def summary(
 
 
 async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = None) -> int:
-    """回收心跳超时的 Run（M4-A PR-4a：平台级只读扫描 + 按 run.tenant_id 显式更新）。
+    """回收心跳超时的 Run。
 
     先用 **Run 级 advisory lock** 确认 Worker 真的不在了：锁被占用说明 Worker 仍存活
     （只是心跳落后），不得标记 failed，否则会和正在执行的 Worker 互相覆盖。
-    抢到锁后用带 ``tenant_id`` 谓词的条件 UPDATE 原子落库；单条失败独立记录，不中断其他 Run。
     """
-    from app.core.tenancy import system_context
-
     cutoff = (now or _now_naive()) - timedelta(seconds=settings.RAG_EVAL_STALE_SECONDS)
     stale = await repo.list_stale_runs(session, heartbeat_before=cutoff)
     recovered = 0
@@ -923,19 +911,16 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
         lock = AdvisoryLock.for_run(run.id)
         if not await lock.acquire():
             logger.info(
-                "rag evaluation stale but still locked, skip run={} tenant={} last_heartbeat={}",
+                "rag evaluation stale but still locked, skip run={} last_heartbeat={}",
                 run.id,
-                run.tenant_id,
                 run.last_heartbeat_at,
             )
             continue
         try:
-            ctx = system_context(run.tenant_id, actor_user_id=run.user_id)
             completed_at = _now_naive()
             updated_runs = await repo.mark_stale_run_failed(
                 session,
                 run_id=run.id,
-                tenant_id=ctx.tenant_id,
                 cutoff=cutoff,
                 completed_at=completed_at,
             )
@@ -945,7 +930,6 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
                 await repo.mark_stale_task_failed(
                     session,
                     task_id=run.task_id,
-                    tenant_id=ctx.tenant_id,
                     completed_at=completed_at,
                 )
             from app.services import audit_service
@@ -955,23 +939,19 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
                 action="run.recovered_stale",
                 resource_type="rag_evaluation_run",
                 user_id=run.user_id,
-                tenant_id=ctx.tenant_id,
                 resource_id=run.id,
                 details={"task_id": str(run.task_id) if run.task_id else None},
             )
             recovered += 1
             logger.warning(
-                "rag evaluation stale recovered scope=system tenant={} run={} task={} "
-                "last_heartbeat={}",
-                ctx.tenant_id,
+                "rag evaluation stale recovered scope=system run={} task={} last_heartbeat={}",
                 run.id,
                 run.task_id,
                 run.last_heartbeat_at,
             )
-        except Exception as exc:  # noqa: BLE001 - 单条失败隔离，不影响其他租户 Run 回收
+        except Exception as exc:  # noqa: BLE001 - 单条失败隔离，不影响其他 Run 回收
             logger.error(
-                "rag evaluation stale recovery failed scope=system tenant={} run={} error={}",
-                run.tenant_id,
+                "rag evaluation stale recovery failed scope=system run={} error={}",
                 run.id,
                 exc,
             )

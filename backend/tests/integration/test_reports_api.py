@@ -7,7 +7,6 @@ import pytest
 
 from app.composition import enqueue
 from app.core.config import settings
-from app.core.tenancy import DEFAULT_TENANT_ID
 from app.agents.base import AgentResult
 from app.models import QaDataset, QaDatasetVersion, RagEvaluationRun, Report
 from app.services import report_service, storage_service
@@ -55,14 +54,12 @@ async def _datasource(client, auth_headers, name: str = "report-ds") -> str:
 
 async def _comparison_runs(db_session, user, count: int = 2) -> list[RagEvaluationRun]:
     dataset = QaDataset(
-        tenant_id=user.tenant_id,
         user_id=user.id,
         name=f"cmp-ds-{uuid.uuid4().hex[:8]}",
         source_type="doc",
     )
     await persist(db_session, dataset)
     version = QaDatasetVersion(
-        tenant_id=dataset.tenant_id,
         dataset_id=dataset.id,
         version=1,
         status="published",
@@ -73,7 +70,6 @@ async def _comparison_runs(db_session, user, count: int = 2) -> list[RagEvaluati
     runs: list[RagEvaluationRun] = []
     for _ in range(count):
         run = RagEvaluationRun(
-            tenant_id=user.tenant_id,
             user_id=user.id,
             dataset_id=dataset.id,
             dataset_name=dataset.name,
@@ -180,7 +176,7 @@ async def test_markdown_report_lifecycle(client, auth_headers, db_session, monke
     assert row is not None
     assert row.status == "completed"
     assert row.file_size and row.file_size > 0
-    assert row.file_path.startswith(f"tenant/{DEFAULT_TENANT_ID}/reports/")
+    assert row.file_path.startswith("reports/")
     assert row.data["summary"] == "整体质量良好。"
 
     detail = await client.get(f"/api/v1/reports/{report_id}", headers=auth_headers)
@@ -217,7 +213,6 @@ async def test_legacy_report_key_still_downloadable(
         "旧报告内容".encode(), object_name=legacy_key, content_type="text/markdown"
     )
     report = Report(
-        tenant_id=test_user.tenant_id,
         datasource_id=uuid.UUID(datasource_id),
         user_id=test_user.id,
         title="旧 key 报告",

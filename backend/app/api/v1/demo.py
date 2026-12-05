@@ -11,7 +11,7 @@ from app.schemas.demo_seed import DemoResetResponse, DemoSeedRequest, DemoSeedRe
 from app.services import demo_seed_service
 
 router = APIRouter()
-ADMIN_ROLES = ("platform_admin", "tenant_admin")
+ADMIN_ROLES = ("admin",)
 
 
 @router.post(

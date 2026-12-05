@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter
 from app.models import (
     AnalysisResult,
     CleanedData,
@@ -65,8 +64,7 @@ async def list_datasources(
     search: str | None = None,
 ) -> tuple[list[DataSource], Pagination]:
     stmt = select(DataSource).where(DataSource.deleted_at.is_(None))
-    stmt = apply_tenant_filter(stmt, DataSource, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(DataSource.user_id == user.id)
     if status:
         stmt = stmt.where(DataSource.status == status)
@@ -103,10 +101,8 @@ async def delete(session: AsyncSession, datasource: DataSource) -> None:
     await session.delete(datasource)
 
 
-async def find_preferred_kb_datasource_id(
-    session: AsyncSession, *, user: User, scoped_tenant: uuid.UUID | None
-) -> uuid.UUID | None:
-    """选当前租户/用户下拥有启用知识最多的最近数据源。"""
+async def find_preferred_kb_datasource_id(session: AsyncSession, *, user: User) -> uuid.UUID | None:
+    """选当前用户下拥有启用知识最多的最近数据源。"""
     stmt = (
         select(DataSource.id)
         .join(KnowledgeBase, KnowledgeBase.datasource_id == DataSource.id)
@@ -118,26 +114,20 @@ async def find_preferred_kb_datasource_id(
         .order_by(func.count(KnowledgeBase.id).desc(), DataSource.created_at.desc())
         .limit(1)
     )
-    if scoped_tenant is not None:
-        stmt = stmt.where(DataSource.tenant_id == scoped_tenant)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(DataSource.user_id == user.id)
     return await session.scalar(stmt)
 
 
-async def find_latest_active_id(
-    session: AsyncSession, *, user: User, scoped_tenant: uuid.UUID | None
-) -> uuid.UUID | None:
-    """选当前租户/用户下最近一个未删除数据源。"""
+async def find_latest_active_id(session: AsyncSession, *, user: User) -> uuid.UUID | None:
+    """选当前用户下最近一个未删除数据源。"""
     stmt = (
         select(DataSource.id)
         .where(DataSource.deleted_at.is_(None))
         .order_by(DataSource.created_at.desc())
         .limit(1)
     )
-    if scoped_tenant is not None:
-        stmt = stmt.where(DataSource.tenant_id == scoped_tenant)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(DataSource.user_id == user.id)
     return await session.scalar(stmt)
 

@@ -15,18 +15,15 @@ from app.services import audit_service, datasource_service
 
 
 @pytest.mark.asyncio
-async def test_list_audit_logs_scopes_to_current_tenant(
+async def test_list_audit_logs_delegates_to_repo(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tenant_id = uuid.uuid4()
-    admin = SimpleNamespace(id=uuid.uuid4(), role="tenant_admin", tenant_id=tenant_id)
-    monkeypatch.setattr(audit_service, "tenant_scope", lambda _u: tenant_id)
+    admin = SimpleNamespace(id=uuid.uuid4(), role="admin")
 
     row = SimpleNamespace(
         id=1,
         event_id=uuid.uuid4(),
         user_id=admin.id,
-        tenant_id=tenant_id,
         action="data.delete",
         resource_type="datasource",
         resource_id=uuid.uuid4(),
@@ -53,7 +50,6 @@ async def test_list_audit_logs_scopes_to_current_tenant(
 
     assert len(rows) == 1
     assert pagination.total == 1
-    assert repo_mock.await_args.kwargs["tenant_id"] == tenant_id
     assert repo_mock.await_args.kwargs["action"] == "data.delete"
 
 
@@ -61,11 +57,9 @@ async def test_list_audit_logs_scopes_to_current_tenant(
 async def test_datasource_soft_delete_records_high_risk_audit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tenant_id = uuid.uuid4()
-    user = SimpleNamespace(id=uuid.uuid4(), role="tenant_admin", tenant_id=tenant_id)
+    user = SimpleNamespace(id=uuid.uuid4(), role="admin")
     ds = SimpleNamespace(
         id=uuid.uuid4(),
-        tenant_id=tenant_id,
         user_id=user.id,
         name="客服测试源",
         status="active",
@@ -91,6 +85,5 @@ async def test_datasource_soft_delete_records_high_risk_audit(
     kwargs = high_risk_mock.await_args.kwargs
     assert kwargs["action"] == "data.delete"
     assert kwargs["resource_type"] == "datasource"
-    assert kwargs["tenant_id"] == tenant_id
     assert kwargs["resource_id"] == ds.id
     assert kwargs["details"] == {"force": False}

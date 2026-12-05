@@ -16,12 +16,10 @@ from app.services import cost_service
 async def test_cost_summary_fills_missing_days_and_scopes_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
-    regular_user = SimpleNamespace(id=user_id, role="user", tenant_id=tenant_id)
+    regular_user = SimpleNamespace(id=user_id, role="user")
     now = datetime(2026, 11, 30, 14, 0, 0, tzinfo=timezone.utc)
 
-    monkeypatch.setattr(cost_service, "tenant_scope", lambda _u: tenant_id)
     totals_mock = AsyncMock(
         return_value={
             "total_calls": 10,
@@ -85,20 +83,17 @@ async def test_cost_summary_fills_missing_days_and_scopes_user(
     assert summary.key_source.server_calls == 7
     assert summary.key_source.user_calls == 3
     assert summary.by_model[0].model == "qwen-max"
-    # 普通用户必须同时限定 tenant_id 和 user_id
-    assert totals_mock.await_args.kwargs["tenant_id"] == tenant_id
+    # 普通用户必须限定 user_id
     assert totals_mock.await_args.kwargs["user_id"] == user_id
 
 
 @pytest.mark.asyncio
-async def test_cost_summary_admin_sees_whole_tenant(
+async def test_cost_summary_admin_sees_all_users(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tenant_id = uuid.uuid4()
-    admin_user = SimpleNamespace(id=uuid.uuid4(), role="tenant_admin", tenant_id=tenant_id)
+    admin_user = SimpleNamespace(id=uuid.uuid4(), role="admin")
     now = datetime(2026, 11, 30, 14, 0, 0, tzinfo=timezone.utc)
 
-    monkeypatch.setattr(cost_service, "tenant_scope", lambda _u: tenant_id)
     totals_mock = AsyncMock(
         return_value={
             "total_calls": 0,
@@ -127,7 +122,6 @@ async def test_cost_summary_admin_sees_whole_tenant(
     )
     assert summary.days == 30
     assert len(summary.daily) == 30
-    assert totals_mock.await_args.kwargs["tenant_id"] == tenant_id
     assert totals_mock.await_args.kwargs["user_id"] is None
 
 
@@ -138,9 +132,7 @@ async def test_assert_budget_available_blocks_when_monthly_exceeded(
     from app.core.config import settings
     from app.core.exceptions import InsufficientCreditsError
 
-    tenant_id = uuid.uuid4()
-    user = SimpleNamespace(id=uuid.uuid4(), role="user", tenant_id=tenant_id)
-    monkeypatch.setattr(cost_service, "tenant_scope", lambda _u: tenant_id)
+    user = SimpleNamespace(id=uuid.uuid4(), role="user")
     monkeypatch.setattr(settings, "MONTHLY_COST_LIMIT", 100.0)
     monkeypatch.setattr(llm_calls_repo, "sum_server_cost_since", AsyncMock(return_value=105.0))
 

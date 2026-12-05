@@ -12,7 +12,7 @@ from app.services import cost_service
 
 router = APIRouter()
 
-READ_ROLES = ("platform_admin", "tenant_admin", "user", "viewer")
+READ_ROLES = ("admin", "user", "viewer")
 
 
 @router.get(

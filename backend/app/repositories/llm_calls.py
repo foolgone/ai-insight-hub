@@ -17,12 +17,9 @@ from app.models import LlmCall
 def _scope_filters(
     *,
     since: datetime,
-    tenant_id: uuid.UUID | None,
     user_id: uuid.UUID | None,
 ) -> list[Any]:
     conds: list[Any] = [LlmCall.created_at >= since]
-    if tenant_id is not None:
-        conds.append(LlmCall.tenant_id == tenant_id)
     if user_id is not None:
         conds.append(LlmCall.user_id == user_id)
     return conds
@@ -32,10 +29,9 @@ async def aggregate_totals(
     session: AsyncSession,
     *,
     since: datetime,
-    tenant_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    conds = _scope_filters(since=since, tenant_id=tenant_id, user_id=user_id)
+    conds = _scope_filters(since=since, user_id=user_id)
     stmt = select(
         func.count(LlmCall.id).label("total_calls"),
         func.coalesce(
@@ -87,10 +83,9 @@ async def aggregate_daily(
     session: AsyncSession,
     *,
     since: datetime,
-    tenant_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
-    conds = _scope_filters(since=since, tenant_id=tenant_id, user_id=user_id)
+    conds = _scope_filters(since=since, user_id=user_id)
     day_col = cast(LlmCall.created_at, Date)
     stmt = (
         select(
@@ -123,11 +118,10 @@ async def aggregate_by_model(
     session: AsyncSession,
     *,
     since: datetime,
-    tenant_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
-    conds = _scope_filters(since=since, tenant_id=tenant_id, user_id=user_id)
+    conds = _scope_filters(since=since, user_id=user_id)
     stmt = (
         select(
             LlmCall.service.label("service"),
@@ -160,7 +154,6 @@ async def sum_server_cost_since(
     session: AsyncSession,
     *,
     since: datetime,
-    tenant_id: uuid.UUID | None = None,
 ) -> float:
     """汇总 ``since`` 以来平台 Key（``key_source='server'``）成功调用的累计成本。"""
     conds: list[Any] = [
@@ -168,8 +161,6 @@ async def sum_server_cost_since(
         LlmCall.status == "success",
         LlmCall.key_source == "server",
     ]
-    if tenant_id is not None:
-        conds.append(LlmCall.tenant_id == tenant_id)
     val = await session.scalar(select(func.coalesce(func.sum(LlmCall.total_cost), 0)).where(*conds))
     return float(val or 0)
 

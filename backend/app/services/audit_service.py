@@ -24,20 +24,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal
 from app.core.pagination import PaginationParams
-from app.core.tenancy import tenant_scope
 from app.models import AuditLog, AuditOutbox, User
 from app.repositories import audit_log as audit_log_repo
 from app.schemas.base import Pagination
 
 HIGH_RISK_ACTIONS: frozenset[str] = frozenset(
     {
-        "tenant.cross_access",
         "credential.create",
         "credential.update",
         "credential.delete",
         "data.delete",
         "data.export",
-        "tenant.status.change",
         "run.recovered_stale",
     }
 )
@@ -60,7 +57,6 @@ async def record_high_risk(
     resource_type: str,
     event_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -76,7 +72,6 @@ async def record_high_risk(
         resource_type=resource_type,
         event_id=event_id,
         user_id=user_id,
-        tenant_id=tenant_id,
         resource_id=resource_id,
         before=before,
         after=after,
@@ -93,7 +88,6 @@ async def record_high_risk_isolated(
     resource_type: str,
     event_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -102,7 +96,7 @@ async def record_high_risk_isolated(
     ip_address: str | None = None,
     user_agent: str | None = None,
 ) -> AuditOutbox:
-    """高风险只读操作审计（如导出、跨租户拦截）：独立短事务落 outbox，失败则拒绝访问。"""
+    """高风险只读操作审计（如导出）：独立短事务落 outbox，失败则拒绝访问。"""
     async with SessionLocal() as isolated_session:
         row = await record_high_risk(
             isolated_session,
@@ -110,7 +104,6 @@ async def record_high_risk_isolated(
             resource_type=resource_type,
             event_id=event_id,
             user_id=user_id,
-            tenant_id=tenant_id,
             resource_id=resource_id,
             before=before,
             after=after,
@@ -130,7 +123,6 @@ async def record_low_risk(
     resource_type: str,
     event_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -148,7 +140,6 @@ async def record_low_risk(
                 resource_type=resource_type,
                 event_id=event_id,
                 user_id=user_id,
-                tenant_id=tenant_id,
                 resource_id=resource_id,
                 before=before,
                 after=after,
@@ -159,10 +150,9 @@ async def record_low_risk(
             )
     except Exception as exc:  # noqa: BLE001 - 低风险审计失败不得阻塞主事务
         logger.warning(
-            "audit_write_failed action={} resource_type={} tenant_id={} err={}",
+            "audit_write_failed action={} resource_type={} err={}",
             action,
             resource_type,
-            tenant_id,
             exc,
         )
         return None
@@ -187,7 +177,6 @@ async def dispatch_outbox_batch(
                     session,
                     event_id=row.event_id,
                     user_id=row.user_id,
-                    tenant_id=row.tenant_id,
                     action=row.action,
                     resource_type=row.resource_type,
                     resource_id=row.resource_id,
@@ -261,10 +250,9 @@ async def list_audit_logs(
     user_id: uuid.UUID | None = None,
     params: PaginationParams,
 ) -> tuple[list[AuditLog], Pagination]:
-    """按当前租户作用域分页查询审计日志（只读）。"""
+    """分页查询审计日志（只读）。"""
     return await audit_log_repo.list_audit_logs(
         session,
-        tenant_id=tenant_scope(user),
         action=action,
         resource_type=resource_type,
         user_id=user_id,

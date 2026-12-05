@@ -17,7 +17,6 @@ from app.core.exceptions import (
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.core.task_events import publish_task_event
-from app.core.tenancy import require_tenant
 from app.models import Report, Task, User
 from app.repositories import task as task_repo
 from app.schemas.base import Pagination
@@ -36,7 +35,6 @@ async def _get_or_404(session: AsyncSession, task_id: uuid.UUID, user: User) -> 
     task = await task_repo.get_by_id(session, task_id)
     if task is None:
         raise TaskNotFoundError(details={"task_id": str(task_id)})
-    require_tenant(task, user, TaskNotFoundError)
     assert_owner(task.user_id, user)
     return task
 
@@ -127,7 +125,6 @@ async def cancel(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Ta
         action="task.cancel",
         resource_type="task",
         user_id=user.id,
-        tenant_id=task.tenant_id,
         resource_id=task.id,
         details={"task_type": task.task_type},
     )
@@ -161,7 +158,6 @@ async def retry(
         action="task.retry",
         resource_type="task",
         user_id=user.id,
-        tenant_id=task.tenant_id,
         resource_id=task.id,
         details={"task_type": task.task_type, "retry_count": task.retry_count},
     )

@@ -39,8 +39,6 @@ class RagEvaluationRun(Base):
 
     __tablename__ = "rag_evaluation_runs"
     __table_args__ = (
-        Index("idx_rag_evaluation_runs_tenant_status", "tenant_id", "status"),
-        Index("idx_rag_evaluation_runs_tenant_user_created", "tenant_id", "user_id", "created_at"),
         CheckConstraint("retry_scope IN ('all', 'failed_only')", name="retry_scope_valid"),
         CheckConstraint("execution_mode IN ('retrieve', 'query')", name="mode_valid"),
         CheckConstraint(
@@ -58,11 +56,6 @@ class RagEvaluationRun(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("tenants.id", ondelete="RESTRICT"),
-        nullable=False,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -134,7 +127,6 @@ class RagEvaluationResult(Base):
 
     __tablename__ = "rag_evaluation_results"
     __table_args__ = (
-        Index("idx_rag_evaluation_results_tenant_run", "tenant_id", "run_id"),
         CheckConstraint(
             "status IN ('evaluated', 'skipped', 'invalid', 'failed')",
             name="rag_eval_result_status_m1c",
@@ -163,11 +155,6 @@ class RagEvaluationResult(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("tenants.id", ondelete="RESTRICT"),
-        nullable=False,
     )
     run_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),

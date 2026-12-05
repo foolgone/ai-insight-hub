@@ -127,7 +127,7 @@ function renderPage() {
 describe('RagEvaluationDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ user: { id: 'u1', role: 'tenant_admin', name: 'T' } })
+    useAuthStore.setState({ user: { id: 'u1', role: 'admin', name: 'T' } })
     getRagEvaluation.mockResolvedValue(RUN)
     listRagEvaluationResults.mockResolvedValue({ items: RESULTS })
     listRagEvaluationFailures.mockResolvedValue({ items: FAILURES })

@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import InsufficientCreditsError
-from app.core.tenancy import tenant_scope
 from app.models import User
 from app.repositories import llm_calls as llm_calls_repo
 from app.schemas.cost import (
@@ -19,7 +18,7 @@ from app.schemas.cost import (
     LlmModelUsage,
 )
 
-ADMIN_ROLES = frozenset({"platform_admin", "tenant_admin", "admin"})
+ADMIN_ROLES = frozenset({"admin"})
 
 
 def validate_pricing_config() -> dict[str, Any]:
@@ -64,13 +63,10 @@ async def assert_budget_available(
     current = now or datetime.now(timezone.utc)
     today_start = current.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     month_start = _month_start(current)
-    scoped_tenant = tenant_scope(user)
 
     monthly_limit = float(settings.MONTHLY_COST_LIMIT)
     if monthly_limit > 0:
-        month_cost = await llm_calls_repo.sum_server_cost_since(
-            session, since=month_start, tenant_id=scoped_tenant
-        )
+        month_cost = await llm_calls_repo.sum_server_cost_since(session, since=month_start)
         if month_cost >= monthly_limit:
             raise InsufficientCreditsError(
                 "Monthly cost budget exhausted",
@@ -83,9 +79,7 @@ async def assert_budget_available(
 
     daily_limit = float(settings.DAILY_COST_LIMIT)
     if daily_limit > 0:
-        day_cost = await llm_calls_repo.sum_server_cost_since(
-            session, since=today_start, tenant_id=scoped_tenant
-        )
+        day_cost = await llm_calls_repo.sum_server_cost_since(session, since=today_start)
         if day_cost >= daily_limit:
             raise InsufficientCreditsError(
                 "Daily cost budget exhausted",
@@ -104,37 +98,32 @@ async def get_llm_cost_summary(
     days: int = 7,
     now: datetime | None = None,
 ) -> LlmCostSummary:
-    """按租户/角色聚合近 N 天 LLM 成本、Token 用量与当月预算状态。"""
+    """按角色聚合近 N 天 LLM 成本、Token 用量与当月预算状态。"""
     clamped_days = max(1, min(int(days), 90))
     current = now or datetime.now(timezone.utc)
     today_start = current.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     since = today_start - timedelta(days=clamped_days - 1)
 
-    scoped_tenant = tenant_scope(user)
     scoped_user = None if user.role in ADMIN_ROLES else user.id
 
     totals = await llm_calls_repo.aggregate_totals(
         session,
         since=since,
-        tenant_id=scoped_tenant,
         user_id=scoped_user,
     )
     daily_rows = await llm_calls_repo.aggregate_daily(
         session,
         since=since,
-        tenant_id=scoped_tenant,
         user_id=scoped_user,
     )
     model_rows = await llm_calls_repo.aggregate_by_model(
         session,
         since=since,
-        tenant_id=scoped_tenant,
         user_id=scoped_user,
     )
     month_cost = await llm_calls_repo.sum_server_cost_since(
         session,
         since=_month_start(current),
-        tenant_id=scoped_tenant,
     )
 
     daily_by_date = {item["date"]: item for item in daily_rows}

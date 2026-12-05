@@ -41,7 +41,6 @@ class RagTrace(Base):
 
     __tablename__ = "rag_traces"
     __table_args__ = (
-        Index("idx_rag_traces_tenant_user_created", "tenant_id", "user_id", "created_at"),
         CheckConstraint("mode IN ('retrieve', 'query')", name="rag_trace_mode_valid"),
         CheckConstraint("status IN ('success', 'failed')", name="rag_trace_status_valid"),
         CheckConstraint(
@@ -57,11 +56,6 @@ class RagTrace(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("tenants.id", ondelete="RESTRICT"),
-        nullable=False,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),

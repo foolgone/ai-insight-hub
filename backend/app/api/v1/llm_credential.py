@@ -70,7 +70,7 @@ async def _enforce_verify_rate_limit(user_id: uuid.UUID) -> None:
 )
 async def put_llm_credential(
     payload: CredentialIn,
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user")),
+    user: User = Depends(require_roles("admin", "user")),
     session: AsyncSession = Depends(get_db),
 ) -> CredentialStatus:
     _ensure_enabled()
@@ -81,9 +81,7 @@ async def put_llm_credential(
     if not await credential_service.verify(payload.api_key):
         raise LLMCredentialInvalidError("API Key 连通性校验未通过，请检查 Key 是否正确或余额是否充足")
 
-    row = await credential_service.upsert(
-        session, user_id=user.id, api_key=payload.api_key, tenant_id=user.tenant_id
-    )
+    row = await credential_service.upsert(session, user_id=user.id, api_key=payload.api_key)
     return CredentialStatus(
         byok_enabled=True,
         configured=True,
@@ -101,7 +99,7 @@ async def put_llm_credential(
     summary="查询自己的凭据状态（不含明文/密文）",
 )
 async def get_llm_credential(
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user", "viewer")),
+    user: User = Depends(require_roles("admin", "user", "viewer")),
     session: AsyncSession = Depends(get_db),
 ) -> CredentialStatus:
     if not settings.BYOK_ENABLED:
@@ -116,11 +114,11 @@ async def get_llm_credential(
     summary="删除自己的 LLM API Key（幂等）",
 )
 async def delete_llm_credential(
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user")),
+    user: User = Depends(require_roles("admin", "user")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     _ensure_enabled()
-    await credential_service.delete(session, user.id, tenant_id=user.tenant_id)
+    await credential_service.delete(session, user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -132,7 +130,7 @@ async def delete_llm_credential(
 )
 async def verify_llm_credential(
     payload: CredentialIn,
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user")),
+    user: User = Depends(require_roles("admin", "user")),
 ) -> CredentialStatus:
     _ensure_enabled()
     _validate_payload(payload)

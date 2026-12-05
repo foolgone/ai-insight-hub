@@ -14,7 +14,6 @@ class AuditLogRead(BaseModel):
     id: int
     event_id: uuid.UUID | None = None
     user_id: uuid.UUID | None = None
-    tenant_id: uuid.UUID | None = None
     action: str
     resource_type: str
     resource_id: uuid.UUID | None = None

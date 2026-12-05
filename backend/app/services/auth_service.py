@@ -16,7 +16,6 @@ from app.core.exceptions import (
     UserEmailExistsError,
 )
 from app.core.redis import blacklist_token, consume_token_once
-from app.core.tenancy import DEFAULT_TENANT_ID
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -60,7 +59,6 @@ async def register(
     return await user_repo.add(
         session,
         User(
-            tenant_id=DEFAULT_TENANT_ID,
             email=email,
             password_hash=hash_password(password),
             name=name,
@@ -70,8 +68,8 @@ async def register(
 
 
 async def issue_tokens(user: User) -> TokenPair:
-    access, _, _ = create_access_token(str(user.id), user.role, tenant_id=str(user.tenant_id))
-    refresh, _, _ = create_refresh_token(str(user.id), user.role, tenant_id=str(user.tenant_id))
+    access, _, _ = create_access_token(str(user.id), user.role)
+    refresh, _, _ = create_refresh_token(str(user.id), user.role)
     return TokenPair(
         access_token=access,
         refresh_token=refresh,
@@ -96,7 +94,6 @@ async def login(session: AsyncSession, *, email: str, password: str) -> tuple[Us
         action="login.success",
         resource_type="user",
         user_id=user.id,
-        tenant_id=user.tenant_id,
         resource_id=user.id,
         details={"email": user.email},
     )

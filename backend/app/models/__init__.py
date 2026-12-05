@@ -4,7 +4,6 @@ Alembic ``autogenerate`` 依赖本包导入全部模型；**新增模型后必�
 否则 ``migrations/env.py`` 的 ``Base.metadata`` 不包含该表。
 
 分组：
-- 租户：tenants（1 张，M4-A tenant slice）
 - 业务：users / data_sources / datasource_types / raw_data / cleaned_data /
   analysis_results / knowledge_base / reports / tasks / api_keys / audit_logs /
   webhooks（12 张）
@@ -27,7 +26,6 @@ from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
 from app.models.report import Report
 from app.models.security import ApiKey, AuditLog, AuditOutbox, Webhook
 from app.models.task import Task
-from app.models.tenant import Tenant
 from app.models.user import User
 
 __all__ = [
@@ -53,7 +51,6 @@ __all__ = [
     "RawData",
     "Report",
     "Task",
-    "Tenant",
     "User",
     "UserLLMCredential",
     "VersionRollbackLog",

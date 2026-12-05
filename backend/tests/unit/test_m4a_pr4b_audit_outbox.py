@@ -79,7 +79,6 @@ async def test_high_risk_propagates_failure_to_rollback_business_tx(
             session,  # type: ignore[arg-type]
             action="data.delete",
             resource_type="datasource",
-            tenant_id=uuid.uuid4(),
         )
 
 
@@ -97,7 +96,6 @@ async def test_low_risk_uses_savepoint_and_swallows_failure(
         session,  # type: ignore[arg-type]
         action="login.success",
         resource_type="user",
-        tenant_id=uuid.uuid4(),
     )
     assert res is None
     assert session.nested_enters == 1
@@ -113,7 +111,6 @@ async def test_dispatch_outbox_batch_idempotent_and_backoff_isolation(
         id=1,
         event_id=uuid.uuid4(),
         user_id=uuid.uuid4(),
-        tenant_id=uuid.uuid4(),
         action="credential.create",
         resource_type="llm_credential",
         resource_id=uuid.uuid4(),
@@ -129,7 +126,6 @@ async def test_dispatch_outbox_batch_idempotent_and_backoff_isolation(
         id=2,
         event_id=uuid.uuid4(),
         user_id=uuid.uuid4(),
-        tenant_id=uuid.uuid4(),
         action="data.delete",
         resource_type="datasource",
         resource_id=uuid.uuid4(),
@@ -145,7 +141,6 @@ async def test_dispatch_outbox_batch_idempotent_and_backoff_isolation(
         id=3,
         event_id=uuid.uuid4(),
         user_id=None,
-        tenant_id=uuid.uuid4(),
         action="run.recovered_stale",
         resource_type="rag_evaluation_run",
         resource_id=uuid.uuid4(),
