@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +15,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
 from app.repositories.pagination import paginate
-from app.models import KnowledgeBase
+from app.models import CleanedData, KnowledgeBase
 from app.schemas.base import Pagination
 
 SORTABLE: Mapping[str, InstrumentedAttribute] = {
@@ -216,15 +217,115 @@ async def count_by_source(
     return {str(source): int(count) for source, count in rows}
 
 
+async def list_active_snippets(
+    session: AsyncSession, datasource_id: uuid.UUID, *, limit: int = 5
+) -> list[KnowledgeBase]:
+    stmt = (
+        select(KnowledgeBase)
+        .where(
+            KnowledgeBase.datasource_id == datasource_id,
+            KnowledgeBase.status == "active",
+        )
+        .limit(limit)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def coverage_counts_vector(
+    session: AsyncSession,
+    datasource_id: uuid.UUID,
+    *,
+    since: datetime,
+    max_distance: float,
+) -> tuple[int, int]:
+    """统计窗口内带向量的对话总数与被启用知识库向量覆盖的条数。"""
+    vector_match = (
+        select(KnowledgeBase.id)
+        .where(
+            KnowledgeBase.datasource_id == datasource_id,
+            KnowledgeBase.status == "active",
+            KnowledgeBase.embedding.isnot(None),
+            CleanedData.embedding.isnot(None),
+            CleanedData.embedding.cosine_distance(KnowledgeBase.embedding) <= max_distance,
+        )
+        .exists()
+    )
+    row = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(vector_match).label("covered"),
+            ).where(
+                CleanedData.datasource_id == datasource_id,
+                CleanedData.created_at >= since,
+                CleanedData.embedding.isnot(None),
+            )
+        )
+    ).one()
+    return int(row.total or 0), int(row.covered or 0)
+
+
+async def coverage_counts_trgm(
+    session: AsyncSession,
+    datasource_id: uuid.UUID,
+    *,
+    since: datetime,
+    threshold: float,
+) -> tuple[int, int]:
+    """统计窗口内对话总数与被启用知识库文本相似度（pg_trgm）覆盖的条数。"""
+    text_match = (
+        select(KnowledgeBase.id)
+        .where(
+            KnowledgeBase.datasource_id == datasource_id,
+            KnowledgeBase.status == "active",
+            func.similarity(CleanedData.user_message, KnowledgeBase.question) >= threshold,
+        )
+        .exists()
+    )
+    row = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(text_match).label("covered"),
+            ).where(
+                CleanedData.datasource_id == datasource_id,
+                CleanedData.created_at >= since,
+            )
+        )
+    ).one()
+    return int(row.total or 0), int(row.covered or 0)
+
+
+async def list_ids_for_raw(session: AsyncSession, raw_data_id: uuid.UUID) -> list[uuid.UUID]:
+    rows = await session.execute(
+        select(KnowledgeBase.id).where(KnowledgeBase.raw_data_id == raw_data_id)
+    )
+    return list(rows.scalars().all())
+
+
+async def delete_by_ids(session: AsyncSession, ids: Sequence[uuid.UUID]) -> None:
+    target = list(ids)
+    if not target:
+        return
+    await session.execute(delete(KnowledgeBase).where(KnowledgeBase.id.in_(target)))
+
+
 __all__ = [
     "SORTABLE",
+    "add",
+    "add_all",
     "count_by_source",
     "count_by_status",
+    "coverage_counts_trgm",
+    "coverage_counts_vector",
+    "delete_by_ids",
     "delete_faq",
     "delete_seed",
     "existing_questions",
     "get",
+    "list_active_snippets",
     "list_for_datasource",
+    "list_ids_for_raw",
     "nearest_questions",
     "search",
 ]

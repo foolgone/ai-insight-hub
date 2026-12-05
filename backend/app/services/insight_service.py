@@ -12,7 +12,6 @@ from datetime import datetime, time, timezone
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -23,7 +22,9 @@ from app.core.ownership import assert_owner
 from app.core.tenancy import require_tenant, tenant_id_for_write
 from app.application import task_control
 from app.core.exceptions import DataSourceNotFoundError
+from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import task as task_repo
 from app.models import AnalysisResult, DataSource, Task, User
 from app.schemas.insight import (
     InsightPainPoint,
@@ -244,17 +245,7 @@ async def list_transcript_summaries(
 ) -> list[AnalysisResult]:
     """转写文本的结构化摘要（``analysis_type='other'``，``kind='transcript_summary'``）。"""
     await _datasource_or_404(session, datasource_id, user)
-    stmt = (
-        select(AnalysisResult)
-        .where(
-            AnalysisResult.datasource_id == datasource_id,
-            AnalysisResult.analysis_type == "other",
-            AnalysisResult.result["kind"].astext == "transcript_summary",
-        )
-        .order_by(AnalysisResult.created_at.desc())
-        .limit(limit)
-    )
-    return list((await session.execute(stmt)).scalars().all())
+    return await analysis_repo.list_transcript_summaries(session, datasource_id, limit=limit)
 
 
 async def get_latest_insights(
@@ -267,18 +258,13 @@ async def get_latest_insights(
 ) -> InsightResponse:
     await _datasource_or_404(session, datasource_id, user)
 
-    stmt = select(Task).where(
-        Task.datasource_id == datasource_id,
-        Task.task_type == INSIGHT_TASK_TYPE,
-        Task.status == "completed",
+    task = await task_repo.get_latest_completed(
+        session,
+        datasource_id=datasource_id,
+        task_type=INSIGHT_TASK_TYPE,
+        completed_from=_parse_bound(start),
+        completed_to=_parse_bound(end),
     )
-    start_at = _parse_bound(start)
-    end_at = _parse_bound(end)
-    if start_at is not None:
-        stmt = stmt.where(Task.completed_at >= start_at)
-    if end_at is not None:
-        stmt = stmt.where(Task.completed_at <= end_at)
-    task = await session.scalar(stmt.order_by(Task.completed_at.desc()).limit(1))
 
     if task is None or not task.result:
         return InsightResponse(datasource_id=datasource_id, status="empty")

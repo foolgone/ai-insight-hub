@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
-from sqlalchemy import Float, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -23,9 +22,10 @@ if TYPE_CHECKING:
 from app.core.ownership import assert_owner
 from app.core.tenancy import require_tenant, tenant_id_for_write
 from app.core.pagination import PaginationParams
-from app.repositories.pagination import paginate
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import knowledge_base as knowledge_repo
+from app.repositories import task as task_repo
 from app.application import task_control
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import (
@@ -36,7 +36,6 @@ from app.models import (
     AnalysisResult,
     CleanedData,
     DataSource,
-    KnowledgeBase,
     Task,
     User,
 )
@@ -59,9 +58,6 @@ def should_commit_progress(*, commit: bool, index: int) -> bool:
     单测直接用自己的会话跑（``commit=False``）时绝不提交，避免把测试事务提交掉。
     """
     return bool(commit and index and index % PROGRESS_COMMIT_EVERY == 0)
-
-
-_SORTABLE = {"created_at": AnalysisResult.created_at}
 
 
 def _now_naive() -> datetime:
@@ -147,15 +143,7 @@ async def _load_targets(session: AsyncSession, task: Task) -> tuple[list[Cleaned
 async def _knowledge_snippets(
     session: AsyncSession, datasource_id: uuid.UUID
 ) -> list[dict[str, str]]:
-    stmt = (
-        select(KnowledgeBase)
-        .where(
-            KnowledgeBase.datasource_id == datasource_id,
-            KnowledgeBase.status == "active",
-        )
-        .limit(5)
-    )
-    rows = list((await session.execute(stmt)).scalars().all())
+    rows = await knowledge_repo.list_active_snippets(session, datasource_id, limit=5)
     return [{"question": row.question, "answer": row.answer} for row in rows]
 
 
@@ -344,70 +332,11 @@ async def list_analysis_results(
 ) -> tuple[list[AnalysisResult], Pagination, QualityAnalysisSummary]:
     await _datasource_or_404(session, datasource_id, user)
 
-    stmt = select(AnalysisResult).where(
-        AnalysisResult.datasource_id == datasource_id,
-        AnalysisResult.analysis_type == "quality",
+    rows, pagination = await analysis_repo.list_quality_paginated(
+        session, datasource_id, params=params
     )
-    rows, pagination = await paginate(session, stmt, params, sortable=_SORTABLE)
-
-    overall = cast(AnalysisResult.result["overall_score"].astext, Float)
-    summary_filters = [
-        AnalysisResult.datasource_id == datasource_id,
-        AnalysisResult.analysis_type == "quality",
-    ]
-    summary_row = (
-        await session.execute(
-            select(
-                func.count().label("total"),
-                func.coalesce(func.avg(overall), 0).label("avg_score"),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                AnalysisResult.result["needs_review"].astext == "true",
-                                1,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("needs_review"),
-                *[
-                    func.coalesce(
-                        func.avg(
-                            cast(
-                                AnalysisResult.result["dimensions"][dimension]["score"].astext,
-                                Float,
-                            )
-                        ),
-                        0,
-                    ).label(f"avg_{dimension}")
-                    for dimension in (
-                        "accuracy",
-                        "completeness",
-                        "hallucination",
-                        "tone",
-                        "compliance",
-                    )
-                ],
-            ).where(*summary_filters)
-        )
-    ).one()
-
     summary = QualityAnalysisSummary(
-        total=int(summary_row.total or 0),
-        avg_overall_score=round(float(summary_row.avg_score or 0), 2),
-        needs_review_count=int(summary_row.needs_review or 0),
-        dimension_averages={
-            dimension: round(float(getattr(summary_row, f"avg_{dimension}") or 0), 2)
-            for dimension in (
-                "accuracy",
-                "completeness",
-                "hallucination",
-                "tone",
-                "compliance",
-            )
-        },
+        **(await analysis_repo.quality_summary(session, datasource_id))
     )
     return rows, pagination, summary
 
@@ -437,15 +366,10 @@ async def top_issue_categories(
                 status_code=422,
             )
     else:
-        task = await session.scalar(
-            select(Task)
-            .where(
-                Task.datasource_id == datasource_id,
-                Task.task_type == EVALUATE_TASK_TYPE,
-                Task.status == "completed",
-            )
-            .order_by(Task.completed_at.desc())
-            .limit(1)
+        task = await task_repo.get_latest_completed(
+            session,
+            datasource_id=datasource_id,
+            task_type=EVALUATE_TASK_TYPE,
         )
 
     if task is None:

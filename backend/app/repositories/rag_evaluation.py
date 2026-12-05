@@ -290,11 +290,27 @@ async def get_result_by_key(
     )
 
 
+async def find_owned_run_ids(
+    session: AsyncSession, *, run_ids: Sequence[uuid.UUID], user_id: uuid.UUID
+) -> set[uuid.UUID]:
+    ids = list(run_ids)
+    if not ids:
+        return set()
+    rows = await session.execute(
+        select(RagEvaluationRun.id).where(
+            RagEvaluationRun.id.in_(ids),
+            RagEvaluationRun.user_id == user_id,
+        )
+    )
+    return set(rows.scalars().all())
+
+
 __all__ = [
     "RESULT_SORTABLE",
     "SORTABLE",
     "add_results_ignore_conflicts",
     "add_run",
+    "find_owned_run_ids",
     "get_result_by_key",
     "get_run",
     "list_child_runs",
