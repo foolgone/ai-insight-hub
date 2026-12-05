@@ -20,7 +20,6 @@ import { notify } from '../../lib/toast'
 const PAGE_SIZE = 20
 
 const HIGH_RISK_ACTIONS = new Set([
-  'tenant.cross_access',
   'data.delete',
   'data.export',
   'credential_configured',
@@ -28,13 +27,11 @@ const HIGH_RISK_ACTIONS = new Set([
   'credential.create',
   'credential.update',
   'credential.delete',
-  'tenant.status.change',
   'run.recovered_stale',
 ])
 
 const ACTION_OPTIONS = [
   { label: '全部动作', value: '' },
-  { label: '跨租户访问 (tenant.cross_access)', value: 'tenant.cross_access' },
   { label: '数据删除 (data.delete)', value: 'data.delete' },
   { label: '凭据配置 (credential_configured)', value: 'credential_configured' },
   { label: '凭据删除 (credential_deleted)', value: 'credential_deleted' },
@@ -53,7 +50,6 @@ const RESOURCE_OPTIONS = [
   { label: '任务 (task)', value: 'task' },
   { label: 'LLM 凭据 (llm_credential)', value: 'llm_credential' },
   { label: 'ASR 凭据 (asr_credential)', value: 'asr_credential' },
-  { label: '租户 (tenant)', value: 'tenant' },
   { label: '审计 Outbox (audit_outbox)', value: 'audit_outbox' },
 ]
 
@@ -176,7 +172,7 @@ export default function AuditLogs() {
           <Empty
             icon={<LuShieldAlert className="h-8 w-8 text-gray-400" />}
             title="权限不足"
-            description="审计日志包含敏感治理信息，仅对租户管理员（tenant_admin）和平台管理员（platform_admin）开放。"
+            description="审计日志包含敏感治理信息，仅对管理员（admin）开放。"
           />
         </div>
       </section>

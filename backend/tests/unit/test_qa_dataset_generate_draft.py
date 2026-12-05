@@ -13,7 +13,7 @@ from app.services import qa_dataset_service
 
 
 def _fake_user() -> SimpleNamespace:
-    return SimpleNamespace(id=uuid.uuid4(), tenant_id=uuid.uuid4(), role="tenant_admin")
+    return SimpleNamespace(id=uuid.uuid4(), tenant_id=uuid.uuid4(), role="admin")
 
 
 async def test_generate_draft_from_knowledge_and_dialogues(
@@ -22,9 +22,7 @@ async def test_generate_draft_from_knowledge_and_dialogues(
     user = _fake_user()
     dataset = SimpleNamespace(id=uuid.uuid4(), user_id=user.id, name="自动草稿集")
     version = SimpleNamespace(id=uuid.uuid4(), dataset_id=dataset.id, version=1, status="draft")
-    datasource = SimpleNamespace(
-        id=uuid.uuid4(), user_id=user.id, tenant_id=user.tenant_id, deleted_at=None
-    )
+    datasource = SimpleNamespace(id=uuid.uuid4(), user_id=user.id, deleted_at=None)
     session = AsyncMock()
 
     faq_ok = SimpleNamespace(
@@ -62,9 +60,7 @@ async def test_generate_draft_from_knowledge_and_dialogues(
     monkeypatch.setattr(
         qa_dataset_service.repo, "get_source_datasource", AsyncMock(return_value=datasource)
     )
-    monkeypatch.setattr(qa_dataset_service, "require_tenant", lambda *_a, **_kw: None)
     monkeypatch.setattr(qa_dataset_service, "assert_owner", lambda *_a, **_kw: None)
-    monkeypatch.setattr(qa_dataset_service, "tenant_id_for_write", lambda _u: user.tenant_id)
     monkeypatch.setattr(
         qa_dataset_service.repo,
         "existing_item_keys",

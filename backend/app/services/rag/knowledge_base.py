@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import AIInsightHubException, DataSourceNotFoundError
 from app.core.ownership import assert_owner
-from app.core.tenancy import require_tenant, tenant_scope
 from app.models import DataSource, User
 from app.ports.rag import RAGResult, RetrievedContext
 from app.repositories import datasource as datasource_repo
@@ -76,22 +75,16 @@ class KnowledgeBaseRAGAdapter:
             datasource = await session.get(DataSource, ds_id)
             if datasource is None or datasource.deleted_at is not None:
                 raise DataSourceNotFoundError(details={"datasource_id": str(ds_id)})
-            require_tenant(datasource, user, DataSourceNotFoundError)
             assert_owner(datasource.user_id, user)
             return datasource.id
 
-        # 未显式指定时：优先选当前租户/用户下拥有启用知识的最近数据源
-        scoped_tenant = tenant_scope(user)
-        ds_id_found = await datasource_repo.find_preferred_kb_datasource_id(
-            session, user=user, scoped_tenant=scoped_tenant
-        )
+        # 未显式指定时：优先选当前用户下拥有启用知识的最近数据源
+        ds_id_found = await datasource_repo.find_preferred_kb_datasource_id(session, user=user)
         if ds_id_found is not None:
             return ds_id_found
 
         # 退化：选最近一个未删除数据源
-        fallback_id = await datasource_repo.find_latest_active_id(
-            session, user=user, scoped_tenant=scoped_tenant
-        )
+        fallback_id = await datasource_repo.find_latest_active_id(session, user=user)
         if fallback_id is not None:
             return fallback_id
 

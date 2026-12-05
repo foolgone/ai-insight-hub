@@ -18,7 +18,6 @@ from app.core.database import get_db
 from app.core.errors import ErrorCode
 from app.core.exceptions import AIInsightHubException, RagTraceNotFoundError
 from app.core.ownership import assert_owner
-from app.core.tenancy import require_tenant, tenant_scope
 from app.core.pagination import PaginationParams
 from app.models import RagTrace, User
 from app.repositories import rag_trace as trace_repo
@@ -35,8 +34,8 @@ from app.services.rag import execute as rag_execute
 
 router = APIRouter()
 
-READ_ROLES = ("platform_admin", "tenant_admin", "user", "viewer")
-WRITE_ROLES = ("platform_admin", "tenant_admin", "user")
+READ_ROLES = ("admin", "user", "viewer")
+WRITE_ROLES = ("admin", "user")
 
 
 def _context_to_read(item: dict) -> RagContextRead:
@@ -82,7 +81,6 @@ async def _trace_or_404(session: AsyncSession, *, user: User, trace_id: uuid.UUI
     trace = await trace_repo.get_trace(session, trace_id)
     if trace is None:
         raise RagTraceNotFoundError(details={"trace_id": str(trace_id)})
-    require_tenant(trace, user, RagTraceNotFoundError)
     assert_owner(trace.user_id, user)
     return trace
 
@@ -113,7 +111,7 @@ async def run_query(
 
     # P0-2 防跨租户 IDOR：非 platform_admin 禁止在请求体中覆盖共享 WeKnora 的 KB/Agent/Tenant 标识
     resolved_adapter = (payload.adapter or settings.RAG_ADAPTER or "mock").strip().lower()
-    if resolved_adapter == "weknora" and user.role != "platform_admin":
+    if resolved_adapter == "weknora" and user.role != "admin":
         restricted = {
             "knowledge_base_id": settings.WEKNORA_KB_ID,
             "agent_id": settings.WEKNORA_AGENT_ID,
@@ -160,11 +158,10 @@ async def list_traces(
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagTraceListItem]:
-    scope = None if user.role == "platform_admin" else user.id
+    scope = None if user.role == "admin" else user.id
     rows, pagination = await trace_repo.list_traces(
         session,
         user_id=scope,
-        tenant_id=tenant_scope(user),
         task_id=task_id,
         dataset_item_id=dataset_item_id,
         status=trace_status,

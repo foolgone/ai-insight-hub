@@ -47,7 +47,6 @@ async def list_runs(
     session: AsyncSession,
     *,
     user_id: uuid.UUID | None,
-    tenant_id: uuid.UUID | None = None,
     dataset_id: uuid.UUID | None = None,
     dataset_version_id: uuid.UUID | None,
     status: str | None,
@@ -57,8 +56,6 @@ async def list_runs(
     params: PaginationParams,
 ) -> tuple[list[RagEvaluationRun], Pagination]:
     stmt: Select = select(RagEvaluationRun)
-    if tenant_id is not None:
-        stmt = stmt.where(RagEvaluationRun.tenant_id == tenant_id)
     if user_id is not None:
         stmt = stmt.where(RagEvaluationRun.user_id == user_id)
     if dataset_id is not None:
@@ -104,16 +101,14 @@ async def mark_stale_run_failed(
     session: AsyncSession,
     *,
     run_id: uuid.UUID,
-    tenant_id: uuid.UUID,
     cutoff: Any,
     completed_at: Any,
 ) -> int:
-    """按 tenant 谓词原子回收超时 Run；tenant 不匹配或状态已变化时影响 0 行。"""
+    """原子回收超时 Run；状态已变化时影响 0 行。"""
     result = await session.execute(
         update(RagEvaluationRun)
         .where(
             RagEvaluationRun.id == run_id,
-            RagEvaluationRun.tenant_id == tenant_id,
             RagEvaluationRun.status == "running",
             RagEvaluationRun.last_heartbeat_at.is_not(None),
             RagEvaluationRun.last_heartbeat_at < cutoff,
@@ -131,15 +126,13 @@ async def mark_stale_task_failed(
     session: AsyncSession,
     *,
     task_id: uuid.UUID,
-    tenant_id: uuid.UUID,
     completed_at: Any,
 ) -> int:
-    """按 tenant 谓词原子将超时 Run 关联的 Task 标记为 failed。"""
+    """原子将超时 Run 关联的 Task 标记为 failed。"""
     result = await session.execute(
         update(Task)
         .where(
             Task.id == task_id,
-            Task.tenant_id == tenant_id,
             Task.status.in_(("pending", "running")),
         )
         .values(
@@ -155,7 +148,6 @@ async def list_runs_for_summary(
     session: AsyncSession,
     *,
     user_id: uuid.UUID | None,
-    tenant_id: uuid.UUID | None = None,
     dataset_id: uuid.UUID | None = None,
     execution_mode: str | None,
     adapter: str | None,
@@ -171,8 +163,6 @@ async def list_runs_for_summary(
         .order_by(RagEvaluationRun.created_at.desc())
         .limit(limit)
     )
-    if tenant_id is not None:
-        stmt = stmt.where(RagEvaluationRun.tenant_id == tenant_id)
     if user_id is not None:
         stmt = stmt.where(RagEvaluationRun.user_id == user_id)
     if dataset_id is not None:
@@ -195,7 +185,6 @@ def _result_values(row: RagEvaluationResult) -> dict[str, Any]:
     否则会撞 ``null value in column ... violates not-null constraint``。
     """
     return {
-        "tenant_id": row.tenant_id,
         "run_id": row.run_id,
         "dataset_item_id": row.dataset_item_id,
         "trace_id": row.trace_id,

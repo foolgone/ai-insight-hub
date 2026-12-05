@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter
 from app.models import Task, User
 from app.repositories.pagination import paginate
 from app.schemas.base import Pagination
@@ -43,8 +42,7 @@ async def list_tasks(
     status: str | None = None,
 ) -> tuple[list[Task], Pagination]:
     stmt = select(Task)
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(Task.user_id == user.id)
     if datasource_id is not None:
         stmt = stmt.where(Task.datasource_id == datasource_id)
@@ -58,10 +56,9 @@ async def list_tasks(
 async def list_recent_for_stream(
     session: AsyncSession, *, user: User, limit: int = 50
 ) -> list[Task]:
-    """SSE 进度流查询最近任务快照（platform_admin 看全部，其余仅本人）。"""
+    """SSE 进度流查询最近任务快照（admin 看全部，其余仅本人）。"""
     stmt = select(Task).order_by(Task.created_at.desc(), Task.id.asc()).limit(limit)
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(Task.user_id == user.id)
     return list((await session.execute(stmt)).scalars().all())
 

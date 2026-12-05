@@ -31,7 +31,6 @@ class ErrorCode(str, Enum):
     # 403
     AUTH_FORBIDDEN = "AUTH_FORBIDDEN"
     # 404
-    TENANT_NOT_FOUND = "TENANT_NOT_FOUND"
     USER_NOT_FOUND = "USER_NOT_FOUND"
     DATASOURCE_NOT_FOUND = "DATASOURCE_NOT_FOUND"
     CLEANED_DATA_NOT_FOUND = "CLEANED_DATA_NOT_FOUND"
@@ -80,7 +79,6 @@ class ErrorCode(str, Enum):
     RAG_EVALUATION_CONFLICT = "RAG_EVALUATION_CONFLICT"
     # 500
     INTERNAL_ERROR = "INTERNAL_ERROR"
-    TENANT_CONTEXT_MISSING = "TENANT_CONTEXT_MISSING"
 
 
 class FrameworkErrorCode(str, Enum):
@@ -98,7 +96,6 @@ ERROR_STATUS: dict[ErrorCode | FrameworkErrorCode, int] = {
     ErrorCode.API_KEY_INVALID: 401,
     ErrorCode.AUTH_FORBIDDEN: 403,
     ErrorCode.API_KEY_SCOPE_DENIED: 403,
-    ErrorCode.TENANT_NOT_FOUND: 404,
     ErrorCode.USER_NOT_FOUND: 404,
     ErrorCode.DATASOURCE_NOT_FOUND: 404,
     ErrorCode.CLEANED_DATA_NOT_FOUND: 404,
@@ -135,7 +132,6 @@ ERROR_STATUS: dict[ErrorCode | FrameworkErrorCode, int] = {
     ErrorCode.RAG_EVALUATION_INVALID: 400,
     ErrorCode.RAG_EVALUATION_CONFLICT: 409,
     ErrorCode.INTERNAL_ERROR: 500,
-    ErrorCode.TENANT_CONTEXT_MISSING: 500,
 }
 
 FRAMEWORK_STATUS: dict[FrameworkErrorCode, int] = {

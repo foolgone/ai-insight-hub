@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.core.tenancy import apply_tenant_filter
 from app.models import Report, User
 from app.repositories.pagination import paginate
 from app.schemas.base import Pagination
@@ -33,7 +32,6 @@ async def list_reports(
     status: str | None = None,
 ) -> tuple[list[Report], Pagination]:
     stmt = select(Report).where(Report.datasource_id == datasource_id)
-    stmt = apply_tenant_filter(stmt, Report, user)
     if report_type:
         stmt = stmt.where(Report.report_type == report_type)
     if status:

@@ -69,7 +69,7 @@ function renderPage(route = '/rag-evaluations') {
 describe('RagEvaluationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ user: { id: 'u1', role: 'tenant_admin', name: 'T' } })
+    useAuthStore.setState({ user: { id: 'u1', role: 'admin', name: 'T' } })
     listRagEvaluations.mockResolvedValue({
       items: [RUN],
       pagination: { page: 1, limit: 10, total: 1, pages: 1 },

@@ -7,22 +7,19 @@ from datetime import datetime
 from sqlalchemy import Date, Float, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.tenancy import apply_tenant_filter
 from app.models import AnalysisResult, DataSource, KnowledgeBase, Report, Task, User
 
 
 async def count_datasources(session: AsyncSession, *, user: User) -> int:
     stmt = select(func.count()).select_from(DataSource).where(DataSource.deleted_at.is_(None))
-    stmt = apply_tenant_filter(stmt, DataSource, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(DataSource.user_id == user.id)
     return int(await session.scalar(stmt) or 0)
 
 
 async def count_tasks(session: AsyncSession, *, user: User) -> int:
     stmt = select(func.count()).select_from(Task)
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(Task.user_id == user.id)
     return int(await session.scalar(stmt) or 0)
 
@@ -33,13 +30,11 @@ async def count_knowledge(session: AsyncSession, *, user: User, datasource_id: u
         .select_from(KnowledgeBase)
         .where(KnowledgeBase.datasource_id == datasource_id)
     )
-    stmt = apply_tenant_filter(stmt, KnowledgeBase, user)
     return int(await session.scalar(stmt) or 0)
 
 
 async def count_reports(session: AsyncSession, *, user: User, datasource_id: uuid.UUID) -> int:
     stmt = select(func.count()).select_from(Report).where(Report.datasource_id == datasource_id)
-    stmt = apply_tenant_filter(stmt, Report, user)
     return int(await session.scalar(stmt) or 0)
 
 
@@ -57,7 +52,6 @@ async def quality_distribution(
         AnalysisResult.datasource_id == datasource_id,
         AnalysisResult.analysis_type == "quality",
     )
-    stmt = apply_tenant_filter(stmt, AnalysisResult, user)
     row = (await session.execute(stmt)).one()
     return {
         "excellent": int(row.excellent or 0),
@@ -77,8 +71,7 @@ async def task_trend_by_day(
         .where(Task.created_at >= since)
         .group_by(day_col)
     )
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(Task.user_id == user.id)
     rows = (await session.execute(stmt)).all()
     return {str(row.day): int(row.cnt or 0) for row in rows if row.day is not None}
@@ -86,8 +79,7 @@ async def task_trend_by_day(
 
 async def recent_tasks(session: AsyncSession, *, user: User, limit: int = 5) -> list[Task]:
     stmt = select(Task).order_by(Task.created_at.desc(), Task.id.asc()).limit(limit)
-    stmt = apply_tenant_filter(stmt, Task, user)
-    if user.role != "platform_admin":
+    if user.role != "admin":
         stmt = stmt.where(Task.user_id == user.id)
     return list((await session.execute(stmt)).scalars().all())
 

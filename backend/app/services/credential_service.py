@@ -58,14 +58,12 @@ def _write_audit(
     user_id: uuid.UUID,
     action: str,
     provider: str,
-    tenant_id: uuid.UUID | None = None,
 ) -> None:
     """写一条最小审计（不含任何 Key 信息）；resource_id 为 UUID 列。"""
     session.add(
         AuditLog(
             event_id=uuid.uuid4(),
             user_id=user_id,
-            tenant_id=tenant_id,
             action=action,
             resource_type=_resource_type(provider),
             resource_id=user_id,
@@ -139,7 +137,6 @@ class CredentialService:
         base_url: str | None = None,
         model: str | None = None,
         language: str | None = None,
-        tenant_id: uuid.UUID | None = None,
     ) -> UserLLMCredential:
         """新增或覆盖凭据（一人一 provider 一条）；调用方须已通过 verify。"""
         ciphertext = crypto.encrypt(api_key)
@@ -167,7 +164,7 @@ class CredentialService:
             row.status = "active"
             row.verified_at = _utc_now_naive()
             row.updated_at = _utc_now_naive()
-        _write_audit(session, user_id, AUDIT_CREDENTIAL_CONFIGURED, provider, tenant_id=tenant_id)
+        _write_audit(session, user_id, AUDIT_CREDENTIAL_CONFIGURED, provider)
         await session.flush()
         return row
 
@@ -176,8 +173,6 @@ class CredentialService:
         session: AsyncSession,
         user_id: uuid.UUID,
         provider: str = PROVIDER_LLM,
-        *,
-        tenant_id: uuid.UUID | None = None,
     ) -> bool:
         """删除凭据；返回是否真的删掉了（幂等）。"""
         result = await session.execute(
@@ -187,7 +182,7 @@ class CredentialService:
             )
         )
         if result.rowcount:
-            _write_audit(session, user_id, AUDIT_CREDENTIAL_DELETED, provider, tenant_id=tenant_id)
+            _write_audit(session, user_id, AUDIT_CREDENTIAL_DELETED, provider)
         await session.flush()
         return bool(result.rowcount)
 

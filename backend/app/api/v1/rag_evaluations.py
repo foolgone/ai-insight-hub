@@ -31,8 +31,8 @@ from app.services import task_service
 
 router = APIRouter()
 
-READ_ROLES = ("platform_admin", "tenant_admin", "user", "viewer")
-WRITE_ROLES = ("platform_admin", "tenant_admin", "user")
+READ_ROLES = ("admin", "user", "viewer")
+WRITE_ROLES = ("admin", "user")
 
 
 async def _tasks_by_id(

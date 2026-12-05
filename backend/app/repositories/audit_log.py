@@ -74,40 +74,6 @@ def sanitize_audit_payload(payload: dict[str, Any] | None) -> dict[str, Any] | N
     return result if isinstance(result, dict) else {"value": result}
 
 
-async def add_cross_tenant_access(
-    session: AsyncSession,
-    *,
-    user_id: uuid.UUID,
-    target_tenant_id: uuid.UUID,
-    actor_tenant_id: uuid.UUID,
-    method: str,
-    path: str,
-    ip_address: str | None,
-    user_agent: str | None,
-) -> AuditLog:
-    row = AuditLog(
-        event_id=uuid.uuid4(),
-        user_id=user_id,
-        tenant_id=target_tenant_id,
-        action="tenant.cross_access",
-        resource_type="tenant",
-        resource_id=target_tenant_id,
-        details=sanitize_audit_payload(
-            {
-                "actor_tenant_id": str(actor_tenant_id),
-                "target_tenant_id": str(target_tenant_id),
-                "method": method,
-                "path": path,
-            }
-        ),
-        ip_address=ip_address,
-        user_agent=user_agent,
-    )
-    session.add(row)
-    await session.flush()
-    return row
-
-
 async def add_audit_log(
     session: AsyncSession,
     *,
@@ -115,7 +81,6 @@ async def add_audit_log(
     resource_type: str,
     event_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -128,7 +93,6 @@ async def add_audit_log(
     row = AuditLog(
         event_id=event_id or uuid.uuid4(),
         user_id=user_id,
-        tenant_id=tenant_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -151,7 +115,6 @@ async def insert_audit_idempotent(
     action: str,
     resource_type: str,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -169,7 +132,6 @@ async def insert_audit_idempotent(
         .values(
             event_id=event_id,
             user_id=user_id,
-            tenant_id=tenant_id,
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
@@ -193,7 +155,6 @@ async def enqueue_outbox(
     resource_type: str,
     event_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
-    tenant_id: uuid.UUID | None = None,
     resource_id: uuid.UUID | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
@@ -208,7 +169,6 @@ async def enqueue_outbox(
     row = AuditOutbox(
         event_id=event_id or uuid.uuid4(),
         user_id=user_id,
-        tenant_id=tenant_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -290,16 +250,13 @@ async def purge_delivered_outbox(
 async def list_audit_logs(
     session: AsyncSession,
     *,
-    tenant_id: uuid.UUID | None = None,
     action: str | None = None,
     resource_type: str | None = None,
     user_id: uuid.UUID | None = None,
     params: PaginationParams,
 ) -> tuple[list[AuditLog], Pagination]:
-    """按租户与可选筛选条件分页查询 ``audit_logs``（按时间倒序）。"""
+    """按可选筛选条件分页查询 ``audit_logs``（按时间倒序）。"""
     stmt = select(AuditLog)
-    if tenant_id is not None:
-        stmt = stmt.where(AuditLog.tenant_id == tenant_id)
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if resource_type:
@@ -312,7 +269,6 @@ async def list_audit_logs(
 
 __all__: list[str] = [
     "add_audit_log",
-    "add_cross_tenant_access",
     "enqueue_outbox",
     "fetch_pending_outbox",
     "insert_audit_idempotent",

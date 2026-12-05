@@ -13,7 +13,7 @@ from app.services import qa_dataset_service
 
 
 def _fake_user() -> SimpleNamespace:
-    return SimpleNamespace(id=uuid.uuid4(), tenant_id=uuid.uuid4(), role="tenant_admin")
+    return SimpleNamespace(id=uuid.uuid4(), tenant_id=uuid.uuid4(), role="admin")
 
 
 def _fake_dataset(user_id: uuid.UUID) -> SimpleNamespace:

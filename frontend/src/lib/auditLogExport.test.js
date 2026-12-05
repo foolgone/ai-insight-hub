@@ -11,7 +11,6 @@ const SAMPLE = [
     resource_type: 'datasource',
     resource_id: 'ds-1',
     user_id: 'u-1',
-    tenant_id: 't-1',
     ip_address: '127.0.0.1',
     before: { name: 'old' },
     after: null,

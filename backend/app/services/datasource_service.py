@@ -17,7 +17,6 @@ from app.core.exceptions import (
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
-from app.core.tenancy import require_tenant, tenant_id_for_write
 from app.models import DataSource, User
 from app.repositories import datasource as datasource_repo
 from app.schemas.base import Pagination
@@ -43,7 +42,6 @@ async def _get_or_404(session: AsyncSession, datasource_id: uuid.UUID, user: Use
     datasource = await datasource_repo.get_by_id(session, datasource_id)
     if datasource is None or datasource.deleted_at is not None:
         raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    require_tenant(datasource, user, DataSourceNotFoundError)
     assert_owner(datasource.user_id, user)
     return datasource
 
@@ -60,7 +58,6 @@ async def create(session: AsyncSession, *, user: User, data: DataSourceCreate) -
     datasource = await datasource_repo.add(
         session,
         DataSource(
-            tenant_id=tenant_id_for_write(user),
             name=data.name,
             description=data.description,
             type=data.type,
@@ -72,7 +69,7 @@ async def create(session: AsyncSession, *, user: User, data: DataSourceCreate) -
     if data.init_seed_knowledge:
         from app.data.seed_knowledge import seed_knowledge
 
-        seeded = await seed_knowledge(session, datasource.id, tenant_id=datasource.tenant_id)
+        seeded = await seed_knowledge(session, datasource.id)
         if seeded:
             await session.refresh(datasource)
 
@@ -148,7 +145,6 @@ async def delete(
             action="data.delete",
             resource_type="datasource",
             user_id=user.id,
-            tenant_id=datasource.tenant_id,
             resource_id=datasource.id,
             before={"name": datasource.name, "status": datasource.status},
             details={"force": False},
@@ -159,7 +155,6 @@ async def delete(
     deleted_records = await datasource_repo.count_related_records(session, datasource.id)
     before_snapshot = {"name": datasource.name, "status": datasource.status}
     ds_id = datasource.id
-    ds_tenant_id = datasource.tenant_id
     await datasource_repo.delete(session, datasource)
     from app.services import audit_service
 
@@ -168,7 +163,6 @@ async def delete(
         action="data.delete",
         resource_type="datasource",
         user_id=user.id,
-        tenant_id=ds_tenant_id,
         resource_id=ds_id,
         before=before_snapshot,
         details={"force": True, "deleted_records": deleted_records},

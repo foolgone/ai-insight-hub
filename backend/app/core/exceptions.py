@@ -73,13 +73,6 @@ class ApiKeyScopeDeniedError(AIInsightHubException):
 
 
 # --------------------------------------------------------------------------- 资源不存在
-class TenantNotFoundError(AIInsightHubException):
-    """租户不存在/停用（404）。"""
-
-    code = ErrorCode.TENANT_NOT_FOUND
-    default_message = "租户不存在"
-
-
 class UserNotFoundError(AIInsightHubException):
     code = ErrorCode.USER_NOT_FOUND
     default_message = "User not found"
@@ -296,13 +289,6 @@ class InternalError(AIInsightHubException):
     default_message = "Internal server error"
 
 
-class TenantContextMissingError(AIInsightHubException):
-    """flag=true 时业务写入缺少租户上下文（500，调用方必须显式提供）。"""
-
-    code = ErrorCode.TENANT_CONTEXT_MISSING
-    default_message = "Tenant context is required for this write"
-
-
 __all__ = [
     "AIInsightHubException",
     "ApiKeyInvalidError",
@@ -343,10 +329,8 @@ __all__ = [
     "TaskNotCancellableError",
     "TaskNotFoundError",
     "TaskNotRetryableError",
-    "TenantContextMissingError",
     "TokenExpiredError",
     "UserEmailExistsError",
-    "TenantNotFoundError",
     "UserNotFoundError",
     "WebhookNotFoundError",
 ]

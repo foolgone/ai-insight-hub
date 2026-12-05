@@ -1,6 +1,6 @@
-"""审计日志只读查询 API（M4-A PR-4b）。
+"""审计日志只读查询 API。
 
-仅允许 ``platform_admin`` 与 ``tenant_admin`` 查询当前租户下的审计记录。
+仅允许 ``admin`` 查询审计记录。
 """
 from __future__ import annotations
 
@@ -19,14 +19,14 @@ from app.services import audit_service
 
 router = APIRouter()
 
-ADMIN_ROLES = ("platform_admin", "tenant_admin")
+ADMIN_ROLES = ("admin",)
 
 
 @router.get(
     "",
     response_model=Page[AuditLogRead],
     response_model_by_alias=False,
-    summary="审计日志分页查询（仅租户/平台管理员）",
+    summary="审计日志分页查询（仅管理员）",
 )
 async def list_audit_logs(
     action: str | None = Query(default=None, max_length=100),
@@ -49,7 +49,6 @@ async def list_audit_logs(
             id=row.id,
             event_id=row.event_id,
             user_id=row.user_id,
-            tenant_id=row.tenant_id,
             action=row.action,
             resource_type=row.resource_type,
             resource_id=row.resource_id,

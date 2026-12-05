@@ -25,7 +25,6 @@ def test_save_upload_from_path_moves_file(local_storage: Path, tmp_path: Path) -
 
     stored = storage_service.save_upload_from_path(
         source,
-        tenant_id="tenant-1",
         datasource_id="ds-1",
         filename="big.mp3",
         content_type="audio/mpeg",
@@ -40,7 +39,6 @@ def test_save_upload_from_path_moves_file(local_storage: Path, tmp_path: Path) -
 def test_save_and_read_local(local_storage: Path) -> None:
     stored = storage_service.save_upload(
         b"hello-storage",
-        tenant_id="tenant-1",
         datasource_id="ds-1",
         filename="data.csv",
         content_type="text/csv",
@@ -53,11 +51,9 @@ def test_save_and_read_local(local_storage: Path) -> None:
 
 
 def test_object_name_strips_directory_traversal(local_storage: Path) -> None:
-    stored = storage_service.save_upload(
-        b"x", tenant_id="tenant-2", datasource_id="ds-2", filename="../../etc/passwd"
-    )
+    stored = storage_service.save_upload(b"x", datasource_id="ds-2", filename="../../etc/passwd")
 
-    assert stored.object_name.startswith("tenant/tenant-2/uploads/ds-2/")
+    assert stored.object_name.startswith("uploads/ds-2/")
     assert ".." not in stored.object_name
     assert stored.object_name.endswith("passwd")
 
@@ -71,9 +67,7 @@ def test_auto_falls_back_to_local_when_minio_unavailable(tmp_path: Path, monkeyp
 
     monkeypatch.setattr(storage_service, "_save_minio", _broken_minio)
 
-    stored = storage_service.save_upload(
-        b"fallback", tenant_id="tenant-3", datasource_id="ds-3", filename="a.txt"
-    )
+    stored = storage_service.save_upload(b"fallback", datasource_id="ds-3", filename="a.txt")
 
     assert stored.backend == "local"
     assert Path(stored.url).is_file()
@@ -89,9 +83,7 @@ def test_minio_strict_mode_raises(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(storage_service, "_save_minio", _broken_minio)
 
     with pytest.raises(ConnectionError):
-        storage_service.save_upload(
-            b"fail", tenant_id="tenant-4", datasource_id="ds-4", filename="a.txt"
-        )
+        storage_service.save_upload(b"fail", datasource_id="ds-4", filename="a.txt")
 
 
 def test_auto_read_prefers_local_when_present(tmp_path: Path, monkeypatch) -> None:

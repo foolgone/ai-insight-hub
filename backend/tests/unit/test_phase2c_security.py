@@ -44,15 +44,13 @@ async def test_consume_token_once_is_atomic_and_rejects_expired() -> None:
 async def test_refresh_concurrent_replay_only_allows_single_winner() -> None:
     fake = _FakeAtomicRedis()
     user_id = uuid.uuid4()
-    tenant_id = uuid.uuid4()
     user = SimpleNamespace(
         id=user_id,
-        tenant_id=tenant_id,
         role="user",
         is_active=True,
         deleted_at=None,
     )
-    refresh_token, _, _ = create_refresh_token(str(user_id), "user", tenant_id=str(tenant_id))
+    refresh_token, _, _ = create_refresh_token(str(user_id), "user")
 
     session = SimpleNamespace(get=AsyncMock(return_value=user))
 

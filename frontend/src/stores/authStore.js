@@ -9,7 +9,7 @@ import { clearAccessToken, setAccessToken } from '../lib/token'
  * @property {string} id
  * @property {string} email
  * @property {string} name
- * @property {'platform_admin'|'tenant_admin'|'user'|'viewer'|'admin'} role
+ * @property {'admin'|'user'|'viewer'} role
  */
 
 export const useAuthStore = create((set, get) => ({

@@ -13,7 +13,6 @@ from app.repositories import (
     raw_data,
     report,
     task,
-    tenant,
     user,
 )
 
@@ -27,6 +26,5 @@ __all__ = [
     "raw_data",
     "report",
     "task",
-    "tenant",
     "user",
 ]

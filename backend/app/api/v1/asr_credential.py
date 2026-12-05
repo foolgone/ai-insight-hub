@@ -67,7 +67,7 @@ async def _validate_payload(payload: AsrCredentialIn) -> tuple[str, str, str | N
 )
 async def put_asr_credential(
     payload: AsrCredentialIn,
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user")),
+    user: User = Depends(require_roles("admin", "user")),
     session: AsyncSession = Depends(get_db),
 ) -> AsrCredentialStatus:
     _ensure_enabled()
@@ -90,7 +90,6 @@ async def put_asr_credential(
         user_id=user.id,
         api_key=config.api_key,
         provider=PROVIDER_ASR,
-        tenant_id=user.tenant_id,
         base_url=base_url,
         model=model,
         language=language,
@@ -114,7 +113,7 @@ async def put_asr_credential(
     summary="查询自己的语音转写配置（不含明文/密文）",
 )
 async def get_asr_credential(
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user", "viewer")),
+    user: User = Depends(require_roles("admin", "user", "viewer")),
     session: AsyncSession = Depends(get_db),
 ) -> AsrCredentialStatus:
     if not settings.ASR_ENABLED:
@@ -129,11 +128,11 @@ async def get_asr_credential(
     summary="删除自己的语音转写配置（幂等）",
 )
 async def delete_asr_credential(
-    user: User = Depends(require_roles("platform_admin", "tenant_admin", "user")),
+    user: User = Depends(require_roles("admin", "user")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     _ensure_enabled()
-    await credential_service.delete(session, user.id, PROVIDER_ASR, tenant_id=user.tenant_id)
+    await credential_service.delete(session, user.id, PROVIDER_ASR)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

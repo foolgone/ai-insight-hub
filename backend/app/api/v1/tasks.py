@@ -34,8 +34,8 @@ from app.services import task_service
 
 router = APIRouter()
 
-READ_ROLES = ("platform_admin", "tenant_admin", "user", "viewer")
-WRITE_ROLES = ("platform_admin", "tenant_admin", "user")
+READ_ROLES = ("admin", "user", "viewer")
+WRITE_ROLES = ("admin", "user")
 
 # SSE 参数：优先 Redis Pub/Sub 唤醒（空闲 5s 兜底），Redis 不可用时回退 1s 轮询；15s 心跳保活
 STREAM_POLL_SECONDS = 1.0
@@ -73,7 +73,7 @@ def _task_snapshot(task: Task) -> dict[str, Any]:
 
 
 async def _task_snapshots(user: User) -> list[dict[str, Any]]:
-    """按用户权限取最近任务快照（platform_admin 看全部，其余只看自己的）。"""
+    """按用户权限取最近任务快照（admin 看全部，其余只看自己的）。"""
     async with SessionLocal() as session:
         rows = await task_service.list_recent_for_stream(session, user=user, limit=STREAM_LIMIT)
     return [_task_snapshot(row) for row in rows]
