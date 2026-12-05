@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -118,12 +119,50 @@ async def list_by_datasource_and_type(
     return list(rows.scalars().all())
 
 
+async def get_latest_completed(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    task_type: str,
+    completed_from: datetime | None = None,
+    completed_to: datetime | None = None,
+) -> Task | None:
+    stmt = select(Task).where(
+        Task.datasource_id == datasource_id,
+        Task.task_type == task_type,
+        Task.status == "completed",
+    )
+    if completed_from is not None:
+        stmt = stmt.where(Task.completed_at >= completed_from)
+    if completed_to is not None:
+        stmt = stmt.where(Task.completed_at <= completed_to)
+    return await session.scalar(stmt.order_by(Task.completed_at.desc()).limit(1))
+
+
+async def find_running_for_raw(
+    session: AsyncSession, *, raw_data_id: uuid.UUID, task_type: str
+) -> Task | None:
+    rows = await session.execute(
+        select(Task)
+        .where(
+            Task.task_type == task_type,
+            Task.status.in_(("pending", "running")),
+            Task.params["raw_data_id"].astext == str(raw_data_id),
+        )
+        .order_by(Task.created_at.desc())
+        .limit(1)
+    )
+    return rows.scalars().first()
+
+
 __all__ = [
     "SORTABLE",
     "count_active_by_type",
     "find_latest_for_report",
+    "find_running_for_raw",
     "get_by_id",
     "get_by_ids",
+    "get_latest_completed",
     "list_by_datasource_and_type",
     "list_recent_for_stream",
     "list_tasks",

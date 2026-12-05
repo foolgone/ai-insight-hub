@@ -13,15 +13,17 @@ from datetime import datetime, timezone
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import structure_service
 from app.core.config import settings
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import AIInsightHubException, TaskAlreadyRunningError
-from app.models import AnalysisResult, KnowledgeBase, RawData, Task
+from app.models import RawData, Task
+from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import knowledge_base as knowledge_repo
+from app.repositories import task as task_repo
 from app.services import cleaning_service
 from app.services.credential_service import credential_service
 
@@ -153,23 +155,8 @@ async def _artifact_ids(
     session: AsyncSession, raw_id: uuid.UUID
 ) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
     """切分产物（知识点 / 摘要）按文件归属的旧记录 id，用于「替换」时精确删除。"""
-    knowledge_ids = list(
-        (await session.execute(select(KnowledgeBase.id).where(KnowledgeBase.raw_data_id == raw_id)))
-        .scalars()
-        .all()
-    )
-    summary_ids = list(
-        (
-            await session.execute(
-                select(AnalysisResult.id).where(
-                    AnalysisResult.raw_data_id == raw_id,
-                    AnalysisResult.analysis_type == "other",
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
+    knowledge_ids = await knowledge_repo.list_ids_for_raw(session, raw_id)
+    summary_ids = await analysis_repo.list_ids_for_raw(session, raw_id, analysis_type="other")
     return knowledge_ids, summary_ids
 
 
@@ -177,28 +164,13 @@ async def _delete_artifacts(
     session: AsyncSession, knowledge_ids: list[uuid.UUID], summary_ids: list[uuid.UUID]
 ) -> None:
     """删除上一次切分产出（只删捕获到的旧 id，不会误删本次新写入的行）。"""
-    if knowledge_ids:
-        await session.execute(delete(KnowledgeBase).where(KnowledgeBase.id.in_(knowledge_ids)))
-    if summary_ids:
-        await session.execute(delete(AnalysisResult).where(AnalysisResult.id.in_(summary_ids)))
+    await knowledge_repo.delete_by_ids(session, knowledge_ids)
+    await analysis_repo.delete_by_ids(session, summary_ids)
 
 
 async def _running_structure_task(session: AsyncSession, raw_id: uuid.UUID) -> Task | None:
-    return (
-        (
-            await session.execute(
-                select(Task)
-                .where(
-                    Task.task_type == STRUCTURE_TASK_TYPE,
-                    Task.status.in_(("pending", "running")),
-                    Task.params["raw_data_id"].astext == str(raw_id),
-                )
-                .order_by(Task.created_at.desc())
-                .limit(1)
-            )
-        )
-        .scalars()
-        .first()
+    return await task_repo.find_running_for_raw(
+        session, raw_data_id=raw_id, task_type=STRUCTURE_TASK_TYPE
     )
 
 
@@ -409,24 +381,17 @@ async def _execute(task_id: uuid.UUID, session: AsyncSession, *, commit: bool) -
 
 async def _refresh_datasource_statistics(session: AsyncSession, datasource_id: uuid.UUID) -> None:
     """切分会整体替换对话行，数据源的 cleaned_records / 均分需要按实际值回写。"""
-    from app.models import DataSource, CleanedData
+    from app.models import DataSource
 
     datasource = await session.get(DataSource, datasource_id)
     if datasource is None:
         return
-    row = (
-        await session.execute(
-            select(
-                func.count().label("total"),
-                func.avg(CleanedData.quality_score).label("avg_score"),
-            ).where(CleanedData.datasource_id == datasource_id)
-        )
-    ).one()
+    total, avg_score = await cleaned_repo.stats_for_datasource(session, datasource_id)
     statistics = dict(datasource.statistics or {})
     statistics.update(
         {
-            "cleaned_records": int(row.total or 0),
-            "quality_score_avg": round(float(row.avg_score or 0), 2),
+            "cleaned_records": total,
+            "quality_score_avg": round(avg_score, 2),
             "last_processed_at": _now_naive().isoformat(),
         }
     )

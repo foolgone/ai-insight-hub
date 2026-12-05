@@ -192,6 +192,21 @@ async def delete_for_raw(session: AsyncSession, raw_data_id: uuid.UUID) -> int:
     return int(result.rowcount or 0)
 
 
+async def stats_for_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID
+) -> tuple[int, float]:
+    """数据源下清洗对话的总条数与平均质量分。"""
+    row = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.avg(CleanedData.quality_score).label("avg_score"),
+            ).where(CleanedData.datasource_id == datasource_id)
+        )
+    ).one()
+    return int(row.total or 0), float(row.avg_score or 0)
+
+
 __all__ = [
     "SORTABLE",
     "count_for_datasource",
@@ -202,4 +217,5 @@ __all__ = [
     "list_for_analysis",
     "list_for_datasource",
     "load_evaluable",
+    "stats_for_datasource",
 ]

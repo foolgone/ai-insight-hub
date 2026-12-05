@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
-from sqlalchemy import Float, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -28,7 +27,9 @@ if TYPE_CHECKING:
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.core.tenancy import require_tenant, tenant_id_for_write
+from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import rag_evaluation as rag_eval_repo
 from app.repositories import report as report_repo
 from app.repositories import task as task_repo
 from app.core.exceptions import (
@@ -37,7 +38,7 @@ from app.core.exceptions import (
     ReportFormatInvalidError,
     ReportNotFoundError,
 )
-from app.models import AnalysisResult, DataSource, RagEvaluationRun, Report, Task, User
+from app.models import DataSource, Report, Task, User
 from app.schemas.agents.report import (
     REPORT_TYPE_LABELS,
     REPORT_TYPES,
@@ -77,76 +78,13 @@ async def _report_task(session: AsyncSession, report_id: uuid.UUID) -> Task | No
 
 
 async def _quality_data(session: AsyncSession, datasource_id: uuid.UUID) -> dict:
-    overall = cast(AnalysisResult.result["overall_score"].astext, Float)
-    row = (
-        await session.execute(
-            select(
-                func.count().label("total"),
-                func.coalesce(func.avg(overall), 0).label("avg_score"),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                AnalysisResult.result["needs_review"].astext == "true",
-                                1,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("needs_review"),
-                *[
-                    func.coalesce(
-                        func.avg(
-                            cast(
-                                AnalysisResult.result["dimensions"][dimension]["score"].astext,
-                                Float,
-                            )
-                        ),
-                        0,
-                    ).label(f"avg_{dimension}")
-                    for dimension in (
-                        "accuracy",
-                        "completeness",
-                        "hallucination",
-                        "tone",
-                        "compliance",
-                    )
-                ],
-            ).where(
-                AnalysisResult.datasource_id == datasource_id,
-                AnalysisResult.analysis_type == "quality",
-            )
-        )
-    ).one()
-    return {
-        "total": int(row.total or 0),
-        "avg_overall_score": round(float(row.avg_score or 0), 2),
-        "needs_review_count": int(row.needs_review or 0),
-        "dimension_averages": {
-            dimension: round(float(getattr(row, f"avg_{dimension}") or 0), 2)
-            for dimension in (
-                "accuracy",
-                "completeness",
-                "hallucination",
-                "tone",
-                "compliance",
-            )
-        },
-    }
+    return await analysis_repo.quality_summary(session, datasource_id)
 
 
 async def _knowledge_data(session: AsyncSession, datasource_id: uuid.UUID) -> dict:
     status = await knowledge_status.get_knowledge_status(session, datasource_id)
-    latest_task = await session.scalar(
-        select(Task)
-        .where(
-            Task.datasource_id == datasource_id,
-            Task.task_type == "extract",
-            Task.status == "completed",
-        )
-        .order_by(Task.completed_at.desc())
-        .limit(1)
+    latest_task = await task_repo.get_latest_completed(
+        session, datasource_id=datasource_id, task_type="extract"
     )
     gaps = ((latest_task.result or {}).get("gaps") if latest_task else []) or []
     return {
@@ -157,28 +95,10 @@ async def _knowledge_data(session: AsyncSession, datasource_id: uuid.UUID) -> di
 
 
 async def _insight_data(session: AsyncSession, datasource_id: uuid.UUID) -> dict | None:
-    total = int(
-        await session.scalar(
-            select(func.count())
-            .select_from(AnalysisResult)
-            .where(
-                AnalysisResult.datasource_id == datasource_id,
-                AnalysisResult.analysis_type == "insight",
-            )
-        )
-        or 0
-    )
+    total = await analysis_repo.count_by_type(session, datasource_id, "insight")
     if total == 0:
         return None
-    latest = await session.scalar(
-        select(AnalysisResult)
-        .where(
-            AnalysisResult.datasource_id == datasource_id,
-            AnalysisResult.analysis_type == "insight",
-        )
-        .order_by(AnalysisResult.created_at.desc())
-        .limit(1)
-    )
+    latest = await analysis_repo.get_latest_by_type(session, datasource_id, "insight")
     return {"total": total, "latest": (latest.result if latest else None)}
 
 
@@ -456,13 +376,7 @@ async def _ensure_comparison_runs_owned(session: AsyncSession, user: User, compa
             run_ids.append(uuid.UUID(str(side.run_id)))
         except (TypeError, ValueError):
             raise RagEvaluationNotFoundError(details={"run_id": side.run_id}) from None
-    rows = await session.execute(
-        select(RagEvaluationRun.id).where(
-            RagEvaluationRun.id.in_(run_ids),
-            RagEvaluationRun.user_id == user.id,
-        )
-    )
-    found = set(rows.scalars().all())
+    found = await rag_eval_repo.find_owned_run_ids(session, run_ids=run_ids, user_id=user.id)
     if not set(run_ids).issubset(found):
         missing = [str(run_id) for run_id in run_ids if run_id not in found]
         raise RagEvaluationNotFoundError(details={"run_ids": missing})

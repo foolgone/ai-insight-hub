@@ -15,7 +15,6 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from loguru import logger
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -31,7 +30,7 @@ from app.core.exceptions import DataSourceNotFoundError, FaqNotFoundError, GapNo
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import knowledge_base as knowledge_repo
 from app.repositories import knowledge_gaps as knowledge_gap_repo
-from app.models import CleanedData, DataSource, KnowledgeBase, Task, User
+from app.models import DataSource, KnowledgeBase, Task, User
 from app.schemas.agents.extraction import MAX_DIALOGUES_PER_RUN, MAX_EXISTING_QUESTIONS
 from app.schemas.knowledge import (
     CoverageResponse,
@@ -692,33 +691,11 @@ async def coverage(
     """
     await _datasource_or_404(session, datasource_id, user)
     since = _now_naive() - timedelta(days=days)
-    window = [
-        CleanedData.datasource_id == datasource_id,
-        CleanedData.created_at >= since,
-    ]
 
     max_distance = max(0.0, min(1.0, 1.0 - threshold))
-    vector_match = (
-        select(KnowledgeBase.id)
-        .where(
-            KnowledgeBase.datasource_id == datasource_id,
-            KnowledgeBase.status == "active",
-            KnowledgeBase.embedding.isnot(None),
-            CleanedData.embedding.isnot(None),
-            CleanedData.embedding.cosine_distance(KnowledgeBase.embedding) <= max_distance,
-        )
-        .exists()
+    total, covered = await knowledge_repo.coverage_counts_vector(
+        session, datasource_id, since=since, max_distance=max_distance
     )
-    vector_row = (
-        await session.execute(
-            select(
-                func.count().label("total"),
-                func.count().filter(vector_match).label("covered"),
-            ).where(*window, CleanedData.embedding.isnot(None))
-        )
-    ).one()
-    total = int(vector_row.total or 0)
-    covered = int(vector_row.covered or 0)
     if total:
         return CoverageResponse(
             datasource_id=datasource_id,
@@ -731,25 +708,9 @@ async def coverage(
         )
 
     # 降级：文本相似度（pg_trgm），无需 embedding，历史数据也能给出参考值
-    text_match = (
-        select(KnowledgeBase.id)
-        .where(
-            KnowledgeBase.datasource_id == datasource_id,
-            KnowledgeBase.status == "active",
-            func.similarity(CleanedData.user_message, KnowledgeBase.question) >= threshold,
-        )
-        .exists()
+    total, covered = await knowledge_repo.coverage_counts_trgm(
+        session, datasource_id, since=since, threshold=threshold
     )
-    text_row = (
-        await session.execute(
-            select(
-                func.count().label("total"),
-                func.count().filter(text_match).label("covered"),
-            ).where(*window)
-        )
-    ).one()
-    total = int(text_row.total or 0)
-    covered = int(text_row.covered or 0)
     return CoverageResponse(
         datasource_id=datasource_id,
         days=days,
