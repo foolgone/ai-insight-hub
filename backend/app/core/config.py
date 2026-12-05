@@ -161,6 +161,14 @@ class Settings(BaseSettings):
     EMAIL_CODE_MAX_ATTEMPTS: int = 5
     EMAIL_CODE_HOURLY_EMAIL_LIMIT: int = 5
     EMAIL_CODE_HOURLY_IP_LIMIT: int = 20
+
+    # ---------------- 第三方 OAuth2 登录 ----------------
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+    OAUTH_STATE_TTL_SECONDS: int = 300
+    OAUTH_EXCHANGE_CODE_TTL_SECONDS: int = 60
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+    GITHUB_REDIRECT_URI: str = ""
     # 周报开关与收件人（空 = 发给 SMTP_USER）
     WEEKLY_DIGEST_ENABLED: bool = False
     WEEKLY_DIGEST_TO: str = ""
