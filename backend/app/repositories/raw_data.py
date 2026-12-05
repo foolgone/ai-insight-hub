@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RawData
@@ -28,4 +29,43 @@ async def list_for_datasource(session: AsyncSession, datasource_id: uuid.UUID) -
     return list((await session.execute(stmt)).scalars().all())
 
 
-__all__ = ["add", "get", "list_for_datasource"]
+async def count_pending_or_failed(session: AsyncSession, datasource_id: uuid.UUID) -> int:
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(RawData)
+            .where(
+                RawData.datasource_id == datasource_id,
+                RawData.status.in_(("pending", "failed")),
+            )
+        )
+        or 0
+    )
+
+
+async def list_by_ids(session: AsyncSession, raw_ids: Sequence[uuid.UUID]) -> list[RawData]:
+    ids = list(raw_ids)
+    if not ids:
+        return []
+    stmt = select(RawData).where(RawData.id.in_(ids))
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def list_pending_or_failed(
+    session: AsyncSession, datasource_id: uuid.UUID | None
+) -> list[RawData]:
+    stmt = select(RawData).where(
+        RawData.datasource_id == datasource_id,
+        RawData.status.in_(("pending", "failed")),
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+__all__ = [
+    "add",
+    "count_pending_or_failed",
+    "get",
+    "list_by_ids",
+    "list_for_datasource",
+    "list_pending_or_failed",
+]

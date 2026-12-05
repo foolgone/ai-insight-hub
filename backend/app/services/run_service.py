@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.evaluation_agent import quality_level_for
@@ -26,6 +25,7 @@ from app.core.ownership import assert_owner
 from app.core.tenancy import require_tenant
 from app.models import AnalysisResult, DataSource, Task, User
 from app.repositories import analysis_results as analysis_repo
+from app.repositories import task as task_repo
 from app.schemas.agents.evaluation import ISSUE_CATEGORY_LABELS
 from app.schemas.analysis import (
     DialogueDelta,
@@ -328,20 +328,11 @@ async def list_runs(
     await _datasource_or_404(session, datasource_id, user)
 
     limit = max(1, min(limit, MAX_RUN_LIMIT))
-    tasks = list(
-        (
-            await session.execute(
-                select(Task)
-                .where(
-                    Task.datasource_id == datasource_id,
-                    Task.task_type == task_type,
-                )
-                .order_by(Task.created_at.desc())
-                .limit(limit)
-            )
-        )
-        .scalars()
-        .all()
+    tasks = await task_repo.list_by_datasource_and_type(
+        session,
+        datasource_id=datasource_id,
+        task_type=task_type,
+        limit=limit,
     )
     aggregates = await analysis_repo.aggregate_by_task(
         session, [task.id for task in tasks], analysis_type="quality"

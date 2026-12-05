@@ -14,7 +14,6 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -33,6 +32,8 @@ from app.core.exceptions import (
 )
 from app.application import media_pipeline, structure_service, task_control
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import raw_data as raw_data_repo
+from app.repositories import task as task_repo
 from app.models import CleanedData, DataSource, RawData, Task, User
 from app.schemas.agents.cleaning import CleaningConfig, CleaningInput, CleaningState
 from app.schemas.base import Pagination
@@ -74,17 +75,7 @@ def _now_naive() -> datetime:
 
 async def count_pending_records(session: AsyncSession, datasource_id: uuid.UUID) -> int:
     """待清洗记录数：包含上次清洗失败的（失败文件不重新上传也应能再洗一次）。"""
-    return int(
-        await session.scalar(
-            select(func.count())
-            .select_from(RawData)
-            .where(
-                RawData.datasource_id == datasource_id,
-                RawData.status.in_(("pending", "failed")),
-            )
-        )
-        or 0
-    )
+    return await raw_data_repo.count_pending_or_failed(session, datasource_id)
 
 
 async def ensure_no_running_task(
@@ -94,17 +85,11 @@ async def ensure_no_running_task(
     task_type: str = CLEAN_TASK_TYPE,
 ) -> None:
     """同数据源同类任务在跑 → 409 TASK_ALREADY_RUNNING。"""
-    running = int(
-        await session.scalar(
-            select(func.count())
-            .select_from(Task)
-            .where(
-                Task.datasource_id == datasource_id,
-                Task.task_type == task_type,
-                Task.status.in_(ACTIVE_STATUSES),
-            )
-        )
-        or 0
+    running = await task_repo.count_active_by_type(
+        session,
+        datasource_id=datasource_id,
+        task_type=task_type,
+        active_statuses=ACTIVE_STATUSES,
     )
     if running:
         raise TaskAlreadyRunningError(
@@ -151,15 +136,9 @@ async def _load_raw_items(session: AsyncSession, task: Task) -> list[RawData]:
 
     data_ids = params.get("data_ids") or []
     if data_ids:
-        stmt = select(RawData).where(RawData.id.in_([uuid.UUID(str(item)) for item in data_ids]))
-        return list((await session.execute(stmt)).scalars().all())
+        return await raw_data_repo.list_by_ids(session, [uuid.UUID(str(item)) for item in data_ids])
 
-    stmt = select(RawData).where(
-        RawData.datasource_id == task.datasource_id,
-        # 上次失败的也纳入：否则「新建清洗任务」对失败文件永远返回空
-        RawData.status.in_(("pending", "failed")),
-    )
-    return list((await session.execute(stmt)).scalars().all())
+    return await raw_data_repo.list_pending_or_failed(session, task.datasource_id)
 
 
 def _config_from_params(params: dict[str, Any]) -> CleaningConfig:
