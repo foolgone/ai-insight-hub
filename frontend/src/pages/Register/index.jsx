@@ -82,7 +82,8 @@ export default function Register() {
     else if (form.password.length < 8) nextErrors.password = '密码至少 8 位'
 
     if (!form.confirmPassword) nextErrors.confirmPassword = '请再次输入密码'
-    else if (form.confirmPassword !== form.password) nextErrors.confirmPassword = '两次输入的密码不一致'
+    else if (form.confirmPassword !== form.password)
+      nextErrors.confirmPassword = '两次输入的密码不一致'
 
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0

@@ -167,9 +167,7 @@ export default function Settings() {
         <h1 className="mt-2 font-display text-3xl font-normal tracking-tight text-gray-900">
           账号与安全
         </h1>
-        <p className="mt-1.5 text-sm text-gray-600">
-          管理您的登录方式、第三方账号绑定与登录密码。
-        </p>
+        <p className="mt-1.5 text-sm text-gray-600">管理您的登录方式、第三方账号绑定与登录密码。</p>
       </header>
 
       {/* 账号概览 */}

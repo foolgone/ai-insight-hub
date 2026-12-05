@@ -3,12 +3,7 @@ import { fetchOAuthProviders, getOAuthAuthorizeUrl } from '../../api/auth'
 
 function GitHubIcon({ className = 'h-4 w-4' }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
       <path
         fillRule="evenodd"
         clipRule="evenodd"
