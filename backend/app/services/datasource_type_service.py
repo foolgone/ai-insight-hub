@@ -12,8 +12,6 @@ from __future__ import annotations
 import re
 import uuid
 
-from sqlalchemy import and_, func, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -21,7 +19,8 @@ from app.core.exceptions import (
     DataSourceTypeInvalidError,
     DataSourceTypeNotFoundError,
 )
-from app.models import DataSource, DataSourceType
+from app.models import DataSourceType
+from app.repositories import datasource_type as datasource_type_repo
 from app.schemas.datasource_type import DataSourceTypeCreate, DataSourceTypeUpdate
 
 __all__ = [
@@ -58,59 +57,17 @@ def _normalize_code(raw: str | None) -> str:
 
 async def ensure_user_defaults(session: AsyncSession, user_id: uuid.UUID) -> None:
     """为用户播种默认类型（幂等；并发安全靠唯一索引 + ON CONFLICT DO NOTHING）。"""
-    exists = await session.scalar(
-        select(DataSourceType.id).where(DataSourceType.owner_user_id == user_id).limit(1)
-    )
-    if exists is not None:
+    if await datasource_type_repo.has_any_for_user(session, user_id):
         return
-    stmt = (
-        pg_insert(DataSourceType)
-        .values(
-            [
-                {
-                    "owner_user_id": user_id,
-                    "code": code,
-                    "label": label,
-                    "sort_order": sort_order,
-                    "is_system": True,
-                    "is_active": True,
-                }
-                for code, label, sort_order in DEFAULT_TYPES
-            ]
-        )
-        .on_conflict_do_nothing(index_elements=["owner_user_id", "code"])
-    )
-    await session.execute(stmt)
-    await session.flush()
+    await datasource_type_repo.seed_defaults(session, user_id, DEFAULT_TYPES)
 
 
 async def _usage_count(session: AsyncSession, user_id: uuid.UUID, code: str) -> int:
-    return int(
-        await session.scalar(
-            select(func.count())
-            .select_from(DataSource)
-            .where(
-                DataSource.user_id == user_id,
-                DataSource.type == code,
-                DataSource.deleted_at.is_(None),
-            )
-        )
-        or 0
-    )
+    return await datasource_type_repo.count_usage(session, user_id, code)
 
 
 async def _active_count(session: AsyncSession, user_id: uuid.UUID) -> int:
-    return int(
-        await session.scalar(
-            select(func.count())
-            .select_from(DataSourceType)
-            .where(
-                DataSourceType.owner_user_id == user_id,
-                DataSourceType.is_active.is_(True),
-            )
-        )
-        or 0
-    )
+    return await datasource_type_repo.count_active(session, user_id)
 
 
 async def list_types(
@@ -118,35 +75,14 @@ async def list_types(
 ) -> list[tuple[DataSourceType, int]]:
     """返回当前用户的 [(类型, 该用户使用中的数据源数量)]，按 sort_order 升序。"""
     await ensure_user_defaults(session, user_id)
-
-    stmt = (
-        select(DataSourceType, func.count(DataSource.id))
-        .outerjoin(
-            DataSource,
-            and_(
-                DataSource.type == DataSourceType.code,
-                DataSource.user_id == user_id,
-                DataSource.deleted_at.is_(None),
-            ),
-        )
-        .where(DataSourceType.owner_user_id == user_id)
-        .group_by(DataSourceType.id)
-        .order_by(DataSourceType.sort_order.asc(), DataSourceType.created_at.asc())
+    return await datasource_type_repo.list_with_usage(
+        session, user_id=user_id, include_inactive=include_inactive
     )
-    if not include_inactive:
-        stmt = stmt.where(DataSourceType.is_active.is_(True))
-    rows = (await session.execute(stmt)).all()
-    return [(row[0], int(row[1])) for row in rows]
 
 
 async def get(session: AsyncSession, user_id: uuid.UUID, type_id: uuid.UUID) -> DataSourceType:
     """按 id 取当前用户的类型；他人类型一律 404。"""
-    row = await session.scalar(
-        select(DataSourceType).where(
-            DataSourceType.id == type_id,
-            DataSourceType.owner_user_id == user_id,
-        )
-    )
+    row = await datasource_type_repo.get_by_id_for_user(session, user_id, type_id)
     if row is None:
         raise DataSourceTypeNotFoundError(details={"type_id": str(type_id)})
     return row
@@ -155,12 +91,7 @@ async def get(session: AsyncSession, user_id: uuid.UUID, type_id: uuid.UUID) -> 
 async def ensure_usable(session: AsyncSession, user_id: uuid.UUID, code: str) -> DataSourceType:
     """校验类型归属当前用户且启用；未知/停用 → 400。"""
     await ensure_user_defaults(session, user_id)
-    row = await session.scalar(
-        select(DataSourceType).where(
-            DataSourceType.owner_user_id == user_id,
-            DataSourceType.code == code,
-        )
-    )
+    row = await datasource_type_repo.get_by_code_for_user(session, user_id, code)
     if row is None:
         raise DataSourceTypeInvalidError(f"未知的数据源类型：{code}")
     if not row.is_active:
@@ -169,10 +100,7 @@ async def ensure_usable(session: AsyncSession, user_id: uuid.UUID, code: str) ->
 
 
 async def _next_sort_order(session: AsyncSession, user_id: uuid.UUID) -> int:
-    current = await session.scalar(
-        select(func.max(DataSourceType.sort_order)).where(DataSourceType.owner_user_id == user_id)
-    )
-    return int(current or 0) + 10
+    return await datasource_type_repo.max_sort_order(session, user_id) + 10
 
 
 async def create(
@@ -180,13 +108,7 @@ async def create(
 ) -> DataSourceType:
     await ensure_user_defaults(session, user_id)
     code = _normalize_code(data.code)
-    exists = await session.scalar(
-        select(DataSourceType.id).where(
-            DataSourceType.owner_user_id == user_id,
-            DataSourceType.code == code,
-        )
-    )
-    if exists is not None:
+    if await datasource_type_repo.code_exists_for_user(session, user_id, code):
         raise DataSourceTypeInvalidError(f"类型标识已存在：{code}")
 
     row = DataSourceType(
@@ -202,10 +124,7 @@ async def create(
         is_system=False,
         is_active=True,
     )
-    session.add(row)
-    await session.flush()
-    await session.refresh(row)
-    return row
+    return await datasource_type_repo.add(session, row)
 
 
 async def update(

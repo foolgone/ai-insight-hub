@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from loguru import logger
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.rag_judge_agent import RagJudgeAgent, RagJudgePromptError, resolve_prompt_version
@@ -593,8 +592,7 @@ async def select_items(session: AsyncSession, run: RagEvaluationRun) -> list[QaD
     ids = [uuid.UUID(str(item)) for item in (run.item_selection or {}).get("item_ids", [])]
     if not ids:
         return []
-    rows = await session.execute(select(QaDatasetItem).where(QaDatasetItem.id.in_(ids)))
-    by_id = {row.id: row for row in rows.scalars().all()}
+    by_id = await qa_repo.get_items_by_ids(session, ids)
     return [by_id[item_id] for item_id in ids if item_id in by_id]
 
 

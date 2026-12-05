@@ -11,15 +11,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import AIInsightHubException, DataSourceNotFoundError
 from app.core.ownership import assert_owner
 from app.core.tenancy import require_tenant, tenant_scope
-from app.models import DataSource, KnowledgeBase, User
+from app.models import DataSource, User
 from app.ports.rag import RAGResult, RetrievedContext
+from app.repositories import datasource as datasource_repo
 from app.repositories import knowledge_base as knowledge_repo
 from app.services import embedding_service
 
@@ -82,37 +82,16 @@ class KnowledgeBaseRAGAdapter:
 
         # 未显式指定时：优先选当前租户/用户下拥有启用知识的最近数据源
         scoped_tenant = tenant_scope(user)
-        kb_stmt = (
-            select(DataSource.id)
-            .join(KnowledgeBase, KnowledgeBase.datasource_id == DataSource.id)
-            .where(
-                DataSource.deleted_at.is_(None),
-                KnowledgeBase.status == "active",
-            )
-            .group_by(DataSource.id, DataSource.created_at)
-            .order_by(func.count(KnowledgeBase.id).desc(), DataSource.created_at.desc())
-            .limit(1)
+        ds_id_found = await datasource_repo.find_preferred_kb_datasource_id(
+            session, user=user, scoped_tenant=scoped_tenant
         )
-        if scoped_tenant is not None:
-            kb_stmt = kb_stmt.where(DataSource.tenant_id == scoped_tenant)
-        if user.role != "platform_admin":
-            kb_stmt = kb_stmt.where(DataSource.user_id == user.id)
-        ds_id_found = await session.scalar(kb_stmt)
         if ds_id_found is not None:
             return ds_id_found
 
         # 退化：选最近一个未删除数据源
-        fallback_stmt = (
-            select(DataSource.id)
-            .where(DataSource.deleted_at.is_(None))
-            .order_by(DataSource.created_at.desc())
-            .limit(1)
+        fallback_id = await datasource_repo.find_latest_active_id(
+            session, user=user, scoped_tenant=scoped_tenant
         )
-        if scoped_tenant is not None:
-            fallback_stmt = fallback_stmt.where(DataSource.tenant_id == scoped_tenant)
-        if user.role != "platform_admin":
-            fallback_stmt = fallback_stmt.where(DataSource.user_id == user.id)
-        fallback_id = await session.scalar(fallback_stmt)
         if fallback_id is not None:
             return fallback_id
 

@@ -6,21 +6,27 @@
 from app.repositories import (
     analysis_results,
     cleaned_data,
+    credential,
     datasource,
+    datasource_type,
     knowledge_base,
     raw_data,
     report,
     task,
+    tenant,
     user,
 )
 
 __all__ = [
     "analysis_results",
     "cleaned_data",
+    "credential",
     "datasource",
+    "datasource_type",
     "knowledge_base",
     "raw_data",
     "report",
     "task",
+    "tenant",
     "user",
 ]

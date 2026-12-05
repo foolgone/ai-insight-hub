@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -78,11 +78,53 @@ async def find_latest_for_report(session: AsyncSession, report_id: uuid.UUID) ->
     )
 
 
+async def count_active_by_type(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    task_type: str,
+    active_statuses: Sequence[str],
+) -> int:
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(Task)
+            .where(
+                Task.datasource_id == datasource_id,
+                Task.task_type == task_type,
+                Task.status.in_(tuple(active_statuses)),
+            )
+        )
+        or 0
+    )
+
+
+async def list_by_datasource_and_type(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    task_type: str,
+    limit: int,
+) -> list[Task]:
+    rows = await session.execute(
+        select(Task)
+        .where(
+            Task.datasource_id == datasource_id,
+            Task.task_type == task_type,
+        )
+        .order_by(Task.created_at.desc())
+        .limit(limit)
+    )
+    return list(rows.scalars().all())
+
+
 __all__ = [
     "SORTABLE",
+    "count_active_by_type",
     "find_latest_for_report",
     "get_by_id",
     "get_by_ids",
+    "list_by_datasource_and_type",
     "list_recent_for_stream",
     "list_tasks",
 ]

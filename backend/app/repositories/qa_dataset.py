@@ -121,6 +121,16 @@ async def get_item(session: AsyncSession, item_id: uuid.UUID) -> QaDatasetItem |
     return await session.get(QaDatasetItem, item_id)
 
 
+async def get_items_by_ids(
+    session: AsyncSession, item_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, QaDatasetItem]:
+    ids = list(item_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(select(QaDatasetItem).where(QaDatasetItem.id.in_(ids)))
+    return {row.id: row for row in rows.scalars().all()}
+
+
 async def list_items(
     session: AsyncSession,
     *,
@@ -322,6 +332,7 @@ __all__: list[str] = [
     "get_dataset",
     "get_dataset_by_name",
     "get_item",
+    "get_items_by_ids",
     "get_source_datasource",
     "get_version",
     "has_evaluation_refs_for_dataset",

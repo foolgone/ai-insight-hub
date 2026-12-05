@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timezone
 
 from loguru import logger
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_encryption as crypto
@@ -31,6 +31,7 @@ from app.core.llm import LLMClient, LLMError
 from app.ports.credential import ApiCredential
 from app.models.llm_credential import UserLLMCredential
 from app.models.security import AuditLog
+from app.repositories import credential as credential_repo
 
 __all__ = ["credential_service", "PROVIDER_LLM", "PROVIDER_ASR"]
 
@@ -80,11 +81,8 @@ class CredentialService:
         self, session: AsyncSession, user_id: uuid.UUID, provider: str = PROVIDER_LLM
     ) -> UserLLMCredential | None:
         """按 (user_id, provider) 取凭据行（不解密）。"""
-        return await session.scalar(
-            select(UserLLMCredential).where(
-                UserLLMCredential.user_id == user_id,
-                UserLLMCredential.provider == provider,
-            )
+        return await credential_repo.get_by_user_and_provider(
+            session, user_id=user_id, provider=provider
         )
 
     async def resolve_api_key(

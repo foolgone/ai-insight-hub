@@ -103,12 +103,53 @@ async def delete(session: AsyncSession, datasource: DataSource) -> None:
     await session.delete(datasource)
 
 
+async def find_preferred_kb_datasource_id(
+    session: AsyncSession, *, user: User, scoped_tenant: uuid.UUID | None
+) -> uuid.UUID | None:
+    """选当前租户/用户下拥有启用知识最多的最近数据源。"""
+    stmt = (
+        select(DataSource.id)
+        .join(KnowledgeBase, KnowledgeBase.datasource_id == DataSource.id)
+        .where(
+            DataSource.deleted_at.is_(None),
+            KnowledgeBase.status == "active",
+        )
+        .group_by(DataSource.id, DataSource.created_at)
+        .order_by(func.count(KnowledgeBase.id).desc(), DataSource.created_at.desc())
+        .limit(1)
+    )
+    if scoped_tenant is not None:
+        stmt = stmt.where(DataSource.tenant_id == scoped_tenant)
+    if user.role != "platform_admin":
+        stmt = stmt.where(DataSource.user_id == user.id)
+    return await session.scalar(stmt)
+
+
+async def find_latest_active_id(
+    session: AsyncSession, *, user: User, scoped_tenant: uuid.UUID | None
+) -> uuid.UUID | None:
+    """选当前租户/用户下最近一个未删除数据源。"""
+    stmt = (
+        select(DataSource.id)
+        .where(DataSource.deleted_at.is_(None))
+        .order_by(DataSource.created_at.desc())
+        .limit(1)
+    )
+    if scoped_tenant is not None:
+        stmt = stmt.where(DataSource.tenant_id == scoped_tenant)
+    if user.role != "platform_admin":
+        stmt = stmt.where(DataSource.user_id == user.id)
+    return await session.scalar(stmt)
+
+
 __all__ = [
     "SORTABLE",
     "add",
     "count_active_by_user",
     "count_related_records",
     "delete",
+    "find_latest_active_id",
+    "find_preferred_kb_datasource_id",
     "get_by_id",
     "list_datasources",
 ]
