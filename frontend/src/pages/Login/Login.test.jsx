@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import Login from './index'
-import { login as loginApi } from '../../api/auth'
+import { fetchOAuthProviders, login as loginApi } from '../../api/auth'
 import { clearAuth } from '../../lib/authStorage'
 import { clearAccessToken } from '../../lib/token'
 import { useAuthStore } from '../../stores/authStore'
@@ -12,6 +12,8 @@ vi.mock('../../api/auth', () => ({
   login: vi.fn(),
   logout: vi.fn(),
   fetchCurrentUser: vi.fn(),
+  fetchOAuthProviders: vi.fn(),
+  getOAuthAuthorizeUrl: provider => `/api/v1/auth/oauth/${provider}/authorize`,
 }))
 
 const USER = { id: 'u1', email: 'user@example.com', name: '用户', role: 'user' }
@@ -36,6 +38,7 @@ async function fillCredentials(user) {
 describe('Login', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    fetchOAuthProviders.mockResolvedValue({ providers: [] })
     clearAuth()
     clearAccessToken()
     useAuthStore.setState({ user: null, remember: false })
@@ -126,5 +129,20 @@ describe('Login', () => {
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByLabelText('邮箱')).toBeDisabled()
+  })
+
+  it('后端启用 GitHub OAuth 时渲染第三方登录按钮与注册/找回密码入口', async () => {
+    fetchOAuthProviders.mockResolvedValue({
+      providers: [{ provider: 'github', name: 'GitHub' }],
+    })
+    renderLogin()
+
+    const githubLink = await screen.findByRole('link', { name: /使用 GitHub 登录/ })
+    expect(githubLink).toHaveAttribute('href', '/api/v1/auth/oauth/github/authorize')
+    expect(screen.getByRole('link', { name: '立即注册' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: '忘记密码？' })).toHaveAttribute(
+      'href',
+      '/forgot-password'
+    )
   })
 })

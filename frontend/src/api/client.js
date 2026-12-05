@@ -6,11 +6,13 @@ import { openCredentialModal } from '../lib/credentialGate'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || API_PREFIX
 
+const PUBLIC_AUTH_PATHS = ['/login', '/register', '/forgot-password', '/auth/callback']
+
 /** 401 且 refresh 失败后的默认行为（测试可替换）。 */
 let unauthorizedHandler = () => {
   if (typeof window === 'undefined') return
   const { pathname, search } = window.location
-  if (pathname === '/login') return
+  if (PUBLIC_AUTH_PATHS.includes(pathname)) return
   const returnUrl = encodeURIComponent(`${pathname}${search}`)
   window.location.assign(`/login?returnUrl=${returnUrl}`)
 }
@@ -88,6 +90,10 @@ const AUTH_ENDPOINTS = [
   endpoints.auth.refresh,
   endpoints.auth.logout,
   endpoints.auth.register,
+  endpoints.auth.emailCodes,
+  endpoints.auth.passwordReset,
+  endpoints.auth.oauthProviders,
+  endpoints.auth.oauthExchange,
 ]
 
 apiClient.interceptors.request.use(async config => {

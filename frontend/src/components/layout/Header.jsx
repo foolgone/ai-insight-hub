@@ -5,7 +5,7 @@ import { Breadcrumb } from './Breadcrumb'
 import { DataSourceSelector } from './DataSourceSelector'
 import { UserMenu } from './UserMenu'
 
-const NON_DATASOURCE_PREFIXES = ['/qa-datasets', '/rag-evaluations', '/audit-logs']
+const NON_DATASOURCE_PREFIXES = ['/qa-datasets', '/rag-evaluations', '/audit-logs', '/settings']
 
 /**
  * 顶部导航（编辑部风格）：纸色半透明页头、等宽面包屑、右侧数据源与用户菜单。

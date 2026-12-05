@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useNavigate } from 'react-router-dom'
-import { LuKey, LuLogOut, LuMic } from 'react-icons/lu'
+import { LuKey, LuLogOut, LuMic, LuShield } from 'react-icons/lu'
 import { useAuth } from '../../hooks/useAuth'
 import { useCredentialStatusQuery } from '../../hooks/useLlmCredential'
 import { useCredentialGate } from '../../lib/credentialGate'
@@ -69,6 +69,13 @@ export function UserMenu() {
               <p className="mt-1 truncate font-mono text-[10px] text-gray-400">{user.email}</p>
             ) : null}
           </div>
+          <DropdownMenu.Item
+            onSelect={() => navigate('/settings')}
+            className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm text-gray-700 outline-none focus:bg-gray-100"
+          >
+            <LuShield className="h-4 w-4" aria-hidden="true" />
+            账号与安全
+          </DropdownMenu.Item>
           {showCredentialEntry ? (
             <DropdownMenu.Item
               onSelect={() => openCredentialModal('llm')}
@@ -78,6 +85,13 @@ export function UserMenu() {
               API Key 管理
             </DropdownMenu.Item>
           ) : null}
+          <DropdownMenu.Item
+            onSelect={() => navigate('/settings')}
+            className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm text-gray-700 outline-none focus:bg-gray-100"
+          >
+            <LuShield className="h-4 w-4" aria-hidden="true" />
+            账号与安全
+          </DropdownMenu.Item>
           {showCredentialEntry ? (
             <DropdownMenu.Item
               onSelect={() => openCredentialModal('asr')}

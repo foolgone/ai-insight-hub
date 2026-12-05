@@ -20,20 +20,43 @@ export function useAuth() {
   const setSession = useAuthStore(state => state.setSession)
   const clearSession = useAuthStore(state => state.clearSession)
 
-  const login = useCallback(
-    async ({ email, password, remember: rememberMe = false }) => {
-      const data = await authApi.login({ email, password })
-      // 多租户：换账号前清空上一个用户的缓存与选中数据源
+  const applySession = useCallback(
+    ({ user: nextUser, accessToken, remember: rememberMe = true }) => {
+      // 换账号前清空上一个用户的缓存与选中数据源
       queryClient.clear()
       useDatasourceStore.getState().clearCurrentId()
       setSession({
+        user: nextUser,
+        accessToken,
+        remember: rememberMe,
+      })
+      return nextUser
+    },
+    [setSession]
+  )
+
+  const login = useCallback(
+    async ({ email, password, remember: rememberMe = false }) => {
+      const data = await authApi.login({ email, password })
+      return applySession({
         user: data.user,
         accessToken: data.access_token,
         remember: rememberMe,
       })
-      return data.user
     },
-    [setSession]
+    [applySession]
+  )
+
+  const completeOAuthLogin = useCallback(
+    async (code, { remember: rememberMe = true } = {}) => {
+      const data = await authApi.exchangeOAuthCode(code)
+      return applySession({
+        user: data.user,
+        accessToken: data.access_token,
+        remember: rememberMe,
+      })
+    },
+    [applySession]
   )
 
   const logout = useCallback(async () => {
@@ -45,7 +68,7 @@ export function useAuth() {
     }
     clearSession()
     useDatasourceStore.getState().clearCurrentId()
-    // 多租户：清空缓存，避免下一个登录用户看到上一个用户的数据
+    // 清空缓存，避免下一个登录用户看到上一个用户的数据
     queryClient.clear()
   }, [clearSession])
 
@@ -54,6 +77,7 @@ export function useAuth() {
     remember,
     isAuthenticated: Boolean(user),
     login,
+    completeOAuthLogin,
     logout,
   }
 }
