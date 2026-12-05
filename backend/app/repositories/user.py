@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
@@ -14,7 +14,8 @@ async def get_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
 
 
 async def get_active_by_email(session: AsyncSession, email: str) -> User | None:
-    stmt = select(User).where(User.email == email, User.deleted_at.is_(None))
+    normalized = email.strip().lower()
+    stmt = select(User).where(func.lower(User.email) == normalized, User.deleted_at.is_(None))
     return (await session.execute(stmt)).scalar_one_or_none()
 
 

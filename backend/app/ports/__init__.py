@@ -20,6 +20,7 @@
   但生产代码 0 调用、且静态上不可满足（模块函数 vs 带 self 的方法），已删除。
 """
 from app.ports.asr import AsrConfig, TranscriberPort
+from app.ports.email import EmailSenderPort
 from app.ports.llm import LLMPort
 
-__all__ = ["AsrConfig", "LLMPort", "TranscriberPort"]
+__all__ = ["AsrConfig", "EmailSenderPort", "LLMPort", "TranscriberPort"]

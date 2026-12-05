@@ -14,6 +14,7 @@ from app.repositories import (
     report,
     task,
     user,
+    user_identity,
 )
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     "report",
     "task",
     "user",
+    "user_identity",
 ]

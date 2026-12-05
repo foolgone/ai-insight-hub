@@ -37,7 +37,7 @@ async def change_password(
             status_code=403,
             details={"reason": "demo_account_protected"},
         )
-    if not verify_password(current_password, user.password_hash):
+    if not user.password_hash or not verify_password(current_password, user.password_hash):
         raise AIInsightHubException(
             "Current password is incorrect",
             code=FrameworkErrorCode.BAD_REQUEST,

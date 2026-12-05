@@ -57,6 +57,16 @@ class RefreshTokenInvalidError(AIInsightHubException):
     default_message = "Refresh token invalid or expired"
 
 
+class EmailCodeInvalidError(AIInsightHubException):
+    code = ErrorCode.EMAIL_CODE_INVALID
+    default_message = "验证码无效或已过期"
+
+
+class EmailSendFailedError(AIInsightHubException):
+    code = ErrorCode.EMAIL_SEND_FAILED
+    default_message = "邮件发送失败，请稍后重试"
+
+
 class PermissionDeniedError(AIInsightHubException):
     code = ErrorCode.AUTH_FORBIDDEN
     default_message = "Permission denied"
@@ -303,6 +313,8 @@ __all__ = [
     "DataSourceTypeInUseError",
     "DataSourceTypeInvalidError",
     "DataSourceTypeNotFoundError",
+    "EmailCodeInvalidError",
+    "EmailSendFailedError",
     "FaqNotFoundError",
     "GapNotFoundError",
     "FileFormatInvalidError",

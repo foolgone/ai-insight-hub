@@ -27,6 +27,7 @@ from app.models.report import Report
 from app.models.security import ApiKey, AuditLog, AuditOutbox, Webhook
 from app.models.task import Task
 from app.models.user import User
+from app.models.user_identity import UserIdentity
 
 __all__ = [
     "AnalysisResult",
@@ -52,6 +53,7 @@ __all__ = [
     "Report",
     "Task",
     "User",
+    "UserIdentity",
     "UserLLMCredential",
     "VersionRollbackLog",
     "Webhook",

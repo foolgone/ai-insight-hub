@@ -9,6 +9,7 @@ pytestmark = pytest.mark.unit
 
 EXPECTED_TABLES = {
     "users",
+    "user_identities",
     "data_sources",
     "datasource_types",
     "raw_data",
@@ -45,7 +46,7 @@ def _table(name: str):
 
 def test_all_tables_registered() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 25
+    assert len(Base.metadata.tables) == 26
 
 
 @pytest.mark.parametrize(
@@ -53,7 +54,33 @@ def test_all_tables_registered() -> None:
     [
         (
             "users",
-            {"id", "email", "password_hash", "role", "quota", "usage", "deleted_at"},
+            {
+                "id",
+                "email",
+                "password_hash",
+                "phone",
+                "email_verified_at",
+                "password_updated_at",
+                "profile_meta",
+                "role",
+                "quota",
+                "usage",
+                "deleted_at",
+            },
+        ),
+        (
+            "user_identities",
+            {
+                "id",
+                "user_id",
+                "provider",
+                "provider_user_id",
+                "provider_username",
+                "provider_email",
+                "provider_email_verified",
+                "avatar_url",
+                "raw_profile",
+            },
         ),
         ("data_sources", {"id", "user_id", "type", "status", "workflow_status", "config"}),
         (
@@ -219,7 +246,8 @@ def test_partial_and_gin_indexes_exist() -> None:
 
 
 def test_unique_constraints() -> None:
-    assert User.__table__.c.email.unique is True
+    user_unique_indexes = {idx.name for idx in User.__table__.indexes if idx.unique}
+    assert {"uq_users_email_active", "uq_users_phone_active"} <= user_unique_indexes
     assert LlmCall.__table__.c.idempotency_key is not None
     unique_indexes = {i.name for i in LlmCall.__table__.indexes if i.unique}
     assert "uk_llm_calls_idempotency" in unique_indexes
