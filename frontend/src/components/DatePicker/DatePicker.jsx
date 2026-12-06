@@ -26,50 +26,52 @@ export function DatePicker({ value, onChange, disabled = false, className }) {
   }
 
   return (
-    <div className={clsx('space-y-2', className)}>
-      <div className="flex items-center gap-2">
-        <input
-          type="date"
-          aria-label="开始日期"
-          value={start}
-          disabled={disabled}
-          onChange={event => emit({ start: event.target.value })}
-          className="h-10 rounded border border-gray-300 px-3 text-sm text-gray-700 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:bg-gray-50"
-        />
-        <span className="text-sm text-gray-400">至</span>
-        <input
-          type="date"
-          aria-label="结束日期"
-          value={end}
-          disabled={disabled}
-          onChange={event => emit({ end: event.target.value })}
-          className="h-10 rounded border border-gray-300 px-3 text-sm text-gray-700 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:bg-gray-50"
-        />
-      </div>
+    <div className={clsx('space-y-1.5', className)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="开始日期"
+            value={start}
+            disabled={disabled}
+            onChange={event => emit({ start: event.target.value })}
+            className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 transition-colors focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:bg-gray-50"
+          />
+          <span className="text-sm text-gray-400">至</span>
+          <input
+            type="date"
+            aria-label="结束日期"
+            value={end}
+            disabled={disabled}
+            onChange={event => emit({ end: event.target.value })}
+            className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 transition-colors focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:bg-gray-50"
+          />
+        </div>
 
-      <div className="flex flex-wrap gap-2 text-xs">
-        {[
-          { label: '最近 7 天', days: 7 },
-          { label: '最近 30 天', days: 30 },
-        ].map(item => (
+        <div className="flex items-center gap-1.5 text-xs">
+          {[
+            { label: '最近 7 天', days: 7 },
+            { label: '最近 30 天', days: 30 },
+          ].map(item => (
+            <button
+              key={item.days}
+              type="button"
+              disabled={disabled}
+              onClick={() => applyRecentDays(item.days)}
+              className="h-8 whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 text-gray-600 transition-colors hover:border-primary-300 hover:bg-primary-50/40 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {item.label}
+            </button>
+          ))}
           <button
-            key={item.days}
             type="button"
             disabled={disabled}
-            onClick={() => applyRecentDays(item.days)}
-            className="rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => emit({ start: '', end: '' })}
+            className="h-8 whitespace-nowrap rounded-lg px-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {item.label}
+            清除
           </button>
-        ))}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => emit({ start: '', end: '' })}
-          className="rounded px-2 py-1 text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          清除
-        </button>
+        </div>
       </div>
 
       {invalid ? (
