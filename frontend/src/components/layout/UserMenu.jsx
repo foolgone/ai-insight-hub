@@ -85,13 +85,6 @@ export function UserMenu() {
               API Key 管理
             </DropdownMenu.Item>
           ) : null}
-          <DropdownMenu.Item
-            onSelect={() => navigate('/settings')}
-            className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm text-gray-700 outline-none focus:bg-gray-100"
-          >
-            <LuShield className="h-4 w-4" aria-hidden="true" />
-            账号与安全
-          </DropdownMenu.Item>
           {showCredentialEntry ? (
             <DropdownMenu.Item
               onSelect={() => openCredentialModal('asr')}

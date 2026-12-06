@@ -51,6 +51,7 @@ describe('UserMenu', () => {
 
     expect(await screen.findByText('管理员')).toBeInTheDocument()
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('menuitem', { name: '账号与安全' })).toHaveLength(1)
   })
 
   it('退出登录调用接口并清空会话、跳转登录页', async () => {
