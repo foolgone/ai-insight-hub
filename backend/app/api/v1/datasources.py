@@ -30,13 +30,16 @@ from app.core.errors import FrameworkErrorCode
 from app.models import RawData, User
 from app.schemas.base import Page
 from app.schemas.cleaned_data import (
+    CleanedDataBatchReviewByFilterRequest,
     CleanedDataBatchReviewRequest,
     CleanedDataBatchReviewResponse,
     CleanedDataDetail,
     CleanedDataItem,
+    CleanedDataReviewSummary,
     CleanedDataReviewUpdate,
     DatasourceColumnsResponse,
     ReviewStatus,
+    TriageZone,
 )
 from app.schemas.datasource import (
     DataSourceCreate,
@@ -501,7 +504,7 @@ async def inspect_datasource_columns(
     "/{datasource_id}/cleaned-data",
     response_model=Page[CleanedDataItem],
     response_model_by_alias=False,
-    summary="清洗结果列表（分页/质量分/问题/审核状态/日期过滤）",
+    summary="清洗结果列表（分页/三区分流/质量分/问题/关键词/审核状态/日期过滤）",
 )
 async def list_cleaned_data(
     datasource_id: uuid.UUID,
@@ -509,6 +512,9 @@ async def list_cleaned_data(
     quality_score_min: float | None = Query(default=None, ge=0, le=100),
     quality_score_max: float | None = Query(default=None, ge=0, le=100),
     has_issues: bool | None = Query(default=None, description="是否只看有问题/无问题数据"),
+    issue: str | None = Query(default=None, max_length=64, description="按具体问题码过滤"),
+    search: str | None = Query(default=None, max_length=200, description="关键词搜索用户消息/AI回复"),
+    triage_zone: TriageZone | None = Query(default=None, description="三区分流：green/gray/red"),
     review_status: ReviewStatus | None = Query(default=None, description="人工审核状态过滤"),
     date_from: datetime | None = Query(default=None),
     date_to: datetime | None = Query(default=None),
@@ -523,6 +529,9 @@ async def list_cleaned_data(
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
         review_status=review_status,
         date_from=date_from,
         date_to=date_to,
@@ -533,11 +542,28 @@ async def list_cleaned_data(
     )
 
 
+@router.get(
+    "/{datasource_id}/cleaned-data/review-summary",
+    response_model=CleanedDataReviewSummary,
+    response_model_by_alias=False,
+    summary="清洗人工筛选进度与三区分流统计",
+)
+async def get_cleaned_data_review_summary(
+    datasource_id: uuid.UUID,
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CleanedDataReviewSummary:
+    summary = await cleaning_service.get_cleaned_data_review_summary(
+        session, user=user, datasource_id=datasource_id
+    )
+    return CleanedDataReviewSummary.model_validate(summary)
+
+
 @router.post(
     "/{datasource_id}/cleaned-data/batch-review",
     response_model=CleanedDataBatchReviewResponse,
     response_model_by_alias=False,
-    summary="批量通过 / 丢弃清洗结果",
+    summary="按 ID 批量通过 / 丢弃清洗结果",
 )
 async def batch_review_cleaned_data(
     datasource_id: uuid.UUID,
@@ -546,6 +572,26 @@ async def batch_review_cleaned_data(
     session: AsyncSession = Depends(get_db),
 ) -> CleanedDataBatchReviewResponse:
     updated = await cleaning_service.batch_review_cleaned_data(
+        session, user=user, datasource_id=datasource_id, payload=payload
+    )
+    return CleanedDataBatchReviewResponse(
+        updated_count=updated, review_status=payload.review_status
+    )
+
+
+@router.post(
+    "/{datasource_id}/cleaned-data/batch-review-by-filter",
+    response_model=CleanedDataBatchReviewResponse,
+    response_model_by_alias=False,
+    summary="按当前筛选条件一键批量通过 / 丢弃清洗结果",
+)
+async def batch_review_cleaned_data_by_filter(
+    datasource_id: uuid.UUID,
+    payload: CleanedDataBatchReviewByFilterRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CleanedDataBatchReviewResponse:
+    updated = await cleaning_service.batch_review_cleaned_data_by_filter(
         session, user=user, datasource_id=datasource_id, payload=payload
     )
     return CleanedDataBatchReviewResponse(

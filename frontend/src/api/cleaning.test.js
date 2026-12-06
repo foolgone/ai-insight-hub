@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
 import {
   batchReviewCleanedData,
+  batchReviewCleanedDataByFilter,
   getCleanedData,
+  getCleanedDataReviewSummary,
   inspectDatasourceColumns,
   listCleanedData,
   reviewCleanedData,
@@ -54,5 +56,25 @@ describe('cleaning api', () => {
     expect(
       await batchReviewCleanedData('ds-1', { ids: ['cd-1', 'cd-2'], review_status: 'discarded' })
     ).toEqual({ updated_count: 2, review_status: 'discarded' })
+
+    apiClient.get.mockResolvedValueOnce({
+      data: {
+        total: 10,
+        pending: 6,
+        approved: 3,
+        discarded: 1,
+        triage: { green: 5, gray: 3, red: 2 },
+        triage_pending: { green: 3, gray: 2, red: 1 },
+      },
+    })
+    expect((await getCleanedDataReviewSummary('ds-1')).total).toBe(10)
+
+    apiClient.post.mockResolvedValueOnce({ data: { updated_count: 3, review_status: 'approved' } })
+    expect(
+      await batchReviewCleanedDataByFilter('ds-1', {
+        review_status: 'approved',
+        triage_zone: 'green',
+      })
+    ).toEqual({ updated_count: 3, review_status: 'approved' })
   })
 })

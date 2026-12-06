@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.schemas.base import ORMSchema
 
 ReviewStatus = Literal["pending", "approved", "discarded"]
+TriageZone = Literal["green", "gray", "red"]
 
 
 class CleanedDataItem(ORMSchema):
@@ -65,6 +66,39 @@ class CleanedDataBatchReviewResponse(BaseModel):
     review_status: ReviewStatus
 
 
+class CleanedDataBatchReviewByFilterRequest(BaseModel):
+    """按当前筛选条件一键批量通过 / 丢弃清洗结果（支持跨页大批量处理）。"""
+
+    review_status: ReviewStatus
+    review_note: str | None = Field(default=None, max_length=1000)
+    quality_score_min: float | None = Field(default=None, ge=0, le=100)
+    quality_score_max: float | None = Field(default=None, ge=0, le=100)
+    has_issues: bool | None = None
+    issue: str | None = Field(default=None, max_length=64)
+    search: str | None = Field(default=None, max_length=200)
+    triage_zone: TriageZone | None = None
+    current_review_status: ReviewStatus | None = None
+    date_from: datetime | None = None
+    date_to: datetime | None = None
+
+
+class CleanedDataTriageCounts(BaseModel):
+    green: int = 0
+    gray: int = 0
+    red: int = 0
+
+
+class CleanedDataReviewSummary(BaseModel):
+    """清洗人工筛选进度与三区分流统计（绿区建议通过 / 灰区重点复核 / 红区建议丢弃）。"""
+
+    total: int = 0
+    pending: int = 0
+    approved: int = 0
+    discarded: int = 0
+    triage: CleanedDataTriageCounts = Field(default_factory=CleanedDataTriageCounts)
+    triage_pending: CleanedDataTriageCounts = Field(default_factory=CleanedDataTriageCounts)
+
+
 class DatasourceColumnsResponse(BaseModel):
     """数据源最新结构化文件的表头探测与推荐列映射。"""
 
@@ -78,11 +112,15 @@ class DatasourceColumnsResponse(BaseModel):
 
 
 __all__ = [
+    "CleanedDataBatchReviewByFilterRequest",
     "CleanedDataBatchReviewRequest",
     "CleanedDataBatchReviewResponse",
     "CleanedDataDetail",
     "CleanedDataItem",
+    "CleanedDataReviewSummary",
     "CleanedDataReviewUpdate",
+    "CleanedDataTriageCounts",
     "DatasourceColumnsResponse",
     "ReviewStatus",
+    "TriageZone",
 ]

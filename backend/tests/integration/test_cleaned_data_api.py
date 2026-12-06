@@ -123,3 +123,133 @@ async def test_other_user_forbidden(client, auth_headers, db_session) -> None:
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "AUTH_FORBIDDEN"
+
+
+async def test_triage_summary_and_extended_filters(client, auth_headers, db_session) -> None:
+    datasource_id = await _create_datasource(client, auth_headers)
+    # 绿区：>=85 且无问题
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        quality_score=92.0,
+        issues=[],
+        user_message="如何申请发票？",
+        ai_response="订单完成后可在详情页申请电子发票。",
+    )
+    # 灰区 1：分数 70
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        quality_score=70.0,
+        issues=["duplicate"],
+        user_message="测试对话：怎么退款",
+        ai_response="7天内可申请退款。",
+    )
+    # 灰区 2：高分但有脱敏问题
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        quality_score=90.0,
+        issues=["pii_redacted", "pii:phone"],
+        user_message="我的电话是 [手机号已脱敏]",
+        ai_response="已为您登记联系信息。",
+    )
+    # 红区 1：低分 < 40
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        quality_score=25.0,
+        issues=[],
+        user_message="在吗",
+        ai_response="嗯",
+    )
+    # 红区 2：AI 回复为空（单声道或脏数据）
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        quality_score=88.0,
+        issues=[],
+        user_message="喂喂喂",
+        ai_response="   ",
+    )
+
+    summary_resp = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data/review-summary",
+        headers=auth_headers,
+    )
+    assert summary_resp.status_code == 200, summary_resp.text
+    summary = summary_resp.json()
+    assert summary["total"] == 5
+    assert summary["pending"] == 5
+    assert summary["triage"] == {"green": 1, "gray": 2, "red": 2}
+    assert summary["triage_pending"] == {"green": 1, "gray": 2, "red": 2}
+
+    for zone, expected in (("green", 1), ("gray", 2), ("red", 2)):
+        resp = await client.get(
+            f"/api/v1/datasources/{datasource_id}/cleaned-data",
+            headers=auth_headers,
+            params={"triage_zone": zone},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["pagination"]["total"] == expected
+
+    by_search = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data",
+        headers=auth_headers,
+        params={"search": "测试对话"},
+    )
+    assert by_search.json()["pagination"]["total"] == 1
+
+    by_issue = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data",
+        headers=auth_headers,
+        params={"issue": "pii_redacted"},
+    )
+    assert by_issue.json()["pagination"]["total"] == 1
+
+
+async def test_batch_review_by_filter(client, auth_headers, db_session) -> None:
+    datasource_id = await _create_datasource(client, auth_headers)
+    await _seed_cleaned(db_session, datasource_id, quality_score=95.0, issues=[])
+    await _seed_cleaned(db_session, datasource_id, quality_score=88.0, issues=[])
+    await _seed_cleaned(db_session, datasource_id, quality_score=65.0, issues=["duplicate"])
+    await _seed_cleaned(db_session, datasource_id, quality_score=20.0, issues=[])
+
+    # 一键通过所有绿区待审记录
+    approve_green = await client.post(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data/batch-review-by-filter",
+        headers=auth_headers,
+        json={
+            "review_status": "approved",
+            "triage_zone": "green",
+            "current_review_status": "pending",
+        },
+    )
+    assert approve_green.status_code == 200, approve_green.text
+    assert approve_green.json() == {"updated_count": 2, "review_status": "approved"}
+
+    # 一键丢弃所有红区待审记录
+    discard_red = await client.post(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data/batch-review-by-filter",
+        headers=auth_headers,
+        json={
+            "review_status": "discarded",
+            "triage_zone": "red",
+            "current_review_status": "pending",
+            "review_note": "红区自动筛除",
+        },
+    )
+    assert discard_red.status_code == 200, discard_red.text
+    assert discard_red.json() == {"updated_count": 1, "review_status": "discarded"}
+
+    # 只剩灰区 1 条待人工复核
+    summary = (
+        await client.get(
+            f"/api/v1/datasources/{datasource_id}/cleaned-data/review-summary",
+            headers=auth_headers,
+        )
+    ).json()
+    assert summary["approved"] == 2
+    assert summary["discarded"] == 1
+    assert summary["pending"] == 1
+    assert summary["triage_pending"] == {"green": 0, "gray": 1, "red": 0}

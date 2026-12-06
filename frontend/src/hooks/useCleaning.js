@@ -8,6 +8,21 @@ export const cleanedDataKeys = {
   list: (datasourceId, params) => ['cleaned-data', datasourceId, 'list', params],
   detail: (datasourceId, dataId) => ['cleaned-data', datasourceId, 'detail', dataId],
   columns: datasourceId => ['cleaned-data', datasourceId, 'columns'],
+  reviewSummary: datasourceId => ['cleaned-data', datasourceId, 'review-summary'],
+}
+
+/**
+ * 清洗人工筛选进度与三区分流统计。
+ * @param {string|null|undefined} datasourceId
+ * @param {Object} [options]
+ */
+export function useCleanedDataReviewSummaryQuery(datasourceId, options = {}) {
+  return useQuery({
+    queryKey: cleanedDataKeys.reviewSummary(datasourceId),
+    queryFn: () => cleaningApi.getCleanedDataReviewSummary(datasourceId),
+    enabled: Boolean(datasourceId),
+    ...options,
+  })
 }
 
 /**
@@ -75,12 +90,22 @@ export function useReviewCleanedData() {
   })
 }
 
-/** 批量审核清洗结果（通过 / 丢弃 / 重置待复核）。 */
+/** 批量审核清洗结果（按勾选 ID：通过 / 丢弃 / 重置待复核）。 */
 export function useBatchReviewCleanedData() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ datasourceId, payload }) =>
       cleaningApi.batchReviewCleanedData(datasourceId, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cleanedDataKeys.all }),
+  })
+}
+
+/** 按当前筛选条件一键批量审核（跨页 / 按三区一键通过或丢弃）。 */
+export function useBatchReviewCleanedDataByFilter() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ datasourceId, payload }) =>
+      cleaningApi.batchReviewCleanedDataByFilter(datasourceId, payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: cleanedDataKeys.all }),
   })
 }
