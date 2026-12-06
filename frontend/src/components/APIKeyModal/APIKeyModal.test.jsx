@@ -114,24 +114,15 @@ describe('APIKeyModal', () => {
     expect(input.type).toBe('text')
   })
 
-  it('两个标签页：默认模型 API Key，可切到语音转写', async () => {
+  it('428 弹窗不再内置 Tab 切换，且支持跳转设置页管理全部凭据', async () => {
     statusData = { byok_enabled: true, configured: false }
-    asrStatusData = { asr_enabled: true, configured: false }
+    const onOpenSettings = vi.fn()
     const user = userEvent.setup()
-    render(<APIKeyModal open onClose={() => {}} />)
+    render(<APIKeyModal open onClose={() => {}} onOpenSettings={onOpenSettings} />)
 
-    expect(screen.getByRole('tab', { name: '模型 API Key' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
-
-    await user.click(screen.getByRole('tab', { name: '语音转写' }))
-
-    expect(screen.getByRole('dialog', { name: '语音转写设置' })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('https://api.siliconflow.cn/v1')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('whisper-1')).toBeInTheDocument()
-    expect(screen.getByLabelText('识别语言')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '验证并保存' })).toBeDisabled()
+    expect(screen.queryByRole('tab')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /前往设置页管理全部凭据/ }))
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
   })
 
   it('initialTab=asr 时直接打开语音转写页', () => {

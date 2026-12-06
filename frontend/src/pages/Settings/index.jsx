@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { LuCheck, LuKeyRound, LuLink2, LuMail, LuShield, LuUnlink } from 'react-icons/lu'
+import {
+  LuCheck,
+  LuKey,
+  LuKeyRound,
+  LuLink2,
+  LuMail,
+  LuMic,
+  LuShield,
+  LuUnlink,
+} from 'react-icons/lu'
 import {
   createOAuthBindUrl,
   fetchAccountIdentities,
@@ -8,10 +17,15 @@ import {
   setOrChangePassword,
   unbindOAuthIdentity,
 } from '../../api/auth'
+import { AsrKeyPanel } from '../../components/APIKeyModal/AsrKeyPanel'
+import { LlmKeyPanel } from '../../components/APIKeyModal/LlmKeyPanel'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
+import { Tabs } from '../../components/Tabs'
 import { PageLoading } from '../../components/common/PageLoading'
 import { useAuth } from '../../hooks/useAuth'
+import { useCredentialStatusQuery } from '../../hooks/useLlmCredential'
+import { isDemoUser } from '../../lib/demoAccount'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { notify } from '../../lib/toast'
 
@@ -21,8 +35,20 @@ const PROVIDER_DISPLAY = {
 
 export default function Settings() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
+  const { data: credentialStatus } = useCredentialStatusQuery({ enabled: Boolean(user) })
+  const showCredentialsTab = credentialStatus?.byok_enabled !== false
+  const activeTab =
+    showCredentialsTab && searchParams.get('tab') === 'credentials' ? 'credentials' : 'account'
+
+  const handleTabChange = nextTab => {
+    if (nextTab === 'credentials') {
+      setSearchParams({ tab: 'credentials' }, { replace: true })
+    } else {
+      setSearchParams({}, { replace: true })
+    }
+  }
 
   const [loading, setLoading] = useState(true)
   const [account, setAccount] = useState(null)
@@ -160,211 +186,245 @@ export default function Settings() {
   )
   const providerNameMap = new Map(providers.map(p => [p.provider, p.name]))
 
+  const tabItems = showCredentialsTab
+    ? [
+        { key: 'account', label: '账号与安全' },
+        { key: 'credentials', label: '模型与语音凭据' },
+      ]
+    : [{ key: 'account', label: '账号与安全' }]
+
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       <header className="border-b border-gray-200 pb-5">
-        <p className="eyebrow">Account & Security / 账号与安全</p>
-        <h1 className="mt-2 font-display text-3xl font-normal tracking-tight text-gray-900">
-          账号与安全
+        <p className="eyebrow">Settings / 账号与设置</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-gray-900">
+          账号与设置
         </h1>
-        <p className="mt-1.5 text-sm text-gray-600">管理您的登录方式、第三方账号绑定与登录密码。</p>
+        <p className="mt-1.5 text-sm text-gray-600">
+          统一管理您的账号安全、第三方登录绑定，以及模型与语音转写凭据。
+        </p>
       </header>
 
-      {/* 账号概览 */}
-      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-2 text-gray-900">
-          <LuMail className="h-4 w-4 text-primary-500" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold">基本资料</h2>
+      <Tabs items={tabItems} value={activeTab} onChange={handleTabChange} />
+
+      {activeTab === 'credentials' ? (
+        <div className="space-y-6">
+          <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-gray-900">
+              <LuKey className="h-4 w-4 text-primary-500" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">模型 API Key（DeepSeek）</h2>
+            </div>
+            <LlmKeyPanel isDemo={isDemoUser(user)} />
+          </section>
+
+          <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-gray-900">
+              <LuMic className="h-4 w-4 text-primary-500" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">语音转写（ASR）</h2>
+            </div>
+            <AsrKeyPanel />
+          </section>
         </div>
+      ) : (
+        <div className="space-y-6">
+          {/* 账号概览 */}
+          <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-gray-900">
+              <LuMail className="h-4 w-4 text-primary-500" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">基本资料</h2>
+            </div>
 
-        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
-            <dt className="text-xs font-medium text-gray-500">昵称</dt>
-            <dd className="mt-1 text-sm font-medium text-gray-900">
-              {user?.name || account?.email || '—'}
-            </dd>
-          </div>
-          <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
-            <dt className="text-xs font-medium text-gray-500">邮箱</dt>
-            <dd className="mt-1 flex items-center gap-2 text-sm font-medium text-gray-900">
-              <span className="truncate">{account?.email || user?.email || '未绑定邮箱'}</span>
-              {account?.is_verified ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
-                  <LuCheck className="h-3 w-3" aria-hidden="true" />
-                  已验证
-                </span>
-              ) : null}
-            </dd>
-          </div>
-        </dl>
-      </section>
+            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
+                <dt className="text-xs font-medium text-gray-500">昵称</dt>
+                <dd className="mt-1 text-sm font-medium text-gray-900">
+                  {user?.name || account?.email || '—'}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
+                <dt className="text-xs font-medium text-gray-500">邮箱</dt>
+                <dd className="mt-1 flex items-center gap-2 text-sm font-medium text-gray-900">
+                  <span className="truncate">{account?.email || user?.email || '未绑定邮箱'}</span>
+                  {account?.is_verified ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
+                      <LuCheck className="h-3 w-3" aria-hidden="true" />
+                      已验证
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+            </dl>
+          </section>
 
-      {/* 第三方账号绑定 */}
-      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-2 text-gray-900">
-          <LuShield className="h-4 w-4 text-primary-500" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold">第三方账号绑定</h2>
-        </div>
-        <p className="mt-1 text-xs text-gray-500">
-          绑定第三方账号后，可使用该账号一键登录当前工作台。
-        </p>
+          {/* 第三方账号绑定 */}
+          <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-gray-900">
+              <LuShield className="h-4 w-4 text-primary-500" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">第三方账号绑定</h2>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              绑定第三方账号后，可使用该账号一键登录当前工作台。
+            </p>
 
-        {allProviderKeys.length === 0 ? (
-          <p className="mt-4 border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
-            当前环境未启用第三方 OAuth 登录方式。
-          </p>
-        ) : (
-          <ul className="mt-4 divide-y divide-gray-100 border border-gray-100">
-            {allProviderKeys.map(providerKey => {
-              const bound = boundByProvider.get(providerKey)
-              const label =
-                providerNameMap.get(providerKey) || PROVIDER_DISPLAY[providerKey] || providerKey
-              const isBusy = busyProvider === providerKey
-              const disableUnbind = !canUnbindLastIdentity || isBusy
+            {allProviderKeys.length === 0 ? (
+              <p className="mt-4 border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
+                当前环境未启用第三方 OAuth 登录方式。
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-gray-100 border border-gray-100">
+                {allProviderKeys.map(providerKey => {
+                  const bound = boundByProvider.get(providerKey)
+                  const label =
+                    providerNameMap.get(providerKey) || PROVIDER_DISPLAY[providerKey] || providerKey
+                  const isBusy = busyProvider === providerKey
+                  const disableUnbind = !canUnbindLastIdentity || isBusy
 
-              return (
-                <li
-                  key={providerKey}
-                  className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">{label}</p>
-                    {bound ? (
-                      <p className="mt-0.5 font-mono text-xs text-gray-500">
-                        已绑定：{bound.provider_username || bound.provider_email || '已关联账号'}
-                      </p>
-                    ) : (
-                      <p className="mt-0.5 text-xs text-gray-400">未绑定</p>
-                    )}
-                  </div>
-
-                  {bound ? (
-                    <div className="flex items-center gap-3">
-                      {!canUnbindLastIdentity ? (
-                        <span className="text-xs text-amber-700">
-                          请先设置密码后再解绑唯一登录方式
-                        </span>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={disableUnbind}
-                        loading={isBusy}
-                        onClick={() => handleUnbind(providerKey)}
-                      >
-                        <LuUnlink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                        解绑
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={isBusy}
-                      loading={isBusy}
-                      onClick={() => handleBind(providerKey)}
+                  return (
+                    <li
+                      key={providerKey}
+                      className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5"
                     >
-                      <LuLink2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      绑定 {label}
-                    </Button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{label}</p>
+                        {bound ? (
+                          <p className="mt-0.5 font-mono text-xs text-gray-500">
+                            已绑定：
+                            {bound.provider_username || bound.provider_email || '已关联账号'}
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-gray-400">未绑定</p>
+                        )}
+                      </div>
 
-      {/* 密码设置 / 修改 */}
-      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-2 text-gray-900">
-          <LuKeyRound className="h-4 w-4 text-primary-500" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold">
-            {hasPassword ? '修改密码' : '设置登录密码'}
-          </h2>
+                      {bound ? (
+                        <div className="flex items-center gap-3">
+                          {!canUnbindLastIdentity ? (
+                            <span className="text-xs text-amber-700">
+                              请先设置密码后再解绑唯一登录方式
+                            </span>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={disableUnbind}
+                            loading={isBusy}
+                            onClick={() => handleUnbind(providerKey)}
+                          >
+                            <LuUnlink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            解绑
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isBusy}
+                          loading={isBusy}
+                          onClick={() => handleBind(providerKey)}
+                        >
+                          <LuLink2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          绑定 {label}
+                        </Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* 密码设置 / 修改 */}
+          <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-gray-900">
+              <LuKeyRound className="h-4 w-4 text-primary-500" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">
+                {hasPassword ? '修改密码' : '设置登录密码'}
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              {hasPassword
+                ? '定期更新密码有助于保障账号安全。'
+                : '您当前通过第三方账号注册，尚未设置密码。设置后可使用邮箱密码登录，也可安全解绑第三方账号。'}
+            </p>
+
+            <form onSubmit={handlePasswordSubmit} noValidate className="mt-5 max-w-md space-y-4">
+              {passwordErrors.form ? (
+                <div
+                  role="alert"
+                  className="border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700"
+                >
+                  {passwordErrors.form}
+                </div>
+              ) : null}
+
+              {hasPassword ? (
+                <div>
+                  <label
+                    htmlFor="settings-current-password"
+                    className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
+                  >
+                    当前密码
+                  </label>
+                  <Input
+                    id="settings-current-password"
+                    type="password"
+                    value={passwordForm.current_password}
+                    onChange={value => updatePasswordField('current_password', value)}
+                    placeholder="请输入当前密码"
+                    error={passwordErrors.current_password}
+                    disabled={savingPassword}
+                    autoComplete="current-password"
+                  />
+                </div>
+              ) : null}
+
+              <div>
+                <label
+                  htmlFor="settings-new-password"
+                  className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
+                >
+                  新密码
+                </label>
+                <Input
+                  id="settings-new-password"
+                  type="password"
+                  value={passwordForm.new_password}
+                  onChange={value => updatePasswordField('new_password', value)}
+                  placeholder="至少 8 位字符"
+                  error={passwordErrors.new_password}
+                  disabled={savingPassword}
+                  autoComplete="new-password"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-confirm-password"
+                  className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
+                >
+                  确认新密码
+                </label>
+                <Input
+                  id="settings-confirm-password"
+                  type="password"
+                  value={passwordForm.confirmPassword}
+                  onChange={value => updatePasswordField('confirmPassword', value)}
+                  placeholder="再次输入新密码"
+                  error={passwordErrors.confirmPassword}
+                  disabled={savingPassword}
+                  autoComplete="new-password"
+                />
+              </div>
+
+              <Button type="submit" loading={savingPassword} disabled={savingPassword}>
+                {savingPassword ? '保存中...' : hasPassword ? '更新密码' : '设置密码'}
+              </Button>
+            </form>
+          </section>
         </div>
-        <p className="mt-1 text-xs text-gray-500">
-          {hasPassword
-            ? '定期更新密码有助于保障账号安全。'
-            : '您当前通过第三方账号注册，尚未设置密码。设置后可使用邮箱密码登录，也可安全解绑第三方账号。'}
-        </p>
-
-        <form onSubmit={handlePasswordSubmit} noValidate className="mt-5 max-w-md space-y-4">
-          {passwordErrors.form ? (
-            <div
-              role="alert"
-              className="border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700"
-            >
-              {passwordErrors.form}
-            </div>
-          ) : null}
-
-          {hasPassword ? (
-            <div>
-              <label
-                htmlFor="settings-current-password"
-                className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
-              >
-                当前密码
-              </label>
-              <Input
-                id="settings-current-password"
-                type="password"
-                value={passwordForm.current_password}
-                onChange={value => updatePasswordField('current_password', value)}
-                placeholder="请输入当前密码"
-                error={passwordErrors.current_password}
-                disabled={savingPassword}
-                autoComplete="current-password"
-              />
-            </div>
-          ) : null}
-
-          <div>
-            <label
-              htmlFor="settings-new-password"
-              className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
-            >
-              新密码
-            </label>
-            <Input
-              id="settings-new-password"
-              type="password"
-              value={passwordForm.new_password}
-              onChange={value => updatePasswordField('new_password', value)}
-              placeholder="至少 8 位字符"
-              error={passwordErrors.new_password}
-              disabled={savingPassword}
-              autoComplete="new-password"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="settings-confirm-password"
-              className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
-            >
-              确认新密码
-            </label>
-            <Input
-              id="settings-confirm-password"
-              type="password"
-              value={passwordForm.confirmPassword}
-              onChange={value => updatePasswordField('confirmPassword', value)}
-              placeholder="再次输入新密码"
-              error={passwordErrors.confirmPassword}
-              disabled={savingPassword}
-              autoComplete="new-password"
-            />
-          </div>
-
-          <Button type="submit" loading={savingPassword} disabled={savingPassword}>
-            {savingPassword ? '保存中...' : hasPassword ? '更新密码' : '设置密码'}
-          </Button>
-        </form>
-      </section>
+      )}
     </div>
   )
 }

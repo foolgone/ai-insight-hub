@@ -51,7 +51,9 @@ describe('UserMenu', () => {
 
     expect(await screen.findByText('管理员')).toBeInTheDocument()
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('menuitem', { name: '账号与安全' })).toHaveLength(1)
+    expect(screen.getAllByRole('menuitem', { name: '账号与设置' })).toHaveLength(1)
+    expect(screen.queryByRole('menuitem', { name: 'API Key 管理' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '语音转写设置' })).toBeNull()
   })
 
   it('退出登录调用接口并清空会话、跳转登录页', async () => {
