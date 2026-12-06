@@ -7,6 +7,22 @@ export const cleanedDataKeys = {
   all: ['cleaned-data'],
   list: (datasourceId, params) => ['cleaned-data', datasourceId, 'list', params],
   detail: (datasourceId, dataId) => ['cleaned-data', datasourceId, 'detail', dataId],
+  columns: datasourceId => ['cleaned-data', datasourceId, 'columns'],
+}
+
+/**
+ * 探测数据源表头与推荐列映射。
+ * @param {string|null|undefined} datasourceId
+ * @param {Object} [options]
+ */
+export function useDatasourceColumnsQuery(datasourceId, options = {}) {
+  return useQuery({
+    queryKey: cleanedDataKeys.columns(datasourceId),
+    queryFn: () => cleaningApi.inspectDatasourceColumns(datasourceId),
+    enabled: Boolean(datasourceId),
+    staleTime: 60 * 1000,
+    ...options,
+  })
 }
 
 /**
@@ -46,5 +62,25 @@ export function useStartCleaning() {
     mutationFn: ({ datasourceId, dataIds, config }) =>
       cleaningApi.startCleaning(datasourceId, { dataIds, config }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: taskKeys.all }),
+  })
+}
+
+/** 单条清洗结果人工复核/修正。 */
+export function useReviewCleanedData() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ datasourceId, dataId, payload }) =>
+      cleaningApi.reviewCleanedData(datasourceId, dataId, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cleanedDataKeys.all }),
+  })
+}
+
+/** 批量审核清洗结果（通过 / 丢弃 / 重置待复核）。 */
+export function useBatchReviewCleanedData() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ datasourceId, payload }) =>
+      cleaningApi.batchReviewCleanedData(datasourceId, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cleanedDataKeys.all }),
   })
 }

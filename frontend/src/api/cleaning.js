@@ -4,7 +4,7 @@ import { endpoints } from './endpoints'
 /**
  * 触发数据清洗（POST /datasources/{id}/clean，202）。
  * @param {string} datasourceId
- * @param {{ dataIds?: string[], config?: { remove_duplicates?: boolean, normalize_text?: boolean } }} [options]
+ * @param {{ dataIds?: string[], config?: Object }} [options]
  * @returns {Promise<{ task_id: string, estimated_duration: number, message: string }>}
  */
 export async function startCleaning(datasourceId, { dataIds = [], config } = {}) {
@@ -16,9 +16,19 @@ export async function startCleaning(datasourceId, { dataIds = [], config } = {})
 }
 
 /**
+ * 探测数据源结构化字段与推荐列映射（GET /datasources/{id}/columns）。
+ * @param {string} datasourceId
+ * @returns {Promise<{ filename: string|null, format: string|null, columns: string[], suggested_mapping: Object, sample_rows: Object[], total_rows: number, structured: boolean }>}
+ */
+export async function inspectDatasourceColumns(datasourceId) {
+  const { data } = await apiClient.get(endpoints.datasources.columns(datasourceId))
+  return data
+}
+
+/**
  * 清洗结果列表（GET /datasources/{id}/cleaned-data）。
  * @param {string} datasourceId
- * @param {Object} [params] page/limit/quality_score_min/quality_score_max/has_issues/date_from/date_to
+ * @param {Object} [params] page/limit/quality_score_min/quality_score_max/has_issues/review_status/date_from/date_to
  * @returns {Promise<{ items: Object[], pagination: Object }>}
  */
 export async function listCleanedData(datasourceId, params = {}) {
@@ -30,12 +40,40 @@ export async function listCleanedData(datasourceId, params = {}) {
 
 /**
  * 清洗结果详情（GET /datasources/{id}/cleaned-data/{data_id}）。
- * 注意：列表项不含 id，详情仅能由其他来源拿到 data_id 时使用。
  * @param {string} datasourceId
  * @param {string} dataId
  * @returns {Promise<Object>}
  */
 export async function getCleanedData(datasourceId, dataId) {
   const { data } = await apiClient.get(endpoints.datasources.cleanedDataById(datasourceId, dataId))
+  return data
+}
+
+/**
+ * 人工复核/修正单条清洗结果（PATCH /datasources/{id}/cleaned-data/{data_id}）。
+ * @param {string} datasourceId
+ * @param {string} dataId
+ * @param {Object} payload user_message/ai_response/quality_score/review_status/review_note/issues
+ * @returns {Promise<Object>}
+ */
+export async function reviewCleanedData(datasourceId, dataId, payload) {
+  const { data } = await apiClient.patch(
+    endpoints.datasources.cleanedDataById(datasourceId, dataId),
+    payload
+  )
+  return data
+}
+
+/**
+ * 批量更新清洗结果审核状态（POST /datasources/{id}/cleaned-data/batch-review）。
+ * @param {string} datasourceId
+ * @param {{ ids: string[], review_status: 'pending'|'approved'|'discarded', review_note?: string }} payload
+ * @returns {Promise<{ updated_count: number, review_status: string }>}
+ */
+export async function batchReviewCleanedData(datasourceId, payload) {
+  const { data } = await apiClient.post(
+    endpoints.datasources.cleanedDataBatchReview(datasourceId),
+    payload
+  )
   return data
 }

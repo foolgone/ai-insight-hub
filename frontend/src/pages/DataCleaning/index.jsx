@@ -12,13 +12,19 @@ import { Empty } from '../../components/Empty'
 import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
 import { Progress } from '../../components/Progress'
+import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { Tabs } from '../../components/Tabs'
 import { AgentStatusBadge } from '../../components/business/AgentStatusBadge'
 import { CleanedDataDrawer } from '../../components/cleaning/CleanedDataDrawer'
 import { CreateCleaningModal } from '../../components/cleaning/CreateCleaningModal'
 import { RawDataPanel } from '../../components/cleaning/RawDataPanel'
-import { cleanedDataKeys, useCleanedDataQuery } from '../../hooks/useCleaning'
+import {
+  cleanedDataKeys,
+  useBatchReviewCleanedData,
+  useCleanedDataQuery,
+  useReviewCleanedData,
+} from '../../hooks/useCleaning'
 import { useClearStaleDatasource } from '../../hooks/useClearStaleDatasource'
 import { useTaskStream } from '../../hooks/useTaskStream'
 import { useCancelTask, useRetryTask, useTasksQuery } from '../../hooks/useTasks'
@@ -65,6 +71,19 @@ const TASK_STEP_LABELS = {
 const TASK_PAGE_SIZE = 20
 const RESULT_PAGE_SIZE = 10
 
+const REVIEW_STATUS_FILTER_OPTIONS = [
+  { value: '', label: '全部审核状态' },
+  { value: 'pending', label: '待复核' },
+  { value: 'approved', label: '已通过' },
+  { value: 'discarded', label: '已丢弃' },
+]
+
+const REVIEW_STATUS_BADGE = {
+  pending: { label: '待复核', variant: 'default' },
+  approved: { label: '已通过', variant: 'success' },
+  discarded: { label: '已丢弃', variant: 'error' },
+}
+
 function TruncatedCell({ text }) {
   return (
     <span className="block max-w-[260px] truncate" title={text}>
@@ -85,10 +104,14 @@ export default function DataCleaning() {
   const [minScore, setMinScore] = useState('')
   const [maxScore, setMaxScore] = useState('')
   const [onlyIssues, setOnlyIssues] = useState(false)
+  const [reviewStatus, setReviewStatus] = useState('')
   const [dateRange, setDateRange] = useState({ start: '', end: '' })
+  const [selectedRowKeys, setSelectedRowKeys] = useState([])
 
   const cancelMutation = useCancelTask()
   const retryMutation = useRetryTask()
+  const reviewMutation = useReviewCleanedData()
+  const batchReviewMutation = useBatchReviewCleanedData()
   const queryClient = useQueryClient()
   const seenCompleted = useRef(new Set())
   const handleTasks = useCallback(
@@ -137,14 +160,48 @@ export default function DataCleaning() {
       ...(minScore ? { quality_score_min: Number(minScore) } : {}),
       ...(maxScore ? { quality_score_max: Number(maxScore) } : {}),
       ...(onlyIssues ? { has_issues: true } : {}),
+      ...(reviewStatus ? { review_status: reviewStatus } : {}),
       ...(dateRange.start ? { date_from: dateRange.start } : {}),
       ...(dateRange.end ? { date_to: `${dateRange.end}T23:59:59` } : {}),
     }),
-    [resultPage, minScore, maxScore, onlyIssues, dateRange]
+    [resultPage, minScore, maxScore, onlyIssues, reviewStatus, dateRange]
   )
 
   const cleanedQuery = useCleanedDataQuery(currentDatasourceId, resultParams)
   useClearStaleDatasource(cleanedQuery.error, currentDatasourceId)
+
+  const handleReviewSave = async payload => {
+    if (!currentDatasourceId || !selectedResult?.id) return
+    try {
+      const updated = await reviewMutation.mutateAsync({
+        datasourceId: currentDatasourceId,
+        dataId: selectedResult.id,
+        payload,
+      })
+      setSelectedResult(updated)
+      notify.success('复核结果已保存')
+    } catch (error) {
+      notify.error(getErrorMessage(error))
+    }
+  }
+
+  const handleBatchReview = async nextStatus => {
+    if (!currentDatasourceId || selectedRowKeys.length === 0) return
+    try {
+      const result = await batchReviewMutation.mutateAsync({
+        datasourceId: currentDatasourceId,
+        payload: {
+          ids: selectedRowKeys,
+          review_status: nextStatus,
+        },
+      })
+      setSelectedRowKeys([])
+      const label = nextStatus === 'approved' ? '通过' : '丢弃'
+      notify.success(`已批量${label} ${result?.updated_count ?? selectedRowKeys.length} 条记录`)
+    } catch (error) {
+      notify.error(getErrorMessage(error))
+    }
+  }
 
   const handleCancel = async task => {
     try {
@@ -286,6 +343,19 @@ export default function DataCleaning() {
         ),
     },
     {
+      key: 'review_status',
+      title: '审核状态',
+      dataIndex: 'review_status',
+      render: status => {
+        const meta = REVIEW_STATUS_BADGE[status] || REVIEW_STATUS_BADGE.pending
+        return (
+          <Badge variant={meta.variant} size="sm">
+            {meta.label}
+          </Badge>
+        )
+      },
+    },
+    {
       key: 'actions',
       title: '操作',
       render: (_, item) => (
@@ -412,13 +482,15 @@ export default function DataCleaning() {
                 icon={<LuDownload className="h-4 w-4" />}
                 onClick={() => {
                   const rows = [
-                    ['时间', '用户消息', 'AI回复', '质量分', '问题数'],
+                    ['时间', '用户消息', 'AI回复', '质量分', '问题数', '审核状态'],
                     ...cleanedItems.map(item => [
                       formatDateTime(item.timestamp),
                       item.user_message || '',
                       item.ai_response || '',
                       Number(item.quality_score ?? 0).toFixed(1),
                       Array.isArray(item.issues) ? item.issues.length : 0,
+                      (REVIEW_STATUS_BADGE[item.review_status] || REVIEW_STATUS_BADGE.pending)
+                        .label,
                     ]),
                   ]
                   downloadTextFile(
@@ -457,13 +529,14 @@ export default function DataCleaning() {
             </div>
           ) : (
             <>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
                 <Input
                   type="number"
                   value={minScore}
                   onChange={value => {
                     setMinScore(value)
                     setResultPage(1)
+                    setSelectedRowKeys([])
                   }}
                   placeholder="最低质量分（0–100）"
                   aria-label="最低质量分"
@@ -474,9 +547,20 @@ export default function DataCleaning() {
                   onChange={value => {
                     setMaxScore(value)
                     setResultPage(1)
+                    setSelectedRowKeys([])
                   }}
                   placeholder="最高质量分（如 60）"
                   aria-label="最高质量分"
+                />
+                <Select
+                  ariaLabel="审核状态筛选"
+                  options={REVIEW_STATUS_FILTER_OPTIONS}
+                  value={reviewStatus}
+                  onChange={value => {
+                    setReviewStatus(value)
+                    setResultPage(1)
+                    setSelectedRowKeys([])
+                  }}
                 />
                 <div className="flex items-center">
                   <Checkbox
@@ -485,6 +569,7 @@ export default function DataCleaning() {
                     onCheckedChange={checked => {
                       setOnlyIssues(checked === true)
                       setResultPage(1)
+                      setSelectedRowKeys([])
                     }}
                   />
                 </div>
@@ -494,15 +579,55 @@ export default function DataCleaning() {
                     onChange={value => {
                       setDateRange(value)
                       setResultPage(1)
+                      setSelectedRowKeys([])
                     }}
                   />
                 </div>
               </div>
 
+              {selectedRowKeys.length > 0 ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary-200 bg-primary-50/60 px-3.5 py-2 text-xs text-primary-900">
+                  <span>
+                    已选择 <strong className="font-mono">{selectedRowKeys.length}</strong>{' '}
+                    条清洗记录
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      loading={batchReviewMutation.isPending}
+                      onClick={() => handleBatchReview('approved')}
+                    >
+                      批量通过
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={batchReviewMutation.isPending}
+                      onClick={() => handleBatchReview('discarded')}
+                    >
+                      批量丢弃
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={batchReviewMutation.isPending}
+                      onClick={() => setSelectedRowKeys([])}
+                    >
+                      取消选择
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="mt-4">
                 <Table
                   columns={resultColumns}
                   dataSource={cleanedItems}
+                  rowKey={record => record.id || record.dialogue_id}
+                  rowSelection={{
+                    selectedRowKeys,
+                    onChange: setSelectedRowKeys,
+                  }}
                   loading={cleanedQuery.isLoading}
                   emptyText="当前筛选条件下暂无清洗结果"
                   caption="清洗结果列表"
@@ -541,6 +666,8 @@ export default function DataCleaning() {
         item={selectedResult}
         open={Boolean(selectedResult)}
         onClose={() => setSelectedResult(null)}
+        onReviewSave={handleReviewSave}
+        saving={reviewMutation.isPending}
       />
     </section>
   )
