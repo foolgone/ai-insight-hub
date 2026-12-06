@@ -5,7 +5,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DataCleaning from './index'
 import { cancelTask, listTasks, retryTask } from '../../api/tasks'
-import { listCleanedData } from '../../api/cleaning'
+import {
+  batchReviewCleanedData,
+  inspectDatasourceColumns,
+  listCleanedData,
+  reviewCleanedData,
+} from '../../api/cleaning'
 import { listDataSources, listRawData } from '../../api/datasources'
 import { useTaskStream } from '../../hooks/useTaskStream'
 import { useDatasourceStore } from '../../stores/datasourceStore'
@@ -18,8 +23,11 @@ vi.mock('../../api/tasks', () => ({
 }))
 vi.mock('../../api/cleaning', () => ({
   startCleaning: vi.fn(),
+  inspectDatasourceColumns: vi.fn(),
   listCleanedData: vi.fn(),
   getCleanedData: vi.fn(),
+  reviewCleanedData: vi.fn(),
+  batchReviewCleanedData: vi.fn(),
 }))
 vi.mock('../../api/datasources', () => ({
   listDataSources: vi.fn(),
@@ -50,12 +58,14 @@ const FAILED_TASK = {
   created_at: '2026-10-24T09:00:00Z',
 }
 const CLEANED_ITEM = {
+  id: 'cd-1',
   dialogue_id: 'dlg-1',
   timestamp: '2026-10-24T10:30:00Z',
   user_message: '如何退款？',
   ai_response: '7 天内可无理由退款。',
   quality_score: 88,
   issues: [],
+  review_status: 'pending',
   metadata: null,
 }
 
@@ -91,6 +101,17 @@ describe('DataCleaningPage', () => {
     })
     cancelTask.mockResolvedValue({ status: 'cancelled' })
     retryTask.mockResolvedValue({ status: 'pending' })
+    inspectDatasourceColumns.mockResolvedValue({
+      filename: null,
+      format: null,
+      columns: [],
+      suggested_mapping: {},
+      sample_rows: [],
+      total_rows: 0,
+      structured: false,
+    })
+    reviewCleanedData.mockResolvedValue({ ...CLEANED_ITEM, review_status: 'approved' })
+    batchReviewCleanedData.mockResolvedValue({ updated_count: 1, review_status: 'approved' })
     // 无音视频文件时「转写文件」面板不渲染，避免影响既有断言
     listRawData.mockResolvedValue({ items: [] })
   })
@@ -216,5 +237,38 @@ describe('DataCleaningPage', () => {
     })
 
     expect(await screen.findByText('如何退款？')).toBeInTheDocument()
+  })
+
+  it('支持勾选清洗结果并批量通过、打开抽屉单条复核', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('如何退款？')
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 cd-1' }))
+    expect(screen.getByText(/已选择/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '取消选择' }))
+    expect(screen.queryByText(/已选择/)).toBeNull()
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 cd-1' }))
+    await user.click(screen.getByRole('button', { name: '批量通过' }))
+
+    await waitFor(() =>
+      expect(batchReviewCleanedData).toHaveBeenCalledWith('ds-1', {
+        ids: ['cd-1'],
+        review_status: 'approved',
+      })
+    )
+
+    await user.click(screen.getByRole('button', { name: '查看' }))
+    expect(await screen.findByRole('dialog', { name: '清洗结果详情' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '标记通过' }))
+    await waitFor(() =>
+      expect(reviewCleanedData).toHaveBeenCalledWith(
+        'ds-1',
+        'cd-1',
+        expect.objectContaining({ review_status: 'approved' })
+      )
+    )
   })
 })
