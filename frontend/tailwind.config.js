@@ -1,11 +1,8 @@
 /**
- * 设计 Token 事实源（Editorial Data Terminal）。
+ * 设计 Token 事实源（Enterprise Light SaaS — 浅色极简淡蓝专业后台）。
  *
- * 方向：编辑部风格的数据终端 —— 暖纸底、墨色侧栏、衬线标题、
- * 等宽标签、朱砂色作为唯一强调色、细线分隔、几乎不用阴影。
- *
- * 说明：`primary` 仍是全局强调色（历史代码大量使用 primary-*），
- * 这里把它映射为朱砂色，而不是 Tailwind 默认蓝，避免整站「SaaS 模板感」。
+ * 方向：干净柔和浅灰白底色（#F5F7FA）、纯白圆角轻阴影卡片、低饱和度淡蓝主色、
+ * 辅助色浅青与浅橙、无衬线现代字体、间距宽松、信息层级分明。
  */
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -13,101 +10,98 @@ export default {
   theme: {
     extend: {
       colors: {
+        // 主色：低饱和度淡蓝
         primary: {
-          50: '#F8E9E3',
-          100: '#F1D6CC',
-          200: '#E4B4A4',
-          300: '#D8917B',
-          400: '#CE6A4E',
-          500: '#C8452A',
-          600: '#B23C24',
-          700: '#8F2F1B',
-          800: '#6E2414',
-          900: '#4F1A0E',
+          50: '#EFF6FF',
+          100: '#DBEAFE',
+          200: '#BFDBFE',
+          300: '#93C5FD',
+          400: '#60A5FA',
+          500: '#3B82F6',
+          600: '#2563EB',
+          700: '#1D4ED8',
+          800: '#1E40AF',
+          900: '#1E3A8A',
         },
-        // 暖灰：替代 Tailwind 默认冷灰，整站底色随之变暖
+        // 柔和浅灰白与冷灰中性色
         gray: {
-          50: '#FAF8F3',
-          100: '#F3F0E8',
-          200: '#E7E2D6',
-          300: '#D5CFC0',
-          400: '#A8A296',
-          500: '#7C776A',
-          600: '#5E594D',
-          700: '#3A382E',
-          800: '#26241C',
-          900: '#17160F',
+          50: '#F5F7FA',
+          100: '#EEF2F6',
+          200: '#E2E8F0',
+          300: '#CBD5E1',
+          400: '#94A3B8',
+          500: '#64748B',
+          600: '#475569',
+          700: '#334155',
+          800: '#1E293B',
+          900: '#0F172A',
         },
+        // 辅助色：浅青（正向 / 通过 / 已验证）
         success: {
-          50: '#EAF0EA',
-          100: '#D7E3D8',
-          200: '#B5CBB8',
-          300: '#8FB097',
-          400: '#5F8A6B',
-          500: '#3E6B4F',
-          600: '#355C43',
-          700: '#2A4A36',
+          50: '#ECFEFF',
+          100: '#CFFAFE',
+          200: '#A5F3FC',
+          300: '#67E8F9',
+          400: '#22D3EE',
+          500: '#06B6D4',
+          600: '#0891B2',
+          700: '#0E7490',
         },
+        // 辅助色：浅橙（提醒 / 待复核 / 预警）
         warning: {
-          50: '#F6EFDF',
-          100: '#EDE1C6',
-          200: '#DECBA0',
-          300: '#C9AE72',
-          400: '#B8924A',
-          500: '#A8792A',
-          600: '#8F6520',
-          700: '#6F4E18',
+          50: '#FFF7ED',
+          100: '#FFEDD5',
+          200: '#FED7AA',
+          300: '#FDBA74',
+          400: '#FB923C',
+          500: '#F97316',
+          600: '#EA580C',
+          700: '#C2410C',
         },
+        // 柔和珊瑚红（错误 / 危险操作）
         error: {
-          50: '#F7E6E1',
-          100: '#EFD0C8',
-          200: '#E0AFA3',
-          300: '#CE8577',
-          400: '#B85A4B',
-          500: '#A33A2E',
-          600: '#8A3026',
-          700: '#6B251D',
+          50: '#FEF2F2',
+          100: '#FEE2E2',
+          200: '#FECACA',
+          300: '#FCA5A5',
+          400: '#F87171',
+          500: '#EF4444',
+          600: '#DC2626',
+          700: '#B91C1C',
         },
+        // 柔和天青蓝（信息 / 进行中）
         info: {
-          50: '#E8EEF0',
-          100: '#D3E0E4',
-          200: '#AEC4CB',
-          300: '#84A5AF',
-          400: '#5C8492',
-          500: '#3D5A6C',
-          600: '#334C5C',
-          700: '#273B48',
+          50: '#F0F9FF',
+          100: '#E0F2FE',
+          200: '#BAE6FD',
+          300: '#7DD3FC',
+          400: '#38BDF8',
+          500: '#0EA5E9',
+          600: '#0284C7',
+          700: '#0369A1',
         },
       },
       fontFamily: {
         sans: ['Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'sans-serif'],
-        display: [
-          '"Noto Serif SC"',
-          '"Source Han Serif SC"',
-          '"Songti SC"',
-          'STSong',
-          'SimSun',
-          'Georgia',
-          'serif',
-        ],
+        display: ['Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'sans-serif'],
         mono: ['"JetBrains Mono"', '"SFMono-Regular"', 'Consolas', '"Liberation Mono"', 'monospace'],
       },
       borderRadius: {
         none: '0',
-        sm: '1px',
-        DEFAULT: '2px',
-        md: '2px',
-        lg: '3px',
-        xl: '4px',
-        '2xl': '6px',
+        sm: '6px',
+        DEFAULT: '8px',
+        md: '10px',
+        lg: '12px',
+        xl: '14px',
+        '2xl': '16px',
         full: '9999px',
       },
       boxShadow: {
-        sm: '0 1px 0 rgba(23, 22, 15, 0.04)',
-        DEFAULT: '0 1px 2px rgba(23, 22, 15, 0.05)',
-        md: '0 8px 24px -12px rgba(23, 22, 15, 0.18)',
-        lg: '0 16px 40px -20px rgba(23, 22, 15, 0.25)',
-        xl: '0 24px 60px -30px rgba(23, 22, 15, 0.35)',
+        sm: '0 1px 2px rgba(15, 23, 42, 0.04)',
+        DEFAULT: '0 2px 8px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03)',
+        md: '0 6px 18px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04)',
+        lg: '0 12px 28px -8px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.04)',
+        xl: '0 20px 44px -12px rgba(15, 23, 42, 0.16)',
       },
       screens: {
         xs: '0px',

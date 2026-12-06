@@ -31,7 +31,7 @@ describe('Card', () => {
   it('hoverable 时带 hover 边框', () => {
     const { container } = render(<Card hoverable>内容</Card>)
 
-    expect(container.firstChild).toHaveClass('hover:border-gray-400')
+    expect(container.firstChild).toHaveClass('hover:border-primary-200')
   })
 
   it('loading 时渲染骨架并标记 aria-busy', () => {

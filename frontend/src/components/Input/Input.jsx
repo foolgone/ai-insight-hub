@@ -46,10 +46,10 @@ export function Input({
     <div className="w-full">
       <div
         className={clsx(
-          'flex h-10 items-center gap-2 rounded-sm border bg-white px-3 transition-colors focus-within:ring-1',
+          'flex h-10 items-center gap-2 rounded-lg border bg-white px-3 transition-all focus-within:ring-2',
           hasError
-            ? 'border-error-500 focus-within:ring-error-500'
-            : 'border-gray-300 focus-within:border-gray-900 focus-within:ring-gray-900',
+            ? 'border-error-400 focus-within:border-error-500 focus-within:ring-error-100'
+            : 'border-gray-200 hover:border-gray-300 focus-within:border-primary-400 focus-within:ring-primary-100',
           disabled && 'cursor-not-allowed bg-gray-50 opacity-60'
         )}
       >

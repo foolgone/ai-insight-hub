@@ -43,12 +43,12 @@ export function UserMenu() {
           className="flex shrink-0 items-center gap-2 px-1 py-1 transition-colors hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           <span
-            className="grid h-7 w-7 place-items-center border border-gray-900 font-display text-[12px] leading-none text-gray-900"
+            className="grid h-8 w-8 place-items-center rounded-full border border-primary-200 bg-primary-50 font-display text-xs font-semibold leading-none text-primary-600"
             aria-hidden="true"
           >
             {displayName.slice(0, 1).toUpperCase()}
           </span>
-          <span className="hidden max-w-32 truncate font-mono text-[11px] tracking-wide text-gray-600 md:inline">
+          <span className="hidden max-w-32 truncate text-xs font-medium text-gray-700 md:inline">
             {displayName}
           </span>
         </button>
@@ -58,7 +58,7 @@ export function UserMenu() {
         <DropdownMenu.Content
           sideOffset={8}
           align="end"
-          className="z-50 min-w-48 rounded-none border border-gray-300 bg-white p-1 shadow-md focus:outline-none"
+          className="z-50 min-w-52 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg focus:outline-none"
         >
           <div className="border-b border-gray-100 px-3 py-2">
             <p className="truncate font-display text-sm text-gray-900">{displayName}</p>

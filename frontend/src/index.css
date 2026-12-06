@@ -62,17 +62,17 @@
 }
 
 @layer components {
-  /* 等宽小标签：用于页面眉题、表头、元信息 */
+  /* 页面眉题与元信息标签 */
   .eyebrow {
-    @apply font-mono text-[10px] uppercase tracking-[0.18em] text-gray-500;
+    @apply text-xs font-medium uppercase tracking-[0.12em] text-primary-600/80;
   }
 
-  /* 衬线大标题：页面主标题 / 登录页主张 */
+  /* 现代无衬线主标题 */
   .display-title {
-    @apply font-display font-normal tracking-tight text-gray-900;
+    @apply font-display font-semibold tracking-tight text-gray-900;
   }
 
-  /* 数字：等宽 + 表格数字，避免跳动 */
+  /* 数字：等宽表格数字，避免跳动 */
   .num {
     @apply font-mono tabular-nums;
   }
@@ -82,31 +82,31 @@
     @apply border-gray-200;
   }
 
-  /* 登录页左侧的网格纸纹理 */
+  /* 认证页左侧的柔和浅蓝网格底纹 */
   .grid-paper {
     background-image:
-      linear-gradient(to right, rgba(243, 240, 232, 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(243, 240, 232, 0.06) 1px, transparent 1px);
-    background-size: 56px 56px;
+      linear-gradient(to right, rgba(59, 130, 246, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(59, 130, 246, 0.06) 1px, transparent 1px);
+    background-size: 48px 48px;
   }
 
-  /* 链接：下划线从细到实，替代默认蓝色文字 */
+  /* 克制链接样式 */
   .link-quiet {
-    @apply text-gray-700 underline decoration-gray-300 decoration-1 underline-offset-4 transition-colors hover:text-gray-900 hover:decoration-primary-500;
+    @apply text-primary-600 underline decoration-primary-200 decoration-1 underline-offset-4 transition-colors hover:text-primary-700 hover:decoration-primary-500;
   }
 
-  /* shadcn/ui × 编辑部卡片基座：暖白底、细线框、悬停轻抬 */
+  /* 企业级极简圆角卡片基座：纯白底、柔和边框与轻阴影 */
   .surface-card {
-    @apply rounded-md border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:border-gray-300;
+    @apply rounded-xl border border-gray-200/80 bg-white shadow-sm transition-all duration-200 hover:border-gray-300/90 hover:shadow-md;
   }
 
-  /* 登录页左侧深墨底上的克制朱砂微光 */
+  /* 认证页左侧淡蓝柔和光晕 */
   .editorial-glow {
     background: radial-gradient(
-      circle at 82% 18%,
-      rgba(200, 69, 42, 0.16) 0%,
-      rgba(200, 69, 42, 0.04) 38%,
-      transparent 68%
+      circle at 80% 20%,
+      rgba(59, 130, 246, 0.12) 0%,
+      rgba(56, 189, 248, 0.06) 42%,
+      transparent 70%
     );
   }
 }
