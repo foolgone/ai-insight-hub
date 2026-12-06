@@ -29,7 +29,15 @@ from app.core.exceptions import (
 from app.core.errors import FrameworkErrorCode
 from app.models import RawData, User
 from app.schemas.base import Page
-from app.schemas.cleaned_data import CleanedDataDetail, CleanedDataItem
+from app.schemas.cleaned_data import (
+    CleanedDataBatchReviewRequest,
+    CleanedDataBatchReviewResponse,
+    CleanedDataDetail,
+    CleanedDataItem,
+    CleanedDataReviewUpdate,
+    DatasourceColumnsResponse,
+    ReviewStatus,
+)
 from app.schemas.datasource import (
     DataSourceCreate,
     DataSourceDeleteResponse,
@@ -473,10 +481,27 @@ async def structure_raw_data(
 
 
 @router.get(
+    "/{datasource_id}/columns",
+    response_model=DatasourceColumnsResponse,
+    response_model_by_alias=False,
+    summary="探测数据源最新文件的表头、推荐列映射与样本行",
+)
+async def inspect_datasource_columns(
+    datasource_id: uuid.UUID,
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> DatasourceColumnsResponse:
+    info = await cleaning_service.inspect_datasource_columns(
+        session, user=user, datasource_id=datasource_id
+    )
+    return DatasourceColumnsResponse(**info)
+
+
+@router.get(
     "/{datasource_id}/cleaned-data",
     response_model=Page[CleanedDataItem],
     response_model_by_alias=False,
-    summary="清洗结果列表（分页/质量分/问题/日期过滤）",
+    summary="清洗结果列表（分页/质量分/问题/审核状态/日期过滤）",
 )
 async def list_cleaned_data(
     datasource_id: uuid.UUID,
@@ -484,6 +509,7 @@ async def list_cleaned_data(
     quality_score_min: float | None = Query(default=None, ge=0, le=100),
     quality_score_max: float | None = Query(default=None, ge=0, le=100),
     has_issues: bool | None = Query(default=None, description="是否只看有问题/无问题数据"),
+    review_status: ReviewStatus | None = Query(default=None, description="人工审核状态过滤"),
     date_from: datetime | None = Query(default=None),
     date_to: datetime | None = Query(default=None),
     user: User = Depends(require_roles(*READ_ROLES)),
@@ -497,12 +523,33 @@ async def list_cleaned_data(
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        review_status=review_status,
         date_from=date_from,
         date_to=date_to,
     )
     return Page[CleanedDataItem](
         items=[CleanedDataItem.model_validate(item) for item in rows],
         pagination=pagination,
+    )
+
+
+@router.post(
+    "/{datasource_id}/cleaned-data/batch-review",
+    response_model=CleanedDataBatchReviewResponse,
+    response_model_by_alias=False,
+    summary="批量通过 / 丢弃清洗结果",
+)
+async def batch_review_cleaned_data(
+    datasource_id: uuid.UUID,
+    payload: CleanedDataBatchReviewRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CleanedDataBatchReviewResponse:
+    updated = await cleaning_service.batch_review_cleaned_data(
+        session, user=user, datasource_id=datasource_id, payload=payload
+    )
+    return CleanedDataBatchReviewResponse(
+        updated_count=updated, review_status=payload.review_status
     )
 
 
@@ -520,6 +567,25 @@ async def get_cleaned_data(
 ) -> CleanedDataDetail:
     item = await cleaning_service.get_cleaned_data(
         session, user=user, datasource_id=datasource_id, data_id=data_id
+    )
+    return CleanedDataDetail.model_validate(item)
+
+
+@router.patch(
+    "/{datasource_id}/cleaned-data/{data_id}",
+    response_model=CleanedDataDetail,
+    response_model_by_alias=False,
+    summary="人工改写清洗文本、覆写质量分与审核状态",
+)
+async def review_cleaned_data(
+    datasource_id: uuid.UUID,
+    data_id: uuid.UUID,
+    payload: CleanedDataReviewUpdate,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CleanedDataDetail:
+    item = await cleaning_service.review_cleaned_data(
+        session, user=user, datasource_id=datasource_id, data_id=data_id, payload=payload
     )
     return CleanedDataDetail.model_validate(item)
 

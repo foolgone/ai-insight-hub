@@ -147,6 +147,7 @@ class CleanedData(Base):
         Index("idx_cleaned_data_timestamp", "timestamp"),
         Index("idx_cleaned_data_quality_score", "quality_score"),
         Index("idx_cleaned_data_raw_data_id", "raw_data_id"),
+        Index("idx_cleaned_data_review_status", "datasource_id", "review_status"),
         # 清洗幂等：同一 raw_data 的同一 dialogue 只允许一行（P1-5）
         Index("uk_cleaned_raw_dialogue", "raw_data_id", "dialogue_id", unique=True),
         Index(
@@ -184,11 +185,19 @@ class CleanedData(Base):
     timestamp: Mapped[datetime | None] = mapped_column(DateTime)
     user_message: Mapped[str] = mapped_column(Text, nullable=False)
     ai_response: Mapped[str] = mapped_column(Text, nullable=False)
+    original_user_message: Mapped[str | None] = mapped_column(Text)
+    original_ai_response: Mapped[str | None] = mapped_column(Text)
     metadata_: Mapped[dict[str, Any] | None] = mapped_column(
         "metadata", JSONB, server_default=_METADATA_DEFAULT
     )
     quality_score: Mapped[float | None] = mapped_column(Float)
     issues: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    review_status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    review_note: Mapped[str | None] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     agent_version: Mapped[str | None] = mapped_column(String(50))
     processing_duration: Mapped[float | None] = mapped_column(Float)

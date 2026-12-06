@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -31,6 +31,7 @@ def _filtered(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> Select:
@@ -45,6 +46,8 @@ def _filtered(
         stmt = stmt.where(
             (CleanedData.issues.is_(None)) | (func.cardinality(CleanedData.issues) == 0)
         )
+    if review_status:
+        stmt = stmt.where(CleanedData.review_status == review_status)
     if date_from is not None:
         stmt = stmt.where(CleanedData.timestamp >= date_from)
     if date_to is not None:
@@ -60,16 +63,18 @@ async def list_for_datasource(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> tuple[list[CleanedData], Pagination]:
-    """数据源下的对话列表（带质量分 / 问题 / 时间范围过滤）。"""
+    """数据源下的对话列表（带质量分 / 问题 / 审核状态 / 时间范围过滤）。"""
     stmt = _filtered(
         select(CleanedData),
         datasource_id=datasource_id,
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        review_status=review_status,
         date_from=date_from,
         date_to=date_to,
     )
@@ -109,7 +114,10 @@ async def list_for_analysis(
     ``newest_first=True`` 时按创建时间倒序（知识提取看最近的对话），
     否则按时间戳正序（洞察按时间线讲）。
     """
-    stmt = select(CleanedData).where(CleanedData.datasource_id == datasource_id)
+    stmt = select(CleanedData).where(
+        CleanedData.datasource_id == datasource_id,
+        CleanedData.review_status != "discarded",
+    )
     if date_from is not None:
         stmt = stmt.where(CleanedData.timestamp >= date_from)
     if date_to is not None:
@@ -132,7 +140,10 @@ async def load_evaluable(
 
     返回 ``(总数, 本次要评估的批次)``；总数用于进度展示。
     """
-    filters: list[Any] = [CleanedData.datasource_id == datasource_id]
+    filters: list[Any] = [
+        CleanedData.datasource_id == datasource_id,
+        CleanedData.review_status != "discarded",
+    ]
     if data_ids:
         filters.append(CleanedData.id.in_(data_ids))
 
@@ -195,20 +206,57 @@ async def delete_for_raw(session: AsyncSession, raw_data_id: uuid.UUID) -> int:
 async def stats_for_datasource(
     session: AsyncSession, datasource_id: uuid.UUID
 ) -> tuple[int, float]:
-    """数据源下清洗对话的总条数与平均质量分。"""
+    """数据源下有效清洗对话的总条数与平均质量分（排除已丢弃记录）。"""
     row = (
         await session.execute(
             select(
                 func.count().label("total"),
                 func.avg(CleanedData.quality_score).label("avg_score"),
-            ).where(CleanedData.datasource_id == datasource_id)
+            ).where(
+                CleanedData.datasource_id == datasource_id,
+                CleanedData.review_status != "discarded",
+            )
         )
     ).one()
     return int(row.total or 0), float(row.avg_score or 0)
 
 
+async def batch_update_review(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    ids: Sequence[uuid.UUID],
+    review_status: str,
+    reviewed_by: uuid.UUID,
+    reviewed_at: datetime,
+    review_note: str | None = None,
+) -> int:
+    """批量更新清洗记录的人工审核状态，返回受影响行数。"""
+    unique_ids = list(dict.fromkeys(ids))
+    if not unique_ids:
+        return 0
+    values: dict[str, Any] = {
+        "review_status": review_status,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": reviewed_at,
+    }
+    if review_note is not None:
+        values["review_note"] = review_note
+    stmt = (
+        update(CleanedData)
+        .where(
+            CleanedData.datasource_id == datasource_id,
+            CleanedData.id.in_(unique_ids),
+        )
+        .values(**values)
+    )
+    result = await session.execute(stmt)
+    return int(result.rowcount or 0)
+
+
 __all__ = [
     "SORTABLE",
+    "batch_update_review",
     "count_for_datasource",
     "delete_for_raw",
     "get",

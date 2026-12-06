@@ -21,11 +21,24 @@ class CleaningState(str, Enum):
     FAILED = "failed"
 
 
+class PiiRedactionConfig(BaseModel):
+    """正则 PII 脱敏开关。"""
+
+    phone: bool = True
+    id_card: bool = True
+    email: bool = False
+    bank_card: bool = True
+
+
 class CleaningConfig(BaseModel):
     remove_duplicates: bool = True
+    dedup_mode: Literal["mark", "drop"] = "mark"
     normalize_text: bool = True
     dedup_threshold: float = Field(default=0.95, ge=0.0, le=1.0)
     sample_limit: int | None = Field(default=None, ge=1, le=500)
+    parse_mode: Literal["auto", "rule", "llm"] = "auto"
+    field_mapping: dict[str, str] | None = None
+    pii_redaction: PiiRedactionConfig = Field(default_factory=PiiRedactionConfig)
 
 
 class CleaningInput(BaseModel):
@@ -69,4 +82,5 @@ __all__ = [
     "CleaningOutput",
     "CleaningState",
     "CleaningStatistics",
+    "PiiRedactionConfig",
 ]
