@@ -29,16 +29,16 @@ export function Card({
     <section
       aria-busy={loading || undefined}
       className={clsx(
-        'bg-white transition-colors',
-        bordered && 'border border-gray-200',
-        (variant === 'hoverable' || hoverable) && 'hover:border-gray-400',
+        'rounded-xl bg-white shadow-sm transition-all duration-200',
+        bordered && 'border border-gray-200/80',
+        (variant === 'hoverable' || hoverable) && 'hover:border-primary-200 hover:shadow-md',
         className
       )}
     >
       {title || extra ? (
-        <header className="flex items-baseline justify-between gap-3 border-b border-gray-200 px-5 py-4">
+        <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
           {title ? (
-            <h2 className="font-display text-lg font-normal tracking-tight text-gray-900">
+            <h2 className="font-display text-base font-semibold tracking-tight text-gray-900">
               {title}
             </h2>
           ) : null}
@@ -59,7 +59,7 @@ export function Card({
       </div>
 
       {footer ? (
-        <footer className="border-t border-gray-200 px-5 py-3 font-mono text-[11px] tracking-wide text-gray-500">
+        <footer className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">
           {footer}
         </footer>
       ) : null}

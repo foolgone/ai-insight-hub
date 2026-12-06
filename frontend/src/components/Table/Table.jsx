@@ -92,7 +92,12 @@ export function Table({
   const totalPages = pagination ? Math.max(1, Math.ceil(pagination.total / pagination.pageSize)) : 1
 
   return (
-    <div className={clsx('overflow-hidden border border-gray-200 bg-white', className)}>
+    <div
+      className={clsx(
+        'overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm',
+        className
+      )}
+    >
       <div
         className="overflow-x-auto"
         tabIndex={0}
@@ -101,7 +106,7 @@ export function Table({
       >
         <table aria-busy={loading || undefined} className="min-w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b border-gray-300 text-left text-gray-500">
+          <thead className="border-b border-gray-200 bg-gray-50/80 text-left text-gray-500">
             <tr>
               {rowSelection ? (
                 <th scope="col" className="w-12 px-4 py-3">
@@ -128,7 +133,7 @@ export function Table({
                   }
                   style={column.width ? { width: column.width } : undefined}
                   className={clsx(
-                    'whitespace-nowrap px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.14em]',
+                    'whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500',
                     column.fixed === 'left' && 'sticky left-0 z-10 bg-gray-50'
                   )}
                 >
@@ -224,7 +229,7 @@ export function Table({
               aria-label="上一页"
               disabled={pagination.current <= 1}
               onClick={() => pagination.onChange(pagination.current - 1, pagination.pageSize)}
-              className="border border-gray-300 px-2.5 py-1 transition-colors hover:border-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-md border border-gray-200 bg-white px-2.5 py-1 transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               上一页
             </button>
@@ -236,7 +241,7 @@ export function Table({
               aria-label="下一页"
               disabled={pagination.current >= totalPages}
               onClick={() => pagination.onChange(pagination.current + 1, pagination.pageSize)}
-              className="border border-gray-300 px-2.5 py-1 transition-colors hover:border-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-md border border-gray-200 bg-white px-2.5 py-1 transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               下一页
             </button>

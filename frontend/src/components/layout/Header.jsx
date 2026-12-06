@@ -18,7 +18,7 @@ export function Header() {
   )
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200/90 bg-gray-50/85 px-3 shadow-sm backdrop-blur-md md:h-16 md:px-8">
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200/80 bg-white/90 px-3 shadow-sm backdrop-blur-md md:h-16 md:px-8">
       <button
         type="button"
         aria-label="打开菜单"
@@ -30,7 +30,7 @@ export function Header() {
 
       <div className="flex shrink-0 items-center gap-2 md:hidden">
         <div
-          className="grid h-8 w-8 place-items-center border border-gray-900 font-display text-[12px] leading-none text-gray-900"
+          className="grid h-8 w-8 place-items-center rounded-lg bg-primary-500 font-display text-[12px] font-semibold leading-none text-white"
           aria-hidden="true"
         >
           AI

@@ -171,29 +171,25 @@ export default function Settings() {
       </header>
 
       {/* 账号概览 */}
-      <section className="border border-gray-200 bg-white p-6">
+      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2 text-gray-900">
-          <LuMail className="h-4 w-4 text-gray-500" aria-hidden="true" />
-          <h2 className="font-display text-lg">基本资料</h2>
+          <LuMail className="h-4 w-4 text-primary-500" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold">基本资料</h2>
         </div>
 
         <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="border border-gray-100 bg-gray-50/70 px-4 py-3">
-            <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500">
-              昵称
-            </dt>
+          <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
+            <dt className="text-xs font-medium text-gray-500">昵称</dt>
             <dd className="mt-1 text-sm font-medium text-gray-900">
               {user?.name || account?.email || '—'}
             </dd>
           </div>
-          <div className="border border-gray-100 bg-gray-50/70 px-4 py-3">
-            <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500">
-              邮箱
-            </dt>
+          <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-4 py-3">
+            <dt className="text-xs font-medium text-gray-500">邮箱</dt>
             <dd className="mt-1 flex items-center gap-2 text-sm font-medium text-gray-900">
               <span className="truncate">{account?.email || user?.email || '未绑定邮箱'}</span>
               {account?.is_verified ? (
-                <span className="inline-flex shrink-0 items-center gap-1 border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
                   <LuCheck className="h-3 w-3" aria-hidden="true" />
                   已验证
                 </span>
@@ -204,10 +200,10 @@ export default function Settings() {
       </section>
 
       {/* 第三方账号绑定 */}
-      <section className="border border-gray-200 bg-white p-6">
+      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2 text-gray-900">
-          <LuShield className="h-4 w-4 text-gray-500" aria-hidden="true" />
-          <h2 className="font-display text-lg">第三方账号绑定</h2>
+          <LuShield className="h-4 w-4 text-primary-500" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold">第三方账号绑定</h2>
         </div>
         <p className="mt-1 text-xs text-gray-500">
           绑定第三方账号后，可使用该账号一键登录当前工作台。
@@ -282,10 +278,12 @@ export default function Settings() {
       </section>
 
       {/* 密码设置 / 修改 */}
-      <section className="border border-gray-200 bg-white p-6">
+      <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2 text-gray-900">
-          <LuKeyRound className="h-4 w-4 text-gray-500" aria-hidden="true" />
-          <h2 className="font-display text-lg">{hasPassword ? '修改密码' : '设置登录密码'}</h2>
+          <LuKeyRound className="h-4 w-4 text-primary-500" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold">
+            {hasPassword ? '修改密码' : '设置登录密码'}
+          </h2>
         </div>
         <p className="mt-1 text-xs text-gray-500">
           {hasPassword

@@ -47,9 +47,9 @@ export function StatCard({ title, value, icon, trend, color = 'primary', classNa
         aria-hidden="true"
       />
       <div className="flex items-start justify-between gap-3">
-        <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-gray-500">
+        <p className="flex items-center gap-2 text-xs font-medium text-gray-500">
           <span
-            className={clsx('h-1.5 w-1.5 rounded-full', ACCENT_BAR[color] || ACCENT_BAR.primary)}
+            className={clsx('h-2 w-2 rounded-full', ACCENT_BAR[color] || ACCENT_BAR.primary)}
             aria-hidden="true"
           />
           {title}
@@ -57,7 +57,7 @@ export function StatCard({ title, value, icon, trend, color = 'primary', classNa
         {icon ? (
           <span
             className={clsx(
-              'grid h-8 w-8 shrink-0 place-items-center rounded-md transition-transform duration-200 group-hover:scale-105',
+              'grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-transform duration-200 group-hover:scale-105',
               ICON_TONE[color] || ICON_TONE.primary
             )}
             aria-hidden="true"
@@ -66,7 +66,7 @@ export function StatCard({ title, value, icon, trend, color = 'primary', classNa
           </span>
         ) : null}
       </div>
-      <p className="num mt-4 font-display text-4xl font-normal leading-none tracking-tight text-gray-900">
+      <p className="num mt-3 font-display text-3xl font-semibold leading-none tracking-tight text-gray-900">
         {value}
       </p>
       {trend ? (

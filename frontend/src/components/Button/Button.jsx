@@ -2,11 +2,11 @@ import { forwardRef } from 'react'
 import clsx from 'clsx'
 
 const VARIANT_CLASSES = {
-  primary: 'bg-gray-900 text-gray-50 shadow-sm hover:bg-primary-600 active:bg-primary-700',
-  secondary: 'bg-gray-100 text-gray-800 hover:bg-gray-200 active:bg-gray-300',
+  primary: 'bg-primary-500 text-white shadow-sm hover:bg-primary-600 active:bg-primary-700',
+  secondary: 'bg-gray-100 text-gray-700 hover:bg-gray-200/80 active:bg-gray-200',
   outline:
-    'border border-gray-300 bg-white text-gray-700 shadow-sm hover:border-gray-900 hover:text-gray-900 active:bg-gray-50',
-  ghost: 'text-gray-600 hover:bg-gray-100/90 hover:text-gray-900 active:bg-gray-200',
+    'border border-gray-200 bg-white text-gray-700 shadow-sm hover:border-primary-300 hover:bg-primary-50/40 hover:text-primary-700 active:bg-primary-50',
+  ghost: 'text-gray-600 hover:bg-gray-100/90 hover:text-gray-900 active:bg-gray-200/70',
   danger: 'bg-error-500 text-white shadow-sm hover:bg-error-600 active:bg-error-700',
 }
 
@@ -62,7 +62,7 @@ export const Button = forwardRef(function Button(
       disabled={isDisabled}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex items-center justify-center rounded-md font-medium tracking-wide transition-all duration-150 active:scale-[0.98]',
+        'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-150 active:scale-[0.98]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-50',
         'disabled:cursor-not-allowed disabled:opacity-40',
         VARIANT_CLASSES[variant],

@@ -14,7 +14,7 @@ describe('Badge', () => {
     ['warning', 'bg-warning-50'],
     ['error', 'bg-error-50'],
     ['info', 'bg-info-50'],
-    ['default', 'border-gray-300'],
+    ['default', 'border-gray-200'],
   ])('variant=%s 应用对应背景色', (variant, className) => {
     render(<Badge variant={variant}>标签</Badge>)
 

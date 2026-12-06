@@ -60,7 +60,7 @@ export function OAuthButtons({ actionLabel = '登录' }) {
           <a
             key={item.provider}
             href={getOAuthAuthorizeUrl(item.provider)}
-            className="flex w-full items-center justify-center gap-2.5 border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 transition-colors hover:border-gray-900 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:border-primary-300 hover:bg-primary-50/40 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             <ProviderIcon provider={item.provider} />
             <span>

@@ -16,13 +16,13 @@ describe('Button', () => {
     render(<Button>确定</Button>)
 
     const button = screen.getByRole('button', { name: '确定' })
-    expect(button).toHaveClass('bg-gray-900')
+    expect(button).toHaveClass('bg-primary-500')
     expect(button).toHaveClass('h-9')
   })
 
   it.each([
     ['secondary', 'bg-gray-100'],
-    ['outline', 'border-gray-300'],
+    ['outline', 'border-gray-200'],
     ['ghost', 'text-gray-600'],
     ['danger', 'bg-error-500'],
   ])('variant=%s 应用对应样式', (variant, className) => {
