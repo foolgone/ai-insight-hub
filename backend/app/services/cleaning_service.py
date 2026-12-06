@@ -29,13 +29,14 @@ from app.core.exceptions import (
     DataSourceNotFoundError,
     TaskAlreadyRunningError,
 )
-from app.application import media_pipeline, structure_service, task_control
+from app.application import cleaning_rules, media_pipeline, structure_service, task_control
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import raw_data as raw_data_repo
 from app.repositories import task as task_repo
 from app.models import CleanedData, DataSource, RawData, Task, User
 from app.schemas.agents.cleaning import CleaningConfig, CleaningInput, CleaningState
 from app.schemas.base import Pagination
+from app.schemas.cleaned_data import CleanedDataBatchReviewRequest, CleanedDataReviewUpdate
 from app.services import asr_service, media_service, parsers, storage_service
 from app.services.credential_service import credential_service
 
@@ -347,6 +348,8 @@ async def persist_dialogues(
                 "timestamp": parsed_ts,
                 "user_message": str(item.get("user_message") or ""),
                 "ai_response": str(item.get("ai_response") or ""),
+                "original_user_message": item.get("original_user_message"),
+                "original_ai_response": item.get("original_ai_response"),
                 "metadata": {
                     "agent": item.get("source") or "cleaning_agent",
                     "source": item.get("source"),
@@ -487,84 +490,121 @@ async def _execute_clean(
                 duration = 0.0
                 token_usage = {"input": 0, "output": 0}
             else:
-                # 状态机：NORMALIZING（文本归一化 + LLM 抽取）→ DEDUPLICATING → VALIDATING
+                # 状态机：NORMALIZING（规则优先解析 / 非结构化回退 LLM 抽取）→ DEDUPLICATING → VALIDATING
                 _advance_state(task, CleaningState.NORMALIZING, detail=f"{index}/{raw_records}")
                 raw_text = _load_raw_text(raw)
-                if config.sample_limit is not None:
-                    raw_text = _slice_text_sample(raw_text, config.sample_limit)
-                batches = _split_text_batches(raw_text)
-                merged: list[dict[str, Any]] = []
-                agent_version = "v1.0.0"
-                duration = 0.0
-                token_usage = {"input": 0, "output": 0}
-                failure: AgentResult | None = None
+                data_format = str(content.get("format") or "txt")
 
-                for batch_index, batch_text in enumerate(batches, start=1):
-                    agent = _build_agent()
-                    batch_result = await agent.clean(
-                        CleaningInput(
-                            datasource_id=raw.datasource_id,
-                            raw_data=batch_text,
-                            data_type=content.get("format") or "txt",
-                            config=config,
-                        ).model_dump(mode="json"),
-                        session=session,
-                        task_id=task.id,
-                        # 多批时幂等键必须区分，否则 llm_calls 里各批互相覆盖
-                        scope=(
-                            f"clean:{raw.id}"
-                            if len(batches) == 1
-                            else f"clean:{raw.id}:{batch_index}"
-                        ),
-                        user_id=task.user_id,
-                        datasource_id=raw.datasource_id,
+                rule_dialogues: list[dict[str, Any]] | None = None
+                use_rules = config.parse_mode in ("auto", "rule") or bool(config.field_mapping)
+                if use_rules:
+                    rule_dialogues = cleaning_rules.extract_dialogues_by_rules(
+                        raw_text,
+                        data_format,
+                        field_mapping=config.field_mapping,
+                        normalize_text=config.normalize_text,
+                        sample_limit=config.sample_limit,
                     )
-                    if not batch_result.success:
-                        failure = batch_result
-                        break
 
-                    part = batch_result.data or {}
-                    merged.extend(part.get("dialogues") or [])
-                    agent_version = str(batch_result.metadata.get("version", agent_version))
-                    duration += batch_result.duration
-                    token_usage = {
-                        "input": token_usage["input"]
-                        + int(batch_result.token_usage.get("input", 0)),
-                        "output": token_usage["output"]
-                        + int(batch_result.token_usage.get("output", 0)),
-                    }
-                    if len(batches) > 1:
-                        task.current_step = (
-                            f"cleaned batch {batch_index}/{len(batches)} {index}/{raw_records}"
-                        )
-                        await session.flush()
-                        if commit:
-                            # 长文本分批要几分钟，进度必须提交后才对前端可见
-                            await session.commit()
-
-                if failure is not None:
+                if rule_dialogues is not None:
+                    merged = rule_dialogues
+                    agent_version = "rule-1.0"
+                    duration = 0.0
+                    token_usage = {"input": 0, "output": 0}
+                elif config.parse_mode == "rule":
                     failed_raw += 1
                     raw.status = "failed"
-                    raw.error_message = "; ".join(failure.errors)[:1000] or "cleaning failed"
-                    # 失败记录同样走完校验阶段，保证下一条能从 VALIDATING 回到 NORMALIZING
+                    raw.error_message = "无法按规则解析字段，请检查表头或改用自动/AI 抽取模式"
                     _advance_state(task, CleaningState.VALIDATING, detail=f"{index}/{raw_records}")
                     await session.flush()
                     continue
+                else:
+                    if config.sample_limit is not None:
+                        raw_text = _slice_text_sample(raw_text, config.sample_limit)
+                    batches = _split_text_batches(raw_text)
+                    merged = []
+                    agent_version = "v1.0.0"
+                    duration = 0.0
+                    token_usage = {"input": 0, "output": 0}
+                    failure: AgentResult | None = None
 
-                if config.sample_limit is not None:
-                    merged = merged[: config.sample_limit]
+                    for batch_index, batch_text in enumerate(batches, start=1):
+                        agent = _build_agent()
+                        batch_result = await agent.clean(
+                            CleaningInput(
+                                datasource_id=raw.datasource_id,
+                                raw_data=batch_text,
+                                data_type=content.get("format") or "txt",
+                                config=config,
+                            ).model_dump(mode="json"),
+                            session=session,
+                            task_id=task.id,
+                            # 多批时幂等键必须区分，否则 llm_calls 里各批互相覆盖
+                            scope=(
+                                f"clean:{raw.id}"
+                                if len(batches) == 1
+                                else f"clean:{raw.id}:{batch_index}"
+                            ),
+                            user_id=task.user_id,
+                            datasource_id=raw.datasource_id,
+                        )
+                        if not batch_result.success:
+                            failure = batch_result
+                            break
+
+                        part = batch_result.data or {}
+                        merged.extend(part.get("dialogues") or [])
+                        agent_version = str(batch_result.metadata.get("version", agent_version))
+                        duration += batch_result.duration
+                        token_usage = {
+                            "input": token_usage["input"]
+                            + int(batch_result.token_usage.get("input", 0)),
+                            "output": token_usage["output"]
+                            + int(batch_result.token_usage.get("output", 0)),
+                        }
+                        if len(batches) > 1:
+                            task.current_step = (
+                                f"cleaned batch {batch_index}/{len(batches)} {index}/{raw_records}"
+                            )
+                            await session.flush()
+                            if commit:
+                                # 长文本分批要几分钟，进度必须提交后才对前端可见
+                                await session.commit()
+
+                    if failure is not None:
+                        failed_raw += 1
+                        raw.status = "failed"
+                        raw.error_message = "; ".join(failure.errors)[:1000] or "cleaning failed"
+                        # 失败记录同样走完校验阶段，保证下一条能从 VALIDATING 回到 NORMALIZING
+                        _advance_state(
+                            task, CleaningState.VALIDATING, detail=f"{index}/{raw_records}"
+                        )
+                        await session.flush()
+                        continue
+
+                    if config.sample_limit is not None:
+                        merged = merged[: config.sample_limit]
 
                 # 分批后各批的 dialogue_id 会重复，统一重编号，避免唯一索引冲突丢数据
                 for seq, dialogue in enumerate(merged, start=1):
                     dialogue["dialogue_id"] = str(seq)
                 data = {"dialogues": merged, "cleaned_records": len(merged)}
 
+            # 正则 PII 脱敏（保留 original_* 原文供清洗前后对比）
+            pii_rules = config.pii_redaction.model_dump()
+            if any(pii_rules.values()):
+                cleaning_rules.apply_pii_redaction(data.get("dialogues") or [], rules=pii_rules)
+
             _advance_state(task, CleaningState.DEDUPLICATING, detail=f"{index}/{raw_records}")
             if config.remove_duplicates:
-                near_duplicates += _mark_near_duplicates(
+                deduped, dup_hits = cleaning_rules.deduplicate_dialogues(
                     data.get("dialogues") or [],
+                    mode=config.dedup_mode,
                     threshold=config.dedup_threshold,
+                    max_items=NEAR_DUP_MAX_ITEMS,
                 )
+                data["dialogues"] = deduped
+                near_duplicates += dup_hits
 
             _advance_state(task, CleaningState.VALIDATING, detail=f"{index}/{raw_records}")
             if skip_persist:
@@ -724,6 +764,7 @@ async def list_cleaned_data(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> tuple[list[CleanedData], Pagination]:
@@ -739,6 +780,7 @@ async def list_cleaned_data(
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        review_status=review_status,
         date_from=date_from,
         date_to=date_to,
     )
@@ -762,13 +804,115 @@ async def get_cleaned_data(
     return item
 
 
+async def inspect_datasource_columns(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+) -> dict[str, Any]:
+    """探测数据源最新上传的结构化文件表头、推荐列映射与前 5 行样本。"""
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
+    assert_owner(datasource.user_id, user)
+
+    rows = await raw_data_repo.list_for_datasource(session, datasource.id)
+    for raw in reversed(rows):
+        content = raw.raw_content or {}
+        if content.get("kind") == "media":
+            continue
+        fmt = str(content.get("format") or "txt")
+        file_info = raw.file_info or {}
+        try:
+            raw_text = _load_raw_text(raw)
+        except Exception:  # noqa: BLE001
+            continue
+        info = cleaning_rules.inspect_columns(raw_text, fmt, sample_size=5)
+        return {
+            "filename": file_info.get("filename"),
+            "format": fmt,
+            **info,
+        }
+    return {
+        "filename": None,
+        "format": None,
+        "columns": [],
+        "suggested_mapping": {},
+        "sample_rows": [],
+        "total_rows": 0,
+        "structured": False,
+    }
+
+
+async def review_cleaned_data(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+    data_id: uuid.UUID,
+    payload: CleanedDataReviewUpdate,
+) -> CleanedData:
+    """人工工作台单条改写、覆写质量分与审核状态。"""
+    item = await get_cleaned_data(session, user=user, datasource_id=datasource_id, data_id=data_id)
+    if payload.user_message is not None and payload.user_message != item.user_message:
+        if item.original_user_message is None:
+            item.original_user_message = item.user_message
+        item.user_message = payload.user_message
+    if payload.ai_response is not None and payload.ai_response != item.ai_response:
+        if item.original_ai_response is None:
+            item.original_ai_response = item.ai_response
+        item.ai_response = payload.ai_response
+    if payload.quality_score is not None:
+        item.quality_score = payload.quality_score
+    if payload.issues is not None:
+        item.issues = payload.issues
+    if payload.review_status is not None:
+        item.review_status = payload.review_status
+    if payload.review_note is not None:
+        item.review_note = payload.review_note
+    item.reviewed_by = user.id
+    item.reviewed_at = _now_naive()
+    await session.flush()
+    await session.refresh(item)
+    return item
+
+
+async def batch_review_cleaned_data(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+    payload: CleanedDataBatchReviewRequest,
+) -> int:
+    """人工工作台批量通过 / 丢弃清洗记录。"""
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
+    assert_owner(datasource.user_id, user)
+
+    updated = await cleaned_repo.batch_update_review(
+        session,
+        datasource_id=datasource.id,
+        ids=payload.ids,
+        review_status=payload.review_status,
+        reviewed_by=user.id,
+        reviewed_at=_now_naive(),
+        review_note=payload.review_note,
+    )
+    await session.flush()
+    return updated
+
+
 __all__ = [
     "ACTIVE_STATUSES",
     "CLEAN_TASK_TYPE",
+    "batch_review_cleaned_data",
     "count_pending_records",
     "create_clean_task",
     "ensure_no_running_task",
     "get_cleaned_data",
+    "inspect_datasource_columns",
     "list_cleaned_data",
+    "review_cleaned_data",
     "run_clean_task",
 ]
