@@ -36,7 +36,7 @@ class CleaningConfig(BaseModel):
     normalize_text: bool = True
     dedup_threshold: float = Field(default=0.95, ge=0.0, le=1.0)
     sample_limit: int | None = Field(default=None, ge=1, le=500)
-    parse_mode: Literal["auto", "rule", "llm"] = "auto"
+    parse_mode: Literal["auto", "rule", "llm"] = "llm"
     field_mapping: dict[str, str] | None = None
     pii_redaction: PiiRedactionConfig = Field(default_factory=PiiRedactionConfig)
 

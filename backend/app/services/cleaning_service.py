@@ -496,7 +496,8 @@ async def _execute_clean(
                 data_format = str(content.get("format") or "txt")
 
                 rule_dialogues: list[dict[str, Any]] | None = None
-                if config.parse_mode in ("auto", "rule"):
+                use_rules = config.parse_mode in ("auto", "rule") or bool(config.field_mapping)
+                if use_rules:
                     rule_dialogues = cleaning_rules.extract_dialogues_by_rules(
                         raw_text,
                         data_format,
