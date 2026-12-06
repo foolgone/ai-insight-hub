@@ -11,7 +11,7 @@ const ROOT_LABELS = {
   'knowledge-base': '知识库',
   reports: '报告中心',
   'audit-logs': '审计日志',
-  settings: '账号与安全',
+  settings: '账号与设置',
 }
 
 /**

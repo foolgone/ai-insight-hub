@@ -22,6 +22,18 @@ vi.mock('../../api/auth', () => ({
   logout: vi.fn(),
 }))
 
+vi.mock('../../hooks/useLlmCredential', () => ({
+  useCredentialStatusQuery: () => ({ data: { byok_enabled: true, configured: false } }),
+  useSaveCredential: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
+  useDeleteCredential: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
+}))
+
+vi.mock('../../hooks/useAsrCredential', () => ({
+  useAsrCredentialStatusQuery: () => ({ data: { asr_enabled: true, configured: false } }),
+  useSaveAsrCredential: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
+  useDeleteAsrCredential: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
+}))
+
 const USER = { id: 'u1', email: 'dev@example.com', name: 'Dev', role: 'user' }
 
 function renderSettings(path = '/settings') {
@@ -130,5 +142,22 @@ describe('Settings', () => {
     expect(createOAuthBindUrl).toHaveBeenCalledWith('github')
     expect(assignMock).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=xyz')
     vi.unstubAllGlobals()
+  })
+
+  it('可切换至「模型与语音凭据」标签页并同时展示 LLM 与 ASR 卡片', async () => {
+    fetchAccountIdentities.mockResolvedValue({
+      has_password: true,
+      email: 'dev@example.com',
+      is_verified: true,
+      identities: [],
+    })
+    const user = userEvent.setup()
+    renderSettings()
+
+    const credTab = await screen.findByRole('tab', { name: '模型与语音凭据' })
+    await user.click(credTab)
+
+    expect(screen.getByRole('heading', { name: '模型 API Key（DeepSeek）' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '语音转写（ASR）' })).toBeInTheDocument()
   })
 })
