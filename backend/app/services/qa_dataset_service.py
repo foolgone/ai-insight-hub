@@ -44,6 +44,7 @@ from app.schemas.qa_dataset import (
     QaDatasetItemUpdate,
     QaDatasetStats,
     QaDatasetUpdate,
+    QaDatasetVersionPreflight,
     SplitCounts,
 )
 
@@ -634,6 +635,42 @@ async def delete_item(
     await session.flush()
 
 
+async def version_preflight(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> QaDatasetVersionPreflight:
+    """返回指定版本在各 split 上的参考答案/参考证据覆盖及可用分类列表。"""
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    version = await _version_or_404(session, dataset, version_id)
+
+    agg, categories = await repo.version_preflight_aggregates(session, version.id)
+    total = sum(vals[0] for vals in agg.values())
+    return QaDatasetVersionPreflight(
+        dataset_id=dataset.id,
+        version_id=version.id,
+        total_items=total,
+        by_split=SplitCounts(
+            train=agg.get("train", (0, 0, 0))[0],
+            valid=agg.get("valid", (0, 0, 0))[0],
+            test=agg.get("test", (0, 0, 0))[0],
+        ),
+        with_gold_answer=SplitCounts(
+            train=agg.get("train", (0, 0, 0))[1],
+            valid=agg.get("valid", (0, 0, 0))[1],
+            test=agg.get("test", (0, 0, 0))[1],
+        ),
+        with_gold_evidence=SplitCounts(
+            train=agg.get("train", (0, 0, 0))[2],
+            valid=agg.get("valid", (0, 0, 0))[2],
+            test=agg.get("test", (0, 0, 0))[2],
+        ),
+        categories=categories,
+    )
+
+
 async def stats(
     session: AsyncSession,
     *,
@@ -842,4 +879,5 @@ __all__ = [
     "update_dataset",
     "update_item",
     "validate_import_payload",
+    "version_preflight",
 ]

@@ -4,6 +4,7 @@ import {
   cancelRagEvaluation,
   createRagEvaluation,
   getDatasetItem,
+  getDatasetVersionPreflight,
   getRagEvaluation,
   getRagTrace,
   listAllDatasetItems,
@@ -77,6 +78,9 @@ describe('ragEvaluations API', () => {
 
     await getDatasetItem('ds-1', 'v-1', 'item-1')
     expect(lastConfig.url).toBe('/qa-datasets/ds-1/versions/v-1/items/item-1')
+
+    await getDatasetVersionPreflight('ds-1', 'v-1')
+    expect(lastConfig.url).toBe('/qa-datasets/ds-1/versions/v-1/preflight')
   })
 })
 

@@ -198,3 +198,15 @@ class QaDatasetStats(BaseSchema):
     split_counts: SplitCounts
     category_counts: dict[str, int]
     evidence: EvidenceCoverage
+
+
+class QaDatasetVersionPreflight(BaseSchema):
+    """评测前置体检：按 split 统计可用条目、参考答案与参考证据覆盖情况。"""
+
+    dataset_id: uuid.UUID
+    version_id: uuid.UUID
+    total_items: int
+    by_split: SplitCounts
+    with_gold_answer: SplitCounts
+    with_gold_evidence: SplitCounts
+    categories: list[str] = Field(default_factory=list)

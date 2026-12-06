@@ -133,15 +133,18 @@ async def search(
     query: str,
     query_vector: Sequence[float] | None,
     limit: int,
+    retrieval_mode: str = "hybrid",
+    hybrid_alpha: float = 0.6,
 ) -> list[tuple[KnowledgeBase, float]]:
-    """两阶段 CTE 混合检索（P2-3）：
+    """支持纯向量 / 纯关键词 / 混合检索的可调参搜索（P2-3 扩展）。
 
-    - 阶段 1：向量 Top-K（纯 cosine_distance 排序，命中 pgvector HNSW 索引）与词法 Top-K
-      （纯 pg_trgm 相似度排序）各自独立召回候选集；
-    - 阶段 2：在有界候选并集上计算融合分 ``trigram * 0.4 + vector * 0.6``，兼顾索引性能与阈值语义。
+    - ``keyword`` 或 ``query_vector is None``：纯 ``pg_trgm`` 文本相似度排序；
+    - ``vector``：纯向量余弦相似度（``1 - cosine_distance``）；
+    - ``hybrid``（默认）：两阶段候选并集上按 ``trigram * (1 - alpha) + vector * alpha`` 融合。
     """
     trigram = func.similarity(KnowledgeBase.question, query)
-    if query_vector is None:
+    mode = retrieval_mode if retrieval_mode in ("hybrid", "vector", "keyword") else "hybrid"
+    if mode == "keyword" or query_vector is None:
         stmt = (
             select(KnowledgeBase, trigram.label("similarity"))
             .where(
@@ -154,6 +157,22 @@ async def search(
         rows = (await session.execute(stmt)).all()
         return [(faq, float(similarity or 0)) for faq, similarity in rows]
 
+    vector_similarity = 1 - KnowledgeBase.embedding.cosine_distance(query_vector)
+    if mode == "vector":
+        stmt = (
+            select(KnowledgeBase, vector_similarity.label("similarity"))
+            .where(
+                KnowledgeBase.datasource_id == datasource_id,
+                KnowledgeBase.status == "active",
+                KnowledgeBase.embedding.is_not(None),
+            )
+            .order_by(KnowledgeBase.embedding.cosine_distance(query_vector))
+            .limit(limit)
+        )
+        rows = (await session.execute(stmt)).all()
+        return [(faq, float(similarity or 0)) for faq, similarity in rows]
+
+    alpha = max(0.0, min(1.0, float(hybrid_alpha)))
     candidate_k = max(limit * 4, 20)
     vec_cte = (
         select(KnowledgeBase.id.label("id"))
@@ -178,8 +197,7 @@ async def search(
     )
     candidate_ids = select(vec_cte.c.id).union(select(trgm_cte.c.id)).cte("hybrid_candidates")
 
-    vector_similarity = 1 - KnowledgeBase.embedding.cosine_distance(query_vector)
-    score = trigram * 0.4 + func.coalesce(vector_similarity, 0.0) * 0.6
+    score = trigram * (1.0 - alpha) + func.coalesce(vector_similarity, 0.0) * alpha
     stmt = (
         select(KnowledgeBase, score.label("similarity"))
         .join(candidate_ids, KnowledgeBase.id == candidate_ids.c.id)

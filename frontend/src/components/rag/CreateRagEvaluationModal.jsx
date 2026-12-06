@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { LuChevronDown } from 'react-icons/lu'
 import { Button } from '../Button'
+import { Checkbox } from '../Checkbox'
 import { Input } from '../Input'
 import { Modal } from '../Modal'
 import { Select } from '../Select'
+import { Switch } from '../Switch'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { useDataSourcesQuery } from '../../hooks/useDataSources'
 import {
   useCreateRagEvaluation,
+  useDatasetVersionPreflightQuery,
   useDatasetVersionsQuery,
   useDatasetsQuery,
 } from '../../hooks/useRagEvaluations'
 
 const MODE_OPTIONS = [
-  { label: 'query：执行检索 + 生成答案', value: 'query' },
-  { label: 'retrieve：只执行检索', value: 'retrieve' },
+  { label: 'query：执行检索 + 生成答案 + Judge', value: 'query' },
+  { label: 'retrieve：只执行检索（0 LLM 费用）', value: 'retrieve' },
 ]
 
 const ADAPTER_OPTIONS = [
@@ -23,10 +27,43 @@ const ADAPTER_OPTIONS = [
   { label: 'weknora（外部知识库）', value: 'weknora' },
 ]
 
+const SPLIT_OPTIONS = [
+  { label: '测试集（test）', value: 'test' },
+  { label: '验证集（valid）', value: 'valid' },
+  { label: '训练集（train）', value: 'train' },
+]
+
+const RETRIEVAL_MODE_OPTIONS = [
+  { label: '混合检索（向量 + 关键词）', value: 'hybrid' },
+  { label: '纯向量检索（语义优先）', value: 'vector' },
+  { label: '纯关键词检索（pg_trgm）', value: 'keyword' },
+]
+
+const PRECISION_MODE_OPTIONS = [
+  { label: 'Precision@K（命中比例）', value: 'at_k' },
+  { label: 'AP@K（兼顾排序位置）', value: 'ap' },
+]
+
+const SYNTHESIS_MODE_OPTIONS = [
+  { label: 'FAQ 原文拼接（0 Token，保底忠实）', value: 'extractive' },
+  { label: 'LLM 基于检索上下文生成回答', value: 'llm' },
+]
+
+const PROMPT_TEMPLATE_OPTIONS = [
+  { label: '严格依据参考资料（无证据拒答）', value: 'strict_grounded' },
+  { label: '简明专业客服回复风格', value: 'concise_cs' },
+  { label: '自定义 System Prompt', value: 'custom' },
+]
+
+const JUDGE_METRIC_OPTIONS = [
+  { key: 'faithfulness', label: 'Faithfulness（忠实度）' },
+  { key: 'answer_correctness', label: 'Answer Correctness（正确性）' },
+  { key: 'answer_relevancy', label: 'Answer Relevancy（相关性）' },
+]
+
 /**
- * 新建 RAG 评测 Run。
- * P0 暴露必要字段：数据集版本 / 模式 / 适配器 / 条数上限 / top_k。
- * 支持从 QA 数据集页带 dataset_id + dataset_version_id 直接打开。
+ * 新建 RAG 评测 Run（Phase 1 全链路参数可调）。
+ * 暴露：数据集/版本前置体检/split/分类、模式（支持端到端联合评估）、检索权重与阈值、生成参数。
  */
 export function CreateRagEvaluationModal({
   open,
@@ -37,16 +74,36 @@ export function CreateRagEvaluationModal({
 }) {
   const [datasetId, setDatasetId] = useState(initialDatasetId || '')
   const [versionId, setVersionId] = useState(initialVersionId || '')
+  const [split, setSplit] = useState('test')
+  const [category, setCategory] = useState('')
   const [mode, setMode] = useState('query')
+  const [includeRetrievalMetrics, setIncludeRetrievalMetrics] = useState(true)
   const [adapter, setAdapter] = useState('knowledge_base')
   const [datasourceId, setDatasourceId] = useState('')
   const [limit, setLimit] = useState('20')
   const [topK, setTopK] = useState('5')
+  const [retrievalMode, setRetrievalMode] = useState('hybrid')
+  const [hybridAlpha, setHybridAlpha] = useState('0.6')
+  const [scoreThreshold, setScoreThreshold] = useState('0.0')
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [synthesisMode, setSynthesisMode] = useState('extractive')
+  const [temperature, setTemperature] = useState('0.1')
+  const [promptTemplate, setPromptTemplate] = useState('strict_grounded')
+  const [systemPrompt, setSystemPrompt] = useState('')
+  const [precisionMode, setPrecisionMode] = useState('at_k')
+  const [selectedJudgeMetrics, setSelectedJudgeMetrics] = useState([
+    'faithfulness',
+    'answer_correctness',
+    'answer_relevancy',
+  ])
   const [submitError, setSubmitError] = useState('')
   const previousDatasetRef = useRef(initialDatasetId || '')
 
   const datasetsQuery = useDatasetsQuery(open)
   const versionsQuery = useDatasetVersionsQuery(datasetId)
+  const preflightQuery = useDatasetVersionPreflightQuery(datasetId, versionId, {
+    enabled: open && Boolean(datasetId && versionId),
+  })
   const datasourcesQuery = useDataSourcesQuery(
     { page: 1, limit: 100, sort: '-created_at' },
     { enabled: open && adapter === 'knowledge_base' }
@@ -58,11 +115,24 @@ export function CreateRagEvaluationModal({
     previousDatasetRef.current = ''
     setDatasetId('')
     setVersionId('')
+    setSplit('test')
+    setCategory('')
     setMode('query')
+    setIncludeRetrievalMetrics(true)
     setAdapter('knowledge_base')
     setDatasourceId('')
     setLimit('20')
     setTopK('5')
+    setRetrievalMode('hybrid')
+    setHybridAlpha('0.6')
+    setScoreThreshold('0.0')
+    setShowAdvanced(false)
+    setSynthesisMode('extractive')
+    setTemperature('0.1')
+    setPromptTemplate('strict_grounded')
+    setSystemPrompt('')
+    setPrecisionMode('at_k')
+    setSelectedJudgeMetrics(['faithfulness', 'answer_correctness', 'answer_relevancy'])
     setSubmitError('')
   }, [open])
 
@@ -71,6 +141,7 @@ export function CreateRagEvaluationModal({
     if (previousDatasetRef.current === datasetId) return
     previousDatasetRef.current = datasetId
     setVersionId('')
+    setCategory('')
   }, [datasetId, open])
 
   const datasetOptions = useMemo(
@@ -103,6 +174,22 @@ export function CreateRagEvaluationModal({
     [datasourcesQuery.data]
   )
 
+  const preflight = preflightQuery.data || null
+  const categoryOptions = useMemo(() => {
+    const cats = Array.isArray(preflight?.categories) ? preflight.categories : []
+    return [{ label: '全部分类', value: '' }, ...cats.map(cat => ({ label: cat, value: cat }))]
+  }, [preflight])
+
+  const splitTotal = preflight?.by_split?.[split] ?? null
+  const splitWithAnswer = preflight?.with_gold_answer?.[split] ?? null
+  const splitWithEvidence = preflight?.with_gold_evidence?.[split] ?? null
+
+  const toggleJudgeMetric = metricKey => {
+    setSelectedJudgeMetrics(prev =>
+      prev.includes(metricKey) ? prev.filter(item => item !== metricKey) : [...prev, metricKey]
+    )
+  }
+
   const handleSubmit = async () => {
     setSubmitError('')
     if (!versionId) {
@@ -119,15 +206,68 @@ export function CreateRagEvaluationModal({
       setSubmitError('top_k 需在 1–50 之间')
       return
     }
+    const parsedAlpha = Number(hybridAlpha)
+    if (!Number.isFinite(parsedAlpha) || parsedAlpha < 0 || parsedAlpha > 1) {
+      setSubmitError('向量权重需在 0.0–1.0 之间')
+      return
+    }
+    const parsedThreshold = Number(scoreThreshold)
+    if (!Number.isFinite(parsedThreshold) || parsedThreshold < 0 || parsedThreshold > 1) {
+      setSubmitError('相似度阈值需在 0.0–1.0 之间')
+      return
+    }
+    const parsedTemp = Number(temperature)
+    if (!Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 1) {
+      setSubmitError('生成温度需在 0.0–1.0 之间')
+      return
+    }
+    if (mode === 'query' && selectedJudgeMetrics.length === 0) {
+      setSubmitError('query 模式至少选择一个 Judge 指标')
+      return
+    }
+    if (
+      mode === 'query' &&
+      adapter === 'knowledge_base' &&
+      synthesisMode === 'llm' &&
+      promptTemplate === 'custom' &&
+      !systemPrompt.trim()
+    ) {
+      setSubmitError('自定义模板请填写 System Prompt')
+      return
+    }
+
     try {
       const created = await createMutation.mutateAsync({
         dataset_version_id: versionId,
         execution_mode: mode,
         adapter,
         ...(adapter === 'knowledge_base' && datasourceId ? { datasource_id: datasourceId } : {}),
-        split: 'test',
+        split,
+        ...(category ? { category } : {}),
         limit: Math.trunc(parsedLimit),
         top_k: Math.trunc(parsedTopK),
+        precision_mode: precisionMode,
+        ...(adapter === 'knowledge_base'
+          ? {
+              retrieval_mode: retrievalMode,
+              hybrid_alpha: parsedAlpha,
+              score_threshold: parsedThreshold,
+              ...(mode === 'query'
+                ? {
+                    synthesis_mode: synthesisMode,
+                    temperature: parsedTemp,
+                    prompt_template: promptTemplate,
+                    ...(promptTemplate === 'custom' ? { system_prompt: systemPrompt.trim() } : {}),
+                  }
+                : {}),
+            }
+          : {}),
+        ...(mode === 'query'
+          ? {
+              include_retrieval_metrics: includeRetrievalMetrics,
+              judge_metrics: selectedJudgeMetrics,
+            }
+          : {}),
       })
       onCreated?.(created)
       onClose?.()
@@ -145,7 +285,7 @@ export function CreateRagEvaluationModal({
       open={open}
       onClose={onClose}
       title="新建 RAG 评测"
-      size="md"
+      size="lg"
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -158,44 +298,105 @@ export function CreateRagEvaluationModal({
       }
     >
       <div className="space-y-4">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-dataset">
-            数据集
-          </label>
-          <Select
-            options={datasetOptions}
-            value={datasetId}
-            onChange={setDatasetId}
-            placeholder={datasetsQuery.isLoading ? '加载数据集中…' : '选择数据集'}
-            searchable
-            disabled={datasetsQuery.isLoading}
-            ariaLabel="数据集"
-          />
-          {!datasetsQuery.isLoading && !datasetOptions.length ? (
-            <p className="mt-1 text-xs text-gray-500">
-              还没有已发布的数据集版本。先到{' '}
-              <Link className="text-primary-700 underline" to="/qa-datasets">
-                QA 数据集
-              </Link>{' '}
-              创建、导入并发布版本，再回来创建评测。
-            </p>
-          ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-dataset">
+              数据集
+            </label>
+            <Select
+              options={datasetOptions}
+              value={datasetId}
+              onChange={setDatasetId}
+              placeholder={datasetsQuery.isLoading ? '加载数据集中…' : '选择数据集'}
+              searchable
+              disabled={datasetsQuery.isLoading}
+              ariaLabel="数据集"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-version">
+              数据集版本
+            </label>
+            <Select
+              options={versionOptions}
+              value={versionId}
+              onChange={setVersionId}
+              placeholder={
+                !datasetId ? '先选择数据集' : versionsQuery.isLoading ? '加载版本中…' : '选择版本'
+              }
+              disabled={!datasetId || versionsQuery.isLoading}
+              ariaLabel="数据集版本"
+            />
+          </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-version">
-            数据集版本
-          </label>
-          <Select
-            options={versionOptions}
-            value={versionId}
-            onChange={setVersionId}
-            placeholder={
-              !datasetId ? '先选择数据集' : versionsQuery.isLoading ? '加载版本中…' : '选择版本'
-            }
-            disabled={!datasetId || versionsQuery.isLoading}
-            ariaLabel="数据集版本"
-          />
+        {!datasetsQuery.isLoading && !datasetOptions.length ? (
+          <p className="text-xs text-gray-500">
+            还没有已发布的数据集版本。先到{' '}
+            <Link className="text-primary-700 underline" to="/qa-datasets">
+              QA 数据集
+            </Link>{' '}
+            创建、导入并发布版本，再回来创建评测。
+          </p>
+        ) : null}
+
+        {preflight ? (
+          <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                前置体检（{split} 切片）：共{' '}
+                <strong className="font-mono text-gray-900">{splitTotal}</strong> 条 · 含参考答案{' '}
+                <strong className="font-mono text-gray-900">{splitWithAnswer}</strong> 条 ·
+                含参考证据 <strong className="font-mono text-gray-900">{splitWithEvidence}</strong>{' '}
+                条
+              </span>
+            </div>
+            {splitTotal === 0 ? (
+              <p className="mt-1 text-warning-700">
+                当前 {split} 切片暂无数据，请切换其他切片或先导入条目。
+              </p>
+            ) : splitWithEvidence === 0 ? (
+              <p className="mt-1 text-warning-700">
+                当前切片暂无参考证据（gold_evidence），Hit Rate / MRR 等检索指标将标记为
+                skipped（不影响 Judge 评分）。
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <span className="mb-1 block text-xs font-medium text-gray-700">数据切片（split）</span>
+            <Select
+              options={SPLIT_OPTIONS}
+              value={split}
+              onChange={setSplit}
+              ariaLabel="数据切片"
+            />
+          </div>
+          {categoryOptions.length > 1 ? (
+            <div>
+              <span className="mb-1 block text-xs font-medium text-gray-700">业务分类（可选）</span>
+              <Select
+                options={categoryOptions}
+                value={category}
+                onChange={setCategory}
+                ariaLabel="业务分类"
+              />
+            </div>
+          ) : null}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="rag-limit">
+              条数上限（1–200）
+            </label>
+            <Input
+              id="rag-limit"
+              type="number"
+              value={limit}
+              onChange={setLimit}
+              placeholder="20"
+            />
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -218,49 +419,212 @@ export function CreateRagEvaluationModal({
           </div>
         </div>
 
-        {adapter === 'knowledge_base' ? (
-          <div>
-            <label
-              className="mb-1 block text-sm font-medium text-gray-700"
-              htmlFor="rag-datasource"
-            >
-              目标知识库数据源（可选）
-            </label>
-            <Select
-              options={datasourceOptions}
-              value={datasourceId}
-              onChange={setDatasourceId}
-              disabled={datasourcesQuery.isLoading}
-              ariaLabel="目标知识库数据源"
-            />
-            <p className="mt-1 text-xs text-gray-500">
-              直连平台 PostgreSQL pgvector + pg_trgm 混合检索，对自有知识库做真实回归评测。
-            </p>
-          </div>
+        {mode === 'query' ? (
+          <Switch
+            label="同时计算检索指标（Hit Rate / MRR / Recall，0 额外 Token 成本）"
+            checked={includeRetrievalMetrics}
+            onCheckedChange={setIncludeRetrievalMetrics}
+          />
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-limit">
-              条数上限（1–200）
-            </label>
-            <Input
-              id="rag-limit"
-              type="number"
-              value={limit}
-              onChange={setLimit}
-              placeholder="20"
-            />
+        {adapter === 'knowledge_base' ? (
+          <div className="space-y-3 rounded-lg border border-gray-200 p-3.5">
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-gray-700"
+                htmlFor="rag-datasource"
+              >
+                目标知识库数据源（可选）
+              </label>
+              <Select
+                options={datasourceOptions}
+                value={datasourceId}
+                onChange={setDatasourceId}
+                disabled={datasourcesQuery.isLoading}
+                ariaLabel="目标知识库数据源"
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="rag-top-k">
+                  top_k（1–50）
+                </label>
+                <Input
+                  id="rag-top-k"
+                  type="number"
+                  value={topK}
+                  onChange={setTopK}
+                  placeholder="5"
+                />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-gray-700">检索方式</span>
+                <Select
+                  options={RETRIEVAL_MODE_OPTIONS}
+                  value={retrievalMode}
+                  onChange={setRetrievalMode}
+                  ariaLabel="检索方式"
+                />
+              </div>
+              {retrievalMode === 'hybrid' ? (
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-medium text-gray-700"
+                    htmlFor="rag-alpha"
+                  >
+                    向量权重（0–1）
+                  </label>
+                  <Input
+                    id="rag-alpha"
+                    type="number"
+                    value={hybridAlpha}
+                    onChange={setHybridAlpha}
+                    placeholder="0.6"
+                  />
+                </div>
+              ) : null}
+              <div>
+                <label
+                  className="mb-1 block text-xs font-medium text-gray-700"
+                  htmlFor="rag-threshold"
+                >
+                  相似度阈值（0–1）
+                </label>
+                <Input
+                  id="rag-threshold"
+                  type="number"
+                  value={scoreThreshold}
+                  onChange={setScoreThreshold}
+                  placeholder="0.0"
+                />
+              </div>
+            </div>
           </div>
+        ) : (
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="rag-top-k">
               top_k（1–50）
             </label>
             <Input id="rag-top-k" type="number" value={topK} onChange={setTopK} placeholder="5" />
-            <p className="mt-1 text-xs text-gray-500">
-              对比两次 Run 时使用不同 top_k，避免同配置噪声。
-            </p>
           </div>
+        )}
+
+        <div className="rounded-lg border border-gray-200 bg-gray-50/60">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(prev => !prev)}
+            className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-gray-700 hover:text-gray-900"
+          >
+            <span>生成与高级评测设置</span>
+            <LuChevronDown
+              className={`h-4 w-4 text-gray-400 transition-transform ${
+                showAdvanced ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {showAdvanced ? (
+            <div className="space-y-3 border-t border-gray-200 px-3.5 py-3">
+              {mode === 'query' && adapter === 'knowledge_base' ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-gray-700">
+                      回答生成模式
+                    </span>
+                    <Select
+                      options={SYNTHESIS_MODE_OPTIONS}
+                      value={synthesisMode}
+                      onChange={setSynthesisMode}
+                      ariaLabel="回答生成模式"
+                    />
+                  </div>
+                  {synthesisMode === 'llm' ? (
+                    <>
+                      <div>
+                        <label
+                          className="mb-1 block text-xs font-medium text-gray-700"
+                          htmlFor="rag-temperature"
+                        >
+                          生成温度（0–1）
+                        </label>
+                        <Input
+                          id="rag-temperature"
+                          type="number"
+                          value={temperature}
+                          onChange={setTemperature}
+                          placeholder="0.1"
+                        />
+                      </div>
+                      <div>
+                        <span className="mb-1 block text-xs font-medium text-gray-700">
+                          回答 Prompt 模板
+                        </span>
+                        <Select
+                          options={PROMPT_TEMPLATE_OPTIONS}
+                          value={promptTemplate}
+                          onChange={setPromptTemplate}
+                          ariaLabel="回答 Prompt 模板"
+                        />
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {mode === 'query' &&
+              adapter === 'knowledge_base' &&
+              synthesisMode === 'llm' &&
+              promptTemplate === 'custom' ? (
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-medium text-gray-700"
+                    htmlFor="rag-system-prompt"
+                  >
+                    自定义 System Prompt
+                  </label>
+                  <textarea
+                    id="rag-system-prompt"
+                    rows={3}
+                    value={systemPrompt}
+                    onChange={event => setSystemPrompt(event.target.value)}
+                    placeholder="输入严格基于参考资料的问答提示词..."
+                    className="w-full rounded border border-gray-300 bg-white px-2.5 py-2 text-xs text-gray-800 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                  />
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-gray-700">
+                    Context Precision 口径
+                  </span>
+                  <Select
+                    options={PRECISION_MODE_OPTIONS}
+                    value={precisionMode}
+                    onChange={setPrecisionMode}
+                    ariaLabel="Precision口径"
+                  />
+                </div>
+                {mode === 'query' ? (
+                  <div>
+                    <span className="mb-1.5 block text-xs font-medium text-gray-700">
+                      Judge 生成指标
+                    </span>
+                    <div className="space-y-1.5">
+                      {JUDGE_METRIC_OPTIONS.map(item => (
+                        <Checkbox
+                          key={item.key}
+                          label={item.label}
+                          checked={selectedJudgeMetrics.includes(item.key)}
+                          onCheckedChange={() => toggleJudgeMetric(item.key)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {submitError ? (

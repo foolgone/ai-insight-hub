@@ -30,6 +30,7 @@ import {
   caseDiffMeta,
   classifyCaseDiff,
   countCaseDiff,
+  extractRunTuningParams,
   formatScore,
   groupResultsByItem,
   isSameConfigComparison,
@@ -161,6 +162,19 @@ export default function RagEvaluationCompare() {
   }, [baseResultsQuery.data, targetResultsQuery.data, itemMap, baseId, targetId])
 
   const metricRows = metricComparisonRows(base?.aggregate, target?.aggregate)
+  const paramComparisonRows = useMemo(() => {
+    if (!base || !target) return []
+    const left = Object.fromEntries(extractRunTuningParams(base).map(item => [item.key, item]))
+    const right = Object.fromEntries(extractRunTuningParams(target).map(item => [item.key, item]))
+    const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])]
+    return keys.map(key => ({
+      key,
+      label: left[key]?.label || right[key]?.label || key,
+      base: left[key]?.value ?? '—',
+      target: right[key]?.value ?? '—',
+      changed: (left[key]?.value ?? '—') !== (right[key]?.value ?? '—'),
+    }))
+  }, [base, target])
   const baseLoaded = baseResultsQuery.data?.loaded ?? 0
   const baseTotal = baseResultsQuery.data?.total ?? 0
   const targetLoaded = targetResultsQuery.data?.loaded ?? 0
@@ -470,6 +484,42 @@ export default function RagEvaluationCompare() {
         />
       ) : sameRun ? null : (
         <>
+          {paramComparisonRows.length > 0 ? (
+            <div className="rounded-md border border-gray-200 bg-white p-4">
+              <h2 className="text-sm font-semibold text-gray-900">调参配置对比</h2>
+              <div className="mt-3 overflow-x-auto">
+                <table className="min-w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-400">
+                      <th className="py-1.5 pr-3">参数项</th>
+                      <th className="py-1.5 pr-3">Base</th>
+                      <th className="py-1.5 pr-3">Target</th>
+                      <th className="py-1.5">差异</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paramComparisonRows.map(row => (
+                      <tr key={row.key} className="border-b border-gray-100">
+                        <td className="py-1.5 pr-3 text-gray-600">{row.label}</td>
+                        <td className="py-1.5 pr-3 font-mono text-gray-700">{row.base}</td>
+                        <td className="py-1.5 pr-3 font-mono text-gray-900">{row.target}</td>
+                        <td className="py-1.5">
+                          {row.changed ? (
+                            <Badge variant="info" size="sm">
+                              已调整
+                            </Badge>
+                          ) : (
+                            <span className="text-gray-400">一致</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
           <div className="rounded-md border border-gray-200 bg-white p-4">
             <h2 className="text-sm font-semibold text-gray-900">指标对比</h2>
             <div className="mt-3 overflow-x-auto">

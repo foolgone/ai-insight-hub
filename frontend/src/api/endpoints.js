@@ -93,6 +93,8 @@ export const endpoints = {
     byId: datasetId => `/qa-datasets/${datasetId}`,
     versions: datasetId => `/qa-datasets/${datasetId}/versions`,
     version: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}`,
+    versionPreflight: (datasetId, versionId) =>
+      `/qa-datasets/${datasetId}/versions/${versionId}/preflight`,
     importItems: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/import`,
     publish: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/publish`,
     archive: (datasetId, versionId) => `/qa-datasets/${datasetId}/versions/${versionId}/archive`,

@@ -29,7 +29,8 @@ const BASE_RUN = {
   dataset_name: 'M2 P0 验收数据集',
   status: 'completed',
   execution_mode: 'query',
-  adapter: 'mock',
+  adapter: 'knowledge_base',
+  retrieval_config: { top_k: 5, hybrid_alpha: 0.6 },
   total_items: 4,
   completed_items: 4,
   evaluated_items: 3,
@@ -53,6 +54,7 @@ const TARGET_RUN = {
   dataset_version_id: 'v-1',
   evaluated_items: 4,
   invalid_items: 1,
+  retrieval_config: { top_k: 8, hybrid_alpha: 0.8 },
   aggregate: {
     metrics: {
       faithfulness: { mean: 0.7, evaluated: 4, invalid: 1, failed: 0, skipped: 0 },
@@ -198,8 +200,10 @@ describe('RagEvaluationCompare', () => {
     expect(await screen.findByRole('heading', { name: 'Run 对比' })).toBeInTheDocument()
     expect(await screen.findByText('+0.200')).toBeInTheDocument()
     expect(await screen.findByText('Case 级变化')).toBeInTheDocument()
+    expect(screen.getByText('调参配置对比')).toBeInTheDocument()
+    expect(screen.getAllByText('已调整').length).toBeGreaterThan(0)
     expect((await screen.findAllByText(/±0.2/)).length).toBeGreaterThan(0)
-    expect(await screen.findByText(/同配置比较/)).toBeInTheDocument()
+    expect(screen.queryByText(/同配置比较/)).not.toBeInTheDocument()
     expect(await screen.findByText('+0.100')).toBeInTheDocument()
     expect(await screen.findByText('变好')).toBeInTheDocument()
     expect(await screen.findByText('变差')).toBeInTheDocument()

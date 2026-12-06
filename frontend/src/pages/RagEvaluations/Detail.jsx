@@ -31,6 +31,7 @@ import {
   canCancelRun,
   canRetryRun,
   caseKnownIssue,
+  extractRunTuningParams,
   formatPercent,
   formatScore,
   groupResultsByItem,
@@ -40,6 +41,7 @@ import {
   metricLabel,
   metricShort,
   resultStatusMeta,
+  retrievalMetricRows,
   runKnownIssues,
   runStatusMeta,
   shortId,
@@ -98,6 +100,8 @@ export default function RagEvaluationDetail() {
     [resultsQuery.data]
   )
   const metricRows = judgeMetricRows(run?.aggregate)
+  const retrievalRows = retrievalMetricRows(run?.aggregate)
+  const tuningParams = extractRunTuningParams(run)
   const issues = runKnownIssues(run)
   const failures = failuresQuery.data?.items || []
   const statusMeta = runStatusMeta(run?.status)
@@ -370,11 +374,46 @@ export default function RagEvaluationDetail() {
         </p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {metricRows.map(row => (
-          <MetricCard key={row.name} row={row} />
-        ))}
-      </div>
+      {tuningParams.length > 0 ? (
+        <div className="rounded-md border border-gray-200 bg-white p-4">
+          <h2 className="text-sm font-semibold text-gray-900">评测参数快照</h2>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {tuningParams.map(param => (
+              <span
+                key={param.key}
+                className="inline-flex items-center gap-1 rounded border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs text-gray-700"
+              >
+                <span className="text-gray-400">{param.label}:</span>
+                <span className="font-mono font-medium text-gray-900">{param.value}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {retrievalRows.length > 0 ? (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold text-gray-700">检索层指标</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {retrievalRows.map(row => (
+              <MetricCard key={row.name} row={row} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {run.execution_mode !== 'retrieve' ? (
+        <div className="space-y-2">
+          {retrievalRows.length > 0 ? (
+            <h2 className="text-sm font-semibold text-gray-700">生成层指标（LLM Judge）</h2>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {metricRows.map(row => (
+              <MetricCard key={row.name} row={row} />
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="rounded-md border border-gray-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-gray-900">样本进度</h2>

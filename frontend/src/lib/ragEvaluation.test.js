@@ -8,6 +8,7 @@ import {
   claimSupportMeta,
   classifyCaseDiff,
   countCaseDiff,
+  extractRunTuningParams,
   metricComparisonRows,
   claimsOf,
   formatPercent,
@@ -22,6 +23,7 @@ import {
   metricShort,
   quotesOf,
   resultStatusMeta,
+  retrievalMetricRows,
   runKnownIssues,
   runStatusMeta,
   shortId,
@@ -258,5 +260,45 @@ describe('same-config comparison', () => {
   it('缺少 Run → false', () => {
     expect(isSameConfigComparison(null, base)).toBe(false)
     expect(isSameConfigComparison(base, null)).toBe(false)
+  })
+})
+
+describe('Phase 1 retrieval metrics and tuning snapshot helpers', () => {
+  it('retrievalMetricRows 提取存在于 aggregate 中的检索指标', () => {
+    const rows = retrievalMetricRows({
+      metrics: {
+        hit_rate: { mean: 0.9, evaluated: 10, coverage: 1.0 },
+        mrr: { mean: 0.75, evaluated: 10, coverage: 1.0 },
+        faithfulness: { mean: 0.85, evaluated: 10, coverage: 1.0 },
+      },
+    })
+    expect(rows.map(r => r.name)).toEqual(['hit_rate', 'mrr'])
+    expect(rows[0]).toMatchObject({ short: 'HIT', mean: 0.9 })
+  })
+
+  it('extractRunTuningParams 区分 extractive 与 llm 生成参数', () => {
+    const llmRun = {
+      execution_mode: 'query',
+      retrieval_config: {
+        top_k: 8,
+        retrieval_mode: 'hybrid',
+        hybrid_alpha: 0.75,
+        score_threshold: 0.3,
+      },
+      config_snapshot: {
+        split: 'valid',
+        category: '售后',
+        tuning: { synthesis_mode: 'llm', temperature: 0.2, prompt_template: 'concise_cs' },
+      },
+    }
+    const params = extractRunTuningParams(llmRun)
+    const byKey = Object.fromEntries(params.map(p => [p.key, p.value]))
+    expect(byKey.split).toBe('valid')
+    expect(byKey.category).toBe('售后')
+    expect(byKey.top_k).toBe('8')
+    expect(byKey.hybrid_alpha).toBe('0.75')
+    expect(byKey.synthesis_mode).toBe('LLM 基于上下文生成')
+    expect(byKey.temperature).toBe('0.20')
+    expect(byKey.prompt_template).toBe('简明专业客服风格')
   })
 })

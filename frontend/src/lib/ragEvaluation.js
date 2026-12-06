@@ -47,9 +47,39 @@ export const METRIC_SHORT = {
   faithfulness: 'F',
   answer_correctness: 'C',
   answer_relevancy: 'R',
+  hit_rate: 'HIT',
+  mrr: 'MRR',
+  context_recall: 'CR',
+  context_precision_at_k: 'CP@K',
+  context_precision_ap_at_k: 'AP@K',
 }
 
 export const JUDGE_METRICS = ['faithfulness', 'answer_correctness', 'answer_relevancy']
+
+export const RETRIEVAL_METRICS = [
+  'hit_rate',
+  'mrr',
+  'context_recall',
+  'context_precision_at_k',
+  'context_precision_ap_at_k',
+]
+
+const RETRIEVAL_MODE_LABELS = {
+  hybrid: '混合检索',
+  vector: '纯向量检索',
+  keyword: '纯关键词检索',
+}
+
+const SYNTHESIS_MODE_LABELS = {
+  extractive: 'FAQ 原文拼接（0 Token）',
+  llm: 'LLM 基于上下文生成',
+}
+
+const PROMPT_TEMPLATE_LABELS = {
+  strict_grounded: '严格依据证据（拒答优先）',
+  concise_cs: '简明专业客服风格',
+  custom: '自定义 Prompt',
+}
 
 export function runStatusMeta(status) {
   return RUN_STATUS_META[status] || { label: status || '未知', variant: 'default' }
@@ -87,6 +117,93 @@ export function judgeMetricRows(aggregate) {
     coverage: aggregate?.metrics?.[name]?.coverage ?? 0,
     skipReasons: aggregate?.metrics?.[name]?.skip_reasons || {},
   }))
+}
+
+/** 检索指标汇总行（只返回本次 aggregate 中包含的检索指标）。 */
+export function retrievalMetricRows(aggregate) {
+  const metrics = aggregate?.metrics || {}
+  return RETRIEVAL_METRICS.filter(name => Object.prototype.hasOwnProperty.call(metrics, name)).map(
+    name => ({
+      name,
+      label: metricLabel(name),
+      short: metricShort(name),
+      mean: metricMean(aggregate, name),
+      evaluated: metrics[name]?.evaluated ?? 0,
+      invalid: metrics[name]?.invalid ?? 0,
+      failed: metrics[name]?.failed ?? 0,
+      skipped: metrics[name]?.skipped ?? 0,
+      coverage: metrics[name]?.coverage ?? 0,
+      skipReasons: metrics[name]?.skip_reasons || {},
+    })
+  )
+}
+
+/** 从 Run 的 retrieval_config + config_snapshot 提取可读调参快照（供详情与对比页使用）。 */
+export function extractRunTuningParams(run) {
+  if (!run) return []
+  const retrieval = run.retrieval_config || {}
+  const snapshot = run.config_snapshot || {}
+  const tuning = snapshot.tuning || {}
+
+  const topK = tuning.top_k ?? retrieval.top_k ?? 5
+  const split = snapshot.split ?? retrieval.split ?? 'test'
+  const category = tuning.category ?? snapshot.category ?? retrieval.category ?? '全部'
+  const precisionMode = tuning.precision_mode ?? retrieval.precision_mode ?? 'at_k'
+  const retrievalMode = tuning.retrieval_mode ?? retrieval.retrieval_mode ?? 'hybrid'
+  const hybridAlpha = tuning.hybrid_alpha ?? retrieval.hybrid_alpha ?? 0.6
+  const scoreThreshold = tuning.score_threshold ?? retrieval.score_threshold ?? 0
+  const synthesisMode = tuning.synthesis_mode ?? retrieval.synthesis_mode ?? 'extractive'
+  const temperature = tuning.temperature ?? retrieval.temperature ?? 0.1
+  const promptTemplate = tuning.prompt_template ?? retrieval.prompt_template ?? 'strict_grounded'
+
+  const rows = [
+    { key: 'split', label: '数据切片', value: String(split) },
+    { key: 'category', label: '分类筛选', value: String(category || '全部') },
+    { key: 'top_k', label: 'Top-K', value: String(topK) },
+    {
+      key: 'retrieval_mode',
+      label: '检索模式',
+      value: RETRIEVAL_MODE_LABELS[retrievalMode] || String(retrievalMode),
+    },
+    ...(retrievalMode === 'hybrid'
+      ? [
+          {
+            key: 'hybrid_alpha',
+            label: '向量权重',
+            value: Number(hybridAlpha).toFixed(2),
+          },
+        ]
+      : []),
+    {
+      key: 'score_threshold',
+      label: '相似度阈值',
+      value: Number(scoreThreshold).toFixed(2),
+    },
+    {
+      key: 'precision_mode',
+      label: 'Precision 口径',
+      value: precisionMode === 'ap' ? 'AP@K' : 'P@K',
+    },
+  ]
+
+  if (run.execution_mode === 'query') {
+    rows.push({
+      key: 'synthesis_mode',
+      label: '生成模式',
+      value: SYNTHESIS_MODE_LABELS[synthesisMode] || String(synthesisMode),
+    })
+    if (synthesisMode === 'llm') {
+      rows.push(
+        { key: 'temperature', label: '生成温度', value: Number(temperature).toFixed(2) },
+        {
+          key: 'prompt_template',
+          label: '回答模板',
+          value: PROMPT_TEMPLATE_LABELS[promptTemplate] || String(promptTemplate),
+        }
+      )
+    }
+  }
+  return rows
 }
 
 export function formatScore(value, digits = 3) {
@@ -365,9 +482,16 @@ export function classifyCaseDiff(baseCase, targetCase, epsilon = 1e-6) {
   }
 }
 
-/** 指标 base/target/delta；任一侧缺失时 delta=null。 */
+/** 指标 base/target/delta；优先展示双方存在的所有指标（Judge + 检索指标），任一侧缺失时 delta=null。 */
 export function metricComparisonRows(baseAggregate, targetAggregate) {
-  return JUDGE_METRICS.map(name => {
+  const baseMetrics = baseAggregate?.metrics || {}
+  const targetMetrics = targetAggregate?.metrics || {}
+  const activeRetrieval = RETRIEVAL_METRICS.filter(
+    name =>
+      Object.prototype.hasOwnProperty.call(baseMetrics, name) ||
+      Object.prototype.hasOwnProperty.call(targetMetrics, name)
+  )
+  return [...JUDGE_METRICS, ...activeRetrieval].map(name => {
     const base = metricMean(baseAggregate, name)
     const target = metricMean(targetAggregate, name)
     return {

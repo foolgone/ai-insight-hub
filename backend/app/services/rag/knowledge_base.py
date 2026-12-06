@@ -14,15 +14,33 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import FrameworkErrorCode
-from app.core.exceptions import AIInsightHubException, DataSourceNotFoundError
+from app.core.exceptions import (
+    AIInsightHubException,
+    DataSourceNotFoundError,
+    LLMCredentialInvalidError,
+    LLMCredentialNotConfiguredError,
+)
+from app.core.llm import LLMClient
 from app.core.ownership import assert_owner
 from app.models import DataSource, User
 from app.ports.rag import RAGResult, RetrievedContext
 from app.repositories import datasource as datasource_repo
 from app.repositories import knowledge_base as knowledge_repo
 from app.services import embedding_service
+from app.services.credential_service import credential_service
 
 NO_MATCH_ANSWER = "知识库中暂未检索到与该问题相关的标准答案，建议转人工客服核实。"
+
+PROMPT_TEMPLATES: dict[str, str] = {
+    "strict_grounded": (
+        "你是严谨的企业知识库问答助手。请严格只依据下方【参考资料】回答用户问题：\n"
+        "1. 答案中的每个事实都必须有参考资料支持，禁止任何猜测或补充外部常识；\n"
+        f"2. 若参考资料不足以回答该问题，请直接输出：{NO_MATCH_ANSWER}"
+    ),
+    "concise_cs": (
+        "你是专业客服助手。请基于下方【参考资料】用简明、礼貌、可直接发送给客户的口吻回答问题；\n" f"不要超出参考资料范围。若无相关内容，请回复：{NO_MATCH_ANSWER}"
+    ),
+}
 
 
 class KnowledgeBaseRAGAdapter:
@@ -36,9 +54,11 @@ class KnowledgeBaseRAGAdapter:
         *,
         session: AsyncSession | None = None,
         user: User | None = None,
+        llm: Any = None,
     ) -> None:
         self._session = session
         self._user = user
+        self._llm = llm
 
     def bind_context(self, *, session: AsyncSession, user: User) -> None:
         """在执行查询前注入数据库会话与用户上下文（不改变 build_adapter 签名）。"""
@@ -97,18 +117,30 @@ class KnowledgeBaseRAGAdapter:
 
     async def _search(
         self, query: str, config: Mapping[str, Any] | None
-    ) -> tuple[uuid.UUID, tuple[RetrievedContext, ...], list[str], bool, int]:
+    ) -> tuple[uuid.UUID, tuple[RetrievedContext, ...], list[str], bool, int, dict[str, Any]]:
         session, user = self._require_context()
-        datasource_id = await self._resolve_datasource_id(session, user, config)
-        top_k = max(1, min(50, int((config or {}).get("top_k") or 5)))
-        threshold = float((config or {}).get("threshold") or 0.0)
+        cfg = config or {}
+        datasource_id = await self._resolve_datasource_id(session, user, cfg)
+        top_k = max(1, min(50, int(cfg.get("top_k") or 5)))
+        raw_threshold = (
+            cfg.get("score_threshold")
+            if cfg.get("score_threshold") is not None
+            else cfg.get("threshold")
+        )
+        threshold = max(0.0, min(1.0, float(raw_threshold or 0.0)))
+        retrieval_mode = str(cfg.get("retrieval_mode") or "hybrid")
+        if retrieval_mode not in ("hybrid", "vector", "keyword"):
+            retrieval_mode = "hybrid"
+        raw_alpha = cfg.get("hybrid_alpha")
+        hybrid_alpha = max(0.0, min(1.0, float(0.6 if raw_alpha is None else raw_alpha)))
 
         query_vector: list[float] | None = None
-        try:
-            vectors = await embedding_service.encode_texts([query])
-            query_vector = vectors[0] if vectors else None
-        except Exception as exc:  # noqa: BLE001 - 向量不可用时降级 pg_trgm
-            logger.warning("knowledge_base rag adapter falls back to trigram: {}", exc)
+        if retrieval_mode != "keyword":
+            try:
+                vectors = await embedding_service.encode_texts([query])
+                query_vector = vectors[0] if vectors else None
+            except Exception as exc:  # noqa: BLE001 - 向量不可用时降级 pg_trgm
+                logger.warning("knowledge_base rag adapter falls back to trigram: {}", exc)
 
         rows = await knowledge_repo.search(
             session,
@@ -116,6 +148,8 @@ class KnowledgeBaseRAGAdapter:
             query=query,
             query_vector=query_vector,
             limit=top_k,
+            retrieval_mode=retrieval_mode,
+            hybrid_alpha=hybrid_alpha,
         )
 
         contexts: list[RetrievedContext] = []
@@ -136,13 +170,29 @@ class KnowledgeBaseRAGAdapter:
                         "category": faq.category,
                         "datasource_id": str(datasource_id),
                         "hybrid_vector": query_vector is not None,
+                        "retrieval_mode": retrieval_mode,
                     },
                 )
             )
             if faq.answer:
                 answers.append(faq.answer.strip())
 
-        return datasource_id, tuple(contexts), answers, query_vector is not None, top_k
+        effective_params = {
+            "top_k": top_k,
+            "datasource_id": str(datasource_id),
+            "hybrid_vector": query_vector is not None,
+            "retrieval_mode": retrieval_mode,
+            "hybrid_alpha": hybrid_alpha,
+            "score_threshold": threshold,
+        }
+        return (
+            datasource_id,
+            tuple(contexts),
+            answers,
+            query_vector is not None,
+            top_k,
+            effective_params,
+        )
 
     @staticmethod
     def _synthesize_answer(answers: list[str]) -> str:
@@ -159,9 +209,93 @@ class KnowledgeBaseRAGAdapter:
                 break
         return "\n".join(unique) if unique else NO_MATCH_ANSWER
 
+    async def _synthesize_with_llm(
+        self,
+        query: str,
+        contexts: tuple[RetrievedContext, ...],
+        config: Mapping[str, Any] | None,
+    ) -> tuple[str, dict[str, Any], dict[str, Any], dict[str, int] | None]:
+        cfg = config or {}
+        raw_temp = cfg.get("temperature")
+        temperature = max(0.0, min(1.0, float(0.1 if raw_temp is None else raw_temp)))
+        prompt_template = str(cfg.get("prompt_template") or "strict_grounded")
+        custom_prompt = str(cfg.get("system_prompt") or "").strip()
+        system_prompt = (
+            custom_prompt
+            if prompt_template == "custom" and custom_prompt
+            else PROMPT_TEMPLATES.get(prompt_template, PROMPT_TEMPLATES["strict_grounded"])
+        )
+        prompt_snapshot = {
+            "mode": "llm_synthesis",
+            "prompt_template": prompt_template,
+            "system_prompt": system_prompt,
+            "temperature": temperature,
+        }
+        if not contexts:
+            return (
+                NO_MATCH_ANSWER,
+                {"engine": "llm_synthesis", "skipped_llm": "no_contexts"},
+                prompt_snapshot,
+                None,
+            )
+
+        context_block = "\n\n".join(
+            f"[资料 {ctx.rank}] (相似度 {ctx.score:.3f})\n{ctx.content}" for ctx in contexts
+        )
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"【参考资料】\n{context_block}\n\n【用户问题】\n{query}"},
+        ]
+
+        if self._llm is not None:
+            response = await self._llm.chat(messages, temperature=temperature)
+            answer = (response.content or "").strip() or NO_MATCH_ANSWER
+            usage = {
+                "input": int(getattr(response.usage, "input_tokens", 0)),
+                "output": int(getattr(response.usage, "output_tokens", 0)),
+            }
+            return (
+                answer,
+                {
+                    "engine": "llm_synthesis",
+                    "model": getattr(response, "model", None) or getattr(self._llm, "model", None),
+                    "temperature": temperature,
+                },
+                prompt_snapshot,
+                usage,
+            )
+
+        session, user = self._require_context()
+        cred = await credential_service.resolve_api_key(session, user.id)
+        if cred is None:
+            raise LLMCredentialNotConfiguredError()
+        if cred.status != "active":
+            raise LLMCredentialInvalidError()
+
+        async with LLMClient(api_key=cred.api_key) as client:
+            response = await client.chat(messages, temperature=temperature)
+        answer = (response.content or "").strip() or NO_MATCH_ANSWER
+        usage = {
+            "input": int(response.usage.input_tokens),
+            "output": int(response.usage.output_tokens),
+        }
+        return (
+            answer,
+            {"engine": "llm_synthesis", "model": response.model, "temperature": temperature},
+            prompt_snapshot,
+            usage,
+        )
+
     async def retrieve(self, query: str, *, config: Mapping[str, Any] | None = None) -> RAGResult:
         started = time.perf_counter()
-        datasource_id, contexts, _answers, used_vector, top_k = await self._search(query, config)
+        (
+            datasource_id,
+            contexts,
+            _answers,
+            used_vector,
+            top_k,
+            effective_params,
+        ) = await self._search(query, config)
         latency_ms = max(1, int((time.perf_counter() - started) * 1000))
         return RAGResult(
             query=query,
@@ -169,14 +303,11 @@ class KnowledgeBaseRAGAdapter:
             contexts=contexts,
             latency_ms=latency_ms,
             context_source="hybrid_search",
-            retrieval_config={
-                "top_k": top_k,
-                "datasource_id": str(datasource_id),
-                "hybrid_vector": used_vector,
-            },
+            retrieval_config=effective_params,
             raw={
                 "datasource_id": str(datasource_id),
                 "hybrid_vector": used_vector,
+                "retrieval_mode": effective_params["retrieval_mode"],
                 "count": len(contexts),
                 "items": [
                     {
@@ -193,8 +324,26 @@ class KnowledgeBaseRAGAdapter:
 
     async def query(self, query: str, *, config: Mapping[str, Any] | None = None) -> RAGResult:
         started = time.perf_counter()
-        datasource_id, contexts, answers, used_vector, top_k = await self._search(query, config)
-        answer = self._synthesize_answer(answers)
+        (
+            datasource_id,
+            contexts,
+            answers,
+            used_vector,
+            _top_k,
+            effective_params,
+        ) = await self._search(query, config)
+        synthesis_mode = str((config or {}).get("synthesis_mode") or "extractive")
+        if synthesis_mode == "llm":
+            answer, model_config, prompt_snapshot, token_usage = await self._synthesize_with_llm(
+                query, contexts, config
+            )
+            missing: tuple[str, ...] = () if token_usage else ("token_usage",)
+        else:
+            answer = self._synthesize_answer(answers)
+            model_config = {"engine": "platform_pgvector_kb", "hybrid_vector": used_vector}
+            prompt_snapshot = {"mode": "grounded_kb_synthesis"}
+            token_usage = None
+            missing = ("token_usage",)
         latency_ms = max(1, int((time.perf_counter() - started) * 1000))
         return RAGResult(
             query=query,
@@ -203,23 +352,19 @@ class KnowledgeBaseRAGAdapter:
             latency_ms=latency_ms,
             context_source="agent_chat",
             answer=answer,
-            model_config={
-                "engine": "platform_pgvector_kb",
-                "hybrid_vector": used_vector,
-            },
-            retrieval_config={
-                "top_k": top_k,
-                "datasource_id": str(datasource_id),
-                "hybrid_vector": used_vector,
-            },
-            prompt_snapshot={"mode": "grounded_kb_synthesis"},
+            model_config=model_config,
+            retrieval_config=effective_params,
+            prompt_snapshot=prompt_snapshot,
+            token_usage=token_usage,
             raw={
                 "datasource_id": str(datasource_id),
                 "hybrid_vector": used_vector,
+                "retrieval_mode": effective_params["retrieval_mode"],
+                "synthesis_mode": synthesis_mode,
                 "answer": answer,
                 "count": len(contexts),
             },
-            missing=("token_usage",),
+            missing=missing,
         )
 
     async def health_check(self) -> bool:
@@ -229,4 +374,4 @@ class KnowledgeBaseRAGAdapter:
         return None
 
 
-__all__ = ["KnowledgeBaseRAGAdapter", "NO_MATCH_ANSWER"]
+__all__ = ["KnowledgeBaseRAGAdapter", "NO_MATCH_ANSWER", "PROMPT_TEMPLATES"]
