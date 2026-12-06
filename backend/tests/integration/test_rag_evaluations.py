@@ -1119,3 +1119,73 @@ async def test_summary_excludes_retry_child_runs(
     assert group["run_count"] == 1
     assert group["total_items"] == 2
     assert group["metrics"][0]["evaluated"] == 2
+
+
+async def test_version_preflight_and_query_with_retrieval_metrics(
+    client, auth_headers, test_user, db_session, monkeypatch
+) -> None:
+    monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+
+    async def fake_judge_trace(
+        session,
+        *,
+        trace,
+        item=None,
+        metrics=None,
+        agent_factory=None,
+        prompt_version=None,
+        schema_version=None,
+    ):
+        return [
+            JudgeOutcome(
+                metric_name=metric,
+                metric_version="v1",
+                status="evaluated",
+                score=0.9,
+                details={"reason": "ok"},
+                judge_config={"model": "fake"},
+            )
+            for metric in (metrics or [])
+        ]
+
+    monkeypatch.setattr("app.services.rag_evaluation_runner.judge_trace", fake_judge_trace)
+    dataset, version, _ = await _seed(
+        db_session,
+        test_user,
+        queries=["退款多久到账？", "怎么开发票？"],
+        evidence=[_evidence_doc(), None],
+    )
+
+    preflight = await client.get(
+        f"/api/v1/qa-datasets/{dataset.id}/versions/{version.id}/preflight",
+        headers=auth_headers,
+    )
+    assert preflight.status_code == 200, preflight.text
+    pre = preflight.json()
+    assert pre["total_items"] == 2
+    assert pre["by_split"]["test"] == 2
+    assert pre["with_gold_answer"]["test"] == 2
+    assert pre["with_gold_evidence"]["test"] == 1
+    assert pre["categories"] == ["售后"]
+
+    created = await _create_run(
+        client,
+        auth_headers,
+        version,
+        execution_mode="query",
+        include_retrieval_metrics=True,
+        category="售后",
+    )
+    await execute_run(db_session, uuid.UUID(created["run_id"]))
+
+    results = (await client.get(f"{BASE}/{created['run_id']}/results", headers=auth_headers)).json()
+    metric_names = {row["metric_name"] for row in results["items"]}
+    assert {
+        "hit_rate",
+        "mrr",
+        "context_recall",
+        "context_precision_at_k",
+        "faithfulness",
+        "answer_correctness",
+        "answer_relevancy",
+    }.issubset(metric_names)

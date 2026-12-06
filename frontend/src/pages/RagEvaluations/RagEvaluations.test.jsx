@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/authStore'
 import {
   cancelRagEvaluation,
   createRagEvaluation,
+  getDatasetVersionPreflight,
   listDatasetVersions,
   listDatasets,
   listRagEvaluations,
@@ -23,6 +24,7 @@ vi.mock('../../api/ragEvaluations', () => ({
   cancelRagEvaluation: vi.fn(),
   listDatasets: vi.fn(),
   listDatasetVersions: vi.fn(),
+  getDatasetVersionPreflight: vi.fn(),
 }))
 vi.mock('../../api/qaDatasets', () => ({
   listQaDatasets: vi.fn().mockResolvedValue({ items: [], pagination: { total: 0 } }),
@@ -76,6 +78,13 @@ describe('RagEvaluationsPage', () => {
     })
     listDatasets.mockResolvedValue({ items: [], pagination: { total: 0 } })
     listDatasetVersions.mockResolvedValue([])
+    getDatasetVersionPreflight.mockResolvedValue({
+      total_items: 2,
+      by_split: { train: 0, valid: 0, test: 2 },
+      with_gold_answer: { train: 0, valid: 0, test: 2 },
+      with_gold_evidence: { train: 0, valid: 0, test: 1 },
+      categories: ['售后'],
+    })
   })
 
   afterEach(() => {
@@ -137,6 +146,11 @@ describe('RagEvaluationsPage', () => {
     )
 
     expect(screen.getByRole('combobox', { name: '目标知识库数据源' })).toBeInTheDocument()
+    expect(await screen.findByText(/前置体检（test 切片）/)).toBeInTheDocument()
+
+    // 展开高级设置，验证检索/生成调参控件可用
+    await user.click(screen.getByRole('button', { name: /生成与高级评测设置/ }))
+    expect(screen.getByRole('combobox', { name: '回答生成模式' })).toBeInTheDocument()
 
     const topKInput = screen.getByLabelText(/top_k/)
     await user.clear(topKInput)
@@ -149,6 +163,9 @@ describe('RagEvaluationsPage', () => {
           dataset_version_id: 'v-1',
           adapter: 'knowledge_base',
           top_k: 3,
+          include_retrieval_metrics: true,
+          retrieval_mode: 'hybrid',
+          hybrid_alpha: 0.6,
         })
       )
     )

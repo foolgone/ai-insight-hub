@@ -12,6 +12,9 @@ from app.schemas.base import BaseSchema
 ExecutionMode = Literal["retrieve", "query"]
 PrecisionMode = Literal["at_k", "ap"]
 RetryScope = Literal["all", "failed_only"]
+RetrievalMode = Literal["hybrid", "vector", "keyword"]
+SynthesisMode = Literal["extractive", "llm"]
+PromptTemplate = Literal["strict_grounded", "concise_cs", "custom"]
 
 RETRIEVAL_METRICS: tuple[str, ...] = (
     "hit_rate",
@@ -34,15 +37,41 @@ DEFAULT_RETRIEVAL_METRICS: tuple[str, ...] = (
 MAX_ITEMS = 200
 
 
+def _normalize_retrieval_metrics(
+    metrics: list[str] | None, *, precision_mode: PrecisionMode
+) -> list[str]:
+    chosen = list(metrics or DEFAULT_RETRIEVAL_METRICS)
+    unknown = [item for item in chosen if item not in RETRIEVAL_METRICS]
+    if unknown:
+        raise ValueError(f"未知检索指标: {unknown}")
+    if "context_precision_at_k" in chosen and "context_precision_ap_at_k" in chosen:
+        raise ValueError("context_precision_at_k 与 context_precision_ap_at_k 只能选一个")
+    expected_precision = (
+        "context_precision_ap_at_k" if precision_mode == "ap" else "context_precision_at_k"
+    )
+    chosen = [item for item in chosen if not item.startswith("context_precision")]
+    chosen.append(expected_precision)
+    return chosen
+
+
 class RagEvaluationCreate(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: ExecutionMode
     adapter: str = Field(default="mock", max_length=50)
     datasource_id: uuid.UUID | None = None
     split: Literal["train", "valid", "test"] = "test"
+    category: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=MAX_ITEMS, ge=1, le=MAX_ITEMS)
     top_k: int = Field(default=5, ge=1, le=50)
     precision_mode: PrecisionMode = "at_k"
+    retrieval_mode: RetrievalMode = "hybrid"
+    hybrid_alpha: float = Field(default=0.6, ge=0.0, le=1.0)
+    score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+    synthesis_mode: SynthesisMode = "extractive"
+    temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    prompt_template: PromptTemplate = "strict_grounded"
+    system_prompt: str | None = Field(default=None, max_length=2000)
+    include_retrieval_metrics: bool = False
     metrics: list[str] | None = None
     judge_metrics: list[str] | None = None
     judge_prompt_version: str | None = Field(default=None, max_length=20)
@@ -50,27 +79,32 @@ class RagEvaluationCreate(BaseSchema):
 
     @model_validator(mode="after")
     def _validate_metrics(self) -> RagEvaluationCreate:
+        if self.category is not None:
+            self.category = self.category.strip() or None
+        if self.system_prompt is not None:
+            self.system_prompt = self.system_prompt.strip() or None
+        if (
+            self.synthesis_mode == "llm"
+            and self.prompt_template == "custom"
+            and not self.system_prompt
+        ):
+            raise ValueError("custom 模板必须提供 system_prompt")
+
         if self.execution_mode == "retrieve":
             if self.judge_metrics:
                 raise ValueError("retrieve 模式不能包含 judge_metrics")
-            chosen = list(self.metrics or DEFAULT_RETRIEVAL_METRICS)
-            unknown = [item for item in chosen if item not in RETRIEVAL_METRICS]
-            if unknown:
-                raise ValueError(f"未知检索指标: {unknown}")
-            if "context_precision_at_k" in chosen and "context_precision_ap_at_k" in chosen:
-                raise ValueError("context_precision_at_k 与 context_precision_ap_at_k 只能选一个")
-            expected_precision = (
-                "context_precision_ap_at_k"
-                if self.precision_mode == "ap"
-                else "context_precision_at_k"
+            self.metrics = _normalize_retrieval_metrics(
+                self.metrics, precision_mode=self.precision_mode
             )
-            chosen = [item for item in chosen if not item.startswith("context_precision")]
-            chosen.append(expected_precision)
-            self.metrics = chosen
             return self
 
-        if self.metrics:
-            raise ValueError("query 模式不能包含检索指标")
+        if self.metrics and not self.include_retrieval_metrics:
+            raise ValueError("query 模式未启用 include_retrieval_metrics 时不能包含检索指标")
+        if self.include_retrieval_metrics:
+            self.metrics = _normalize_retrieval_metrics(
+                self.metrics, precision_mode=self.precision_mode
+            )
+
         chosen_judge = list(self.judge_metrics or JUDGE_METRICS)
         unknown_judge = [item for item in chosen_judge if item not in JUDGE_METRICS]
         if unknown_judge:

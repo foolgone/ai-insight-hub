@@ -43,6 +43,7 @@ const RUN = {
   completed_at: '2026-11-24T10:02:00Z',
   aggregate: {
     metrics: {
+      hit_rate: { mean: 0.85, evaluated: 2, invalid: 0, failed: 0, skipped: 0, coverage: 1.0 },
       faithfulness: { mean: 0.75, evaluated: 1, invalid: 1, failed: 0, skipped: 0, coverage: 0.5 },
       answer_correctness: {
         mean: 0.9,
@@ -146,6 +147,10 @@ describe('RagEvaluationDetail', () => {
     expect(screen.getByRole('note', { name: '评测 Beta 与已知限制' })).toBeInTheDocument()
     expect(screen.getByText('Known issues')).toBeInTheDocument()
     expect(screen.getByText('invalid 结果')).toBeInTheDocument()
+    expect(screen.getByText('评测参数快照')).toBeInTheDocument()
+    expect(screen.getByText('检索层指标')).toBeInTheDocument()
+    expect(screen.getByText('生成层指标（LLM Judge）')).toBeInTheDocument()
+    expect(screen.getByText('0.850')).toBeInTheDocument()
     expect(screen.getByText('0.750')).toBeInTheDocument()
     expect(screen.getByText('0.900')).toBeInTheDocument()
     expect(await screen.findByText('Q01')).toBeInTheDocument()

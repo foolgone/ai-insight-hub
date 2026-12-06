@@ -11,6 +11,7 @@ export const ragEvaluationKeys = {
   trace: traceId => ['rag-traces', traceId],
   datasets: (params = {}) => ['qa-datasets', 'list', params],
   versions: datasetId => ['qa-datasets', 'versions', datasetId],
+  preflight: (datasetId, versionId) => ['qa-datasets', 'preflight', datasetId, versionId],
   items: (datasetId, versionId, params = {}) => [
     'qa-datasets',
     'items',
@@ -96,6 +97,19 @@ export function useDatasetVersionsQuery(datasetId) {
     queryKey: ragEvaluationKeys.versions(datasetId),
     queryFn: () => ragApi.listDatasetVersions(datasetId),
     enabled: Boolean(datasetId),
+  })
+}
+
+export function useDatasetVersionPreflightQuery(datasetId, versionId, options = {}) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.preflight(datasetId, versionId),
+    queryFn: () =>
+      typeof ragApi.getDatasetVersionPreflight === 'function'
+        ? ragApi.getDatasetVersionPreflight(datasetId, versionId)
+        : Promise.resolve(null),
+    enabled: Boolean(datasetId && versionId),
+    staleTime: 60 * 1000,
+    ...options,
   })
 }
 

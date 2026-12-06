@@ -35,6 +35,7 @@ from app.schemas.qa_dataset import (
     QaDatasetStats,
     QaDatasetUpdate,
     QaDatasetVersionCreate,
+    QaDatasetVersionPreflight,
     QaDatasetVersionRead,
 )
 from app.services import qa_dataset_service
@@ -403,6 +404,23 @@ async def generate_draft(
 
 
 # --------------------------------------------------------------------------- 统计
+
+
+@router.get(
+    "/{dataset_id}/versions/{version_id}/preflight",
+    response_model=QaDatasetVersionPreflight,
+    response_model_by_alias=False,
+    summary="版本评测前置体检（按 split 统计参考答案/参考证据覆盖与分类列表）",
+)
+async def version_preflight(
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> QaDatasetVersionPreflight:
+    return await qa_dataset_service.version_preflight(
+        session, user=user, dataset_id=dataset_id, version_id=version_id
+    )
 
 
 @router.get(

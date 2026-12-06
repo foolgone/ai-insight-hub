@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -312,6 +312,51 @@ async def list_cleaned_dialogues_for_draft(
     return list((await session.scalars(stmt)).all())
 
 
+async def version_preflight_aggregates(
+    session: AsyncSession, version_id: uuid.UUID
+) -> tuple[dict[str, tuple[int, int, int]], list[str]]:
+    """单次 SQL 按 split 聚合条目数、含参考答案条数、含参考证据条数，并列出非空分类。"""
+    has_answer = and_(
+        QaDatasetItem.gold_answer.is_not(None),
+        func.trim(QaDatasetItem.gold_answer) != "",
+    )
+    has_evidence = func.jsonb_array_length(QaDatasetItem.gold_evidence) > 0
+    rows = (
+        await session.execute(
+            select(
+                QaDatasetItem.split,
+                func.count().label("total"),
+                func.count().filter(has_answer).label("with_answer"),
+                func.count().filter(has_evidence).label("with_evidence"),
+            )
+            .where(QaDatasetItem.version_id == version_id)
+            .group_by(QaDatasetItem.split)
+        )
+    ).all()
+    by_split = {
+        str(split): (int(total or 0), int(with_answer or 0), int(with_evidence or 0))
+        for split, total, with_answer, with_evidence in rows
+    }
+    cat_rows = (
+        (
+            await session.execute(
+                select(QaDatasetItem.category)
+                .where(
+                    QaDatasetItem.version_id == version_id,
+                    QaDatasetItem.category.is_not(None),
+                    func.trim(QaDatasetItem.category) != "",
+                )
+                .distinct()
+                .order_by(QaDatasetItem.category.asc())
+                .limit(50)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return by_split, [str(cat).strip() for cat in cat_rows if str(cat).strip()]
+
+
 __all__: list[str] = [
     "ITEM_SORTABLE",
     "SORTABLE",
@@ -342,4 +387,5 @@ __all__: list[str] = [
     "list_versions",
     "next_version_number",
     "update_version_counts",
+    "version_preflight_aggregates",
 ]

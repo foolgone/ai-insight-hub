@@ -97,3 +97,8 @@ export async function getQaDatasetStats(datasetId, versionId) {
   })
   return data
 }
+
+export async function getQaDatasetVersionPreflight(datasetId, versionId) {
+  const { data } = await apiClient.get(endpoints.qaDatasets.versionPreflight(datasetId, versionId))
+  return data
+}

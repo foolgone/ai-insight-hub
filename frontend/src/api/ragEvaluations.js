@@ -109,6 +109,12 @@ export async function getRagTrace(traceId) {
   return data
 }
 
+/** @param {string} datasetId @param {string} versionId */
+export async function getDatasetVersionPreflight(datasetId, versionId) {
+  const { data } = await apiClient.get(endpoints.qaDatasets.versionPreflight(datasetId, versionId))
+  return data
+}
+
 /** @param {{ page?: number, limit?: number }} [params] */
 export async function listDatasets(params = {}) {
   const { data } = await apiClient.get(endpoints.qaDatasets.root, { params })

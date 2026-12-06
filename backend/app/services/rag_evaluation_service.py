@@ -104,18 +104,42 @@ def build_retrieval_config(
     precision_mode: str,
     split: str,
     datasource_id: uuid.UUID | None = None,
+    category: str | None = None,
+    retrieval_mode: str = "hybrid",
+    hybrid_alpha: float = 0.6,
+    score_threshold: float = 0.0,
+    synthesis_mode: str = "extractive",
+    temperature: float = 0.1,
+    prompt_template: str = "strict_grounded",
+    system_prompt: str | None = None,
 ) -> dict[str, Any]:
-    """Run 的检索配置指纹：Trace 复用要求与当前配置**完全相等**。
+    """Run 的检索/生成配置指纹：Trace 复用要求与当前配置**完全相等**。
 
-    WeKnora 的 KB/Agent/Tenant 不在请求体里，必须显式快照，否则换 KB 后无法识别。
+    默认调参保持既有极简字典结构，非默认参数（如阈值/权重/生成策略）才写入指纹，
+    既兼容历史断言，又能精确区分调参实验。
     """
     config: dict[str, Any] = {
         "top_k": top_k,
         "precision_mode": precision_mode,
         "split": split,
     }
-    if adapter == "knowledge_base" and datasource_id is not None:
-        config["datasource_id"] = str(datasource_id)
+    if category:
+        config["category"] = category
+    if adapter == "knowledge_base":
+        if datasource_id is not None:
+            config["datasource_id"] = str(datasource_id)
+        if retrieval_mode != "hybrid":
+            config["retrieval_mode"] = retrieval_mode
+        if abs(float(hybrid_alpha) - 0.6) > 1e-6:
+            config["hybrid_alpha"] = round(float(hybrid_alpha), 4)
+        if float(score_threshold) > 0.0:
+            config["score_threshold"] = round(float(score_threshold), 4)
+        if synthesis_mode != "extractive":
+            config["synthesis_mode"] = synthesis_mode
+            config["temperature"] = round(float(temperature), 3)
+            config["prompt_template"] = prompt_template
+            if prompt_template == "custom" and system_prompt:
+                config["system_prompt"] = system_prompt
     if adapter == "weknora":
         config.update(
             {
@@ -240,14 +264,26 @@ async def create_run(
         candidates = [item for item in all_items if item.id in wanted]
     else:
         candidates = [item for item in all_items if item.split == payload.split]
+        if payload.category:
+            candidates = [
+                item for item in candidates if (item.category or "").strip() == payload.category
+            ]
     if not candidates:
         raise RagEvaluationInvalidError(
-            "数据集版本没有可评测条目",
-            details={"version_id": str(version.id), "split": payload.split},
+            "当前切片下没有可评测条目" if payload.category else "数据集版本没有可评测条目",
+            details={
+                "version_id": str(version.id),
+                "split": payload.split,
+                **({"category": payload.category} if payload.category else {}),
+            },
         )
 
     selected = candidates[: payload.limit]
-    metrics = list(payload.metrics or []) if payload.execution_mode == "retrieve" else []
+    metrics = (
+        list(payload.metrics or [])
+        if payload.execution_mode == "retrieve" or payload.include_retrieval_metrics
+        else []
+    )
     judge_metrics = list(payload.judge_metrics or []) if payload.execution_mode == "query" else []
 
     retrieval_config = build_retrieval_config(
@@ -256,6 +292,14 @@ async def create_run(
         precision_mode=payload.precision_mode,
         split=payload.split,
         datasource_id=payload.datasource_id,
+        category=payload.category,
+        retrieval_mode=payload.retrieval_mode,
+        hybrid_alpha=payload.hybrid_alpha,
+        score_threshold=payload.score_threshold,
+        synthesis_mode=payload.synthesis_mode,
+        temperature=payload.temperature,
+        prompt_template=payload.prompt_template,
+        system_prompt=payload.system_prompt,
     )
     try:
         judge_config = build_judge_config(
@@ -287,7 +331,9 @@ async def create_run(
         "execution_mode": payload.execution_mode,
         "adapter": payload.adapter,
         "split": payload.split,
+        "category": payload.category,
         "limit": payload.limit,
+        "include_retrieval_metrics": payload.include_retrieval_metrics,
         "metrics": metrics,
         "judge_metrics": judge_metrics,
         "derived_metrics": derived_metrics,
@@ -296,6 +342,17 @@ async def create_run(
             for metric in [*metrics, *judge_metrics, *derived_metrics]
         },
         "retrieval_config": retrieval_config,
+        "tuning": {
+            "top_k": payload.top_k,
+            "precision_mode": payload.precision_mode,
+            "retrieval_mode": payload.retrieval_mode,
+            "hybrid_alpha": payload.hybrid_alpha,
+            "score_threshold": payload.score_threshold,
+            "synthesis_mode": payload.synthesis_mode,
+            "temperature": payload.temperature,
+            "prompt_template": payload.prompt_template,
+            "category": payload.category,
+        },
         "judge_config": judge_config,
         "max_items": settings.RAG_EVAL_MAX_ITEMS,
     }
