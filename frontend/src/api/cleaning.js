@@ -77,3 +77,27 @@ export async function batchReviewCleanedData(datasourceId, payload) {
   )
   return data
 }
+
+/**
+ * 获取清洗人工筛选进度与三区分流统计（GET /datasources/{id}/cleaned-data/review-summary）。
+ * @param {string} datasourceId
+ * @returns {Promise<{ total: number, pending: number, approved: number, discarded: number, triage: { green: number, gray: number, red: number }, triage_pending: { green: number, gray: number, red: number } }>}
+ */
+export async function getCleanedDataReviewSummary(datasourceId) {
+  const { data } = await apiClient.get(endpoints.datasources.cleanedDataReviewSummary(datasourceId))
+  return data
+}
+
+/**
+ * 按当前筛选条件一键批量通过 / 丢弃清洗结果（POST /datasources/{id}/cleaned-data/batch-review-by-filter）。
+ * @param {string} datasourceId
+ * @param {Object} payload
+ * @returns {Promise<{ updated_count: number, review_status: string }>}
+ */
+export async function batchReviewCleanedDataByFilter(datasourceId, payload) {
+  const { data } = await apiClient.post(
+    endpoints.datasources.cleanedDataBatchReviewByFilter(datasourceId),
+    payload
+  )
+  return data
+}

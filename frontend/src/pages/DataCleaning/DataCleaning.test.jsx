@@ -7,6 +7,8 @@ import DataCleaning from './index'
 import { cancelTask, listTasks, retryTask } from '../../api/tasks'
 import {
   batchReviewCleanedData,
+  batchReviewCleanedDataByFilter,
+  getCleanedDataReviewSummary,
   inspectDatasourceColumns,
   listCleanedData,
   reviewCleanedData,
@@ -26,8 +28,10 @@ vi.mock('../../api/cleaning', () => ({
   inspectDatasourceColumns: vi.fn(),
   listCleanedData: vi.fn(),
   getCleanedData: vi.fn(),
+  getCleanedDataReviewSummary: vi.fn(),
   reviewCleanedData: vi.fn(),
   batchReviewCleanedData: vi.fn(),
+  batchReviewCleanedDataByFilter: vi.fn(),
 }))
 vi.mock('../../api/datasources', () => ({
   listDataSources: vi.fn(),
@@ -112,6 +116,18 @@ describe('DataCleaningPage', () => {
     })
     reviewCleanedData.mockResolvedValue({ ...CLEANED_ITEM, review_status: 'approved' })
     batchReviewCleanedData.mockResolvedValue({ updated_count: 1, review_status: 'approved' })
+    batchReviewCleanedDataByFilter.mockResolvedValue({
+      updated_count: 2,
+      review_status: 'approved',
+    })
+    getCleanedDataReviewSummary.mockResolvedValue({
+      total: 10,
+      pending: 6,
+      approved: 3,
+      discarded: 1,
+      triage: { green: 5, gray: 3, red: 2 },
+      triage_pending: { green: 3, gray: 2, red: 1 },
+    })
     // 无音视频文件时「转写文件」面板不渲染，避免影响既有断言
     listRawData.mockResolvedValue({ items: [] })
   })
@@ -270,5 +286,89 @@ describe('DataCleaningPage', () => {
         expect.objectContaining({ review_status: 'approved' })
       )
     )
+  })
+
+  it('展示三区分流卡片、支持行内一键通过与进入连续快筛', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('如何退款？')
+
+    expect(await screen.findByText(/人工复核进度：4 \/ 10/)).toBeInTheDocument()
+    expect(screen.getByText('绿区 · 建议通过')).toBeInTheDocument()
+    expect(screen.getByText('灰区 · 重点复核')).toBeInTheDocument()
+    expect(screen.getByText('红区 · 建议丢弃')).toBeInTheDocument()
+
+    // 点击聚焦灰区待审
+    await user.click(screen.getByRole('button', { name: '聚焦灰区待审' }))
+    await waitFor(() =>
+      expect(listCleanedData).toHaveBeenLastCalledWith(
+        'ds-1',
+        expect.objectContaining({ triage_zone: 'gray', review_status: 'pending' })
+      )
+    )
+
+    // 行内一键通过 & 丢弃
+    await user.click(screen.getByRole('button', { name: '通过' }))
+    await waitFor(() =>
+      expect(reviewCleanedData).toHaveBeenCalledWith('ds-1', 'cd-1', {
+        review_status: 'approved',
+      })
+    )
+    await user.click(screen.getByRole('button', { name: '丢弃' }))
+    await waitFor(() =>
+      expect(reviewCleanedData).toHaveBeenCalledWith('ds-1', 'cd-1', {
+        review_status: 'discarded',
+      })
+    )
+
+    // 一键通过绿区待审 & 一键丢弃红区待审（Popconfirm 二次确认）
+    await user.click(screen.getByRole('button', { name: '一键通过待审' }))
+    await user.click(await screen.findByRole('button', { name: '确认全部通过' }))
+    await waitFor(() =>
+      expect(batchReviewCleanedDataByFilter).toHaveBeenCalledWith(
+        'ds-1',
+        expect.objectContaining({
+          review_status: 'approved',
+          triage_zone: 'green',
+          current_review_status: 'pending',
+        })
+      )
+    )
+
+    await user.click(screen.getByRole('button', { name: '一键丢弃待审' }))
+    await user.click(await screen.findByRole('button', { name: '确认全部丢弃' }))
+    await waitFor(() =>
+      expect(batchReviewCleanedDataByFilter).toHaveBeenCalledWith(
+        'ds-1',
+        expect.objectContaining({
+          review_status: 'discarded',
+          triage_zone: 'red',
+          current_review_status: 'pending',
+        })
+      )
+    )
+
+    // 关键词搜索 + 筛选结果全部通过
+    const searchInput = screen.getByRole('textbox', { name: '搜索清洗结果' })
+    await user.type(searchInput, '退款')
+    await waitFor(() =>
+      expect(listCleanedData).toHaveBeenLastCalledWith(
+        'ds-1',
+        expect.objectContaining({ search: '退款' })
+      )
+    )
+
+    await user.click(screen.getByRole('button', { name: '筛选结果全部通过' }))
+    await user.click(await screen.findByRole('button', { name: '确认全部通过' }))
+    await waitFor(() =>
+      expect(batchReviewCleanedDataByFilter).toHaveBeenLastCalledWith(
+        'ds-1',
+        expect.objectContaining({ review_status: 'approved', search: '退款' })
+      )
+    )
+
+    // 进入连续快筛
+    await user.click(screen.getByRole('button', { name: '进入连续快筛' }))
+    expect(await screen.findByRole('dialog', { name: /人工连续快筛/ })).toBeInTheDocument()
   })
 })

@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, and_, any_, func, literal, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -24,6 +24,82 @@ SORTABLE: Mapping[str, InstrumentedAttribute] = {
 }
 
 
+#: 三区分流阈值：绿区 >= 85 且无问题；红区 < 40 或消息为空；其余为灰区
+TRIAGE_GREEN_MIN_SCORE = 85.0
+TRIAGE_RED_MAX_SCORE = 40.0
+
+
+def _triage_predicates() -> tuple[Any, Any, Any]:
+    """返回互斥且完备的 ``(green_expr, gray_expr, red_expr)`` SQL 条件。"""
+    no_issues = or_(
+        CleanedData.issues.is_(None),
+        func.cardinality(CleanedData.issues) == 0,
+    )
+    red_expr = or_(
+        and_(
+            CleanedData.quality_score.is_not(None), CleanedData.quality_score < TRIAGE_RED_MAX_SCORE
+        ),
+        func.trim(CleanedData.user_message) == "",
+        func.trim(CleanedData.ai_response) == "",
+    )
+    green_expr = and_(
+        not_(red_expr),
+        CleanedData.quality_score.is_not(None),
+        CleanedData.quality_score >= TRIAGE_GREEN_MIN_SCORE,
+        no_issues,
+    )
+    gray_expr = and_(not_(red_expr), not_(green_expr))
+    return green_expr, gray_expr, red_expr
+
+
+def _filter_conditions(
+    *,
+    datasource_id: uuid.UUID,
+    quality_score_min: float | None = None,
+    quality_score_max: float | None = None,
+    has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
+    review_status: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> list[Any]:
+    conditions: list[Any] = [CleanedData.datasource_id == datasource_id]
+    if quality_score_min is not None:
+        conditions.append(CleanedData.quality_score >= quality_score_min)
+    if quality_score_max is not None:
+        conditions.append(CleanedData.quality_score <= quality_score_max)
+    if has_issues is True:
+        conditions.append(func.cardinality(CleanedData.issues) > 0)
+    elif has_issues is False:
+        conditions.append(
+            or_(CleanedData.issues.is_(None), func.cardinality(CleanedData.issues) == 0)
+        )
+    if issue:
+        conditions.append(literal(issue) == any_(CleanedData.issues))
+    if search and search.strip():
+        escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        conditions.append(
+            or_(
+                CleanedData.user_message.ilike(pattern, escape="\\"),
+                CleanedData.ai_response.ilike(pattern, escape="\\"),
+            )
+        )
+    if triage_zone in ("green", "gray", "red"):
+        green_expr, gray_expr, red_expr = _triage_predicates()
+        zone_map = {"green": green_expr, "gray": gray_expr, "red": red_expr}
+        conditions.append(zone_map[triage_zone])
+    if review_status:
+        conditions.append(CleanedData.review_status == review_status)
+    if date_from is not None:
+        conditions.append(CleanedData.timestamp >= date_from)
+    if date_to is not None:
+        conditions.append(CleanedData.timestamp <= date_to)
+    return conditions
+
+
 def _filtered(
     stmt: Select,
     *,
@@ -31,28 +107,27 @@ def _filtered(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
     review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> Select:
-    stmt = stmt.where(CleanedData.datasource_id == datasource_id)
-    if quality_score_min is not None:
-        stmt = stmt.where(CleanedData.quality_score >= quality_score_min)
-    if quality_score_max is not None:
-        stmt = stmt.where(CleanedData.quality_score <= quality_score_max)
-    if has_issues is True:
-        stmt = stmt.where(func.cardinality(CleanedData.issues) > 0)
-    elif has_issues is False:
-        stmt = stmt.where(
-            (CleanedData.issues.is_(None)) | (func.cardinality(CleanedData.issues) == 0)
+    return stmt.where(
+        *_filter_conditions(
+            datasource_id=datasource_id,
+            quality_score_min=quality_score_min,
+            quality_score_max=quality_score_max,
+            has_issues=has_issues,
+            issue=issue,
+            search=search,
+            triage_zone=triage_zone,
+            review_status=review_status,
+            date_from=date_from,
+            date_to=date_to,
         )
-    if review_status:
-        stmt = stmt.where(CleanedData.review_status == review_status)
-    if date_from is not None:
-        stmt = stmt.where(CleanedData.timestamp >= date_from)
-    if date_to is not None:
-        stmt = stmt.where(CleanedData.timestamp <= date_to)
-    return stmt
+    )
 
 
 async def list_for_datasource(
@@ -63,17 +138,23 @@ async def list_for_datasource(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
     review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> tuple[list[CleanedData], Pagination]:
-    """数据源下的对话列表（带质量分 / 问题 / 审核状态 / 时间范围过滤）。"""
+    """数据源下的对话列表（带三区分流 / 质量分 / 问题 / 关键词 / 审核状态 / 时间范围过滤）。"""
     stmt = _filtered(
         select(CleanedData),
         datasource_id=datasource_id,
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
         review_status=review_status,
         date_from=date_from,
         date_to=date_to,
@@ -254,9 +335,95 @@ async def batch_update_review(
     return int(result.rowcount or 0)
 
 
+async def batch_update_review_by_filter(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    review_status: str,
+    reviewed_by: uuid.UUID,
+    reviewed_at: datetime,
+    review_note: str | None = None,
+    quality_score_min: float | None = None,
+    quality_score_max: float | None = None,
+    has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
+    current_review_status: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> int:
+    """按筛选条件一次性批量更新审核状态（支持跨页数千条记录快速处理）。"""
+    conditions = _filter_conditions(
+        datasource_id=datasource_id,
+        quality_score_min=quality_score_min,
+        quality_score_max=quality_score_max,
+        has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
+        review_status=current_review_status,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    values: dict[str, Any] = {
+        "review_status": review_status,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": reviewed_at,
+    }
+    if review_note is not None:
+        values["review_note"] = review_note
+    stmt = update(CleanedData).where(*conditions).values(**values)
+    result = await session.execute(stmt)
+    return int(result.rowcount or 0)
+
+
+async def review_summary_for_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID
+) -> dict[str, Any]:
+    """单条 SQL 聚合返回审核进度与三区分流统计（绿区/灰区/红区总量与待审量）。"""
+    green_expr, gray_expr, red_expr = _triage_predicates()
+    is_pending = CleanedData.review_status == "pending"
+    row = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(is_pending).label("pending"),
+                func.count().filter(CleanedData.review_status == "approved").label("approved"),
+                func.count().filter(CleanedData.review_status == "discarded").label("discarded"),
+                func.count().filter(green_expr).label("green"),
+                func.count().filter(gray_expr).label("gray"),
+                func.count().filter(red_expr).label("red"),
+                func.count().filter(and_(green_expr, is_pending)).label("green_pending"),
+                func.count().filter(and_(gray_expr, is_pending)).label("gray_pending"),
+                func.count().filter(and_(red_expr, is_pending)).label("red_pending"),
+            ).where(CleanedData.datasource_id == datasource_id)
+        )
+    ).one()
+    return {
+        "total": int(row.total or 0),
+        "pending": int(row.pending or 0),
+        "approved": int(row.approved or 0),
+        "discarded": int(row.discarded or 0),
+        "triage": {
+            "green": int(row.green or 0),
+            "gray": int(row.gray or 0),
+            "red": int(row.red or 0),
+        },
+        "triage_pending": {
+            "green": int(row.green_pending or 0),
+            "gray": int(row.gray_pending or 0),
+            "red": int(row.red_pending or 0),
+        },
+    }
+
+
 __all__ = [
     "SORTABLE",
+    "TRIAGE_GREEN_MIN_SCORE",
+    "TRIAGE_RED_MAX_SCORE",
     "batch_update_review",
+    "batch_update_review_by_filter",
     "count_for_datasource",
     "delete_for_raw",
     "get",
@@ -265,5 +432,6 @@ __all__ = [
     "list_for_analysis",
     "list_for_datasource",
     "load_evaluable",
+    "review_summary_for_datasource",
     "stats_for_datasource",
 ]

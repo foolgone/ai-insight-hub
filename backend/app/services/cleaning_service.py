@@ -36,7 +36,11 @@ from app.repositories import task as task_repo
 from app.models import CleanedData, DataSource, RawData, Task, User
 from app.schemas.agents.cleaning import CleaningConfig, CleaningInput, CleaningState
 from app.schemas.base import Pagination
-from app.schemas.cleaned_data import CleanedDataBatchReviewRequest, CleanedDataReviewUpdate
+from app.schemas.cleaned_data import (
+    CleanedDataBatchReviewByFilterRequest,
+    CleanedDataBatchReviewRequest,
+    CleanedDataReviewUpdate,
+)
 from app.services import asr_service, media_service, parsers, storage_service
 from app.services.credential_service import credential_service
 
@@ -764,6 +768,9 @@ async def list_cleaned_data(
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
     review_status: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
@@ -780,10 +787,28 @@ async def list_cleaned_data(
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
         review_status=review_status,
         date_from=date_from,
         date_to=date_to,
     )
+
+
+async def get_cleaned_data_review_summary(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+) -> dict[str, Any]:
+    """查询数据源的清洗人工复核进度与三区分流统计。"""
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
+    assert_owner(datasource.user_id, user)
+
+    return await cleaned_repo.review_summary_for_datasource(session, datasource.id)
 
 
 async def get_cleaned_data(
@@ -903,14 +928,50 @@ async def batch_review_cleaned_data(
     return updated
 
 
+async def batch_review_cleaned_data_by_filter(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+    payload: CleanedDataBatchReviewByFilterRequest,
+) -> int:
+    """按当前筛选条件一键批量通过 / 丢弃清洗记录。"""
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
+    assert_owner(datasource.user_id, user)
+
+    updated = await cleaned_repo.batch_update_review_by_filter(
+        session,
+        datasource_id=datasource.id,
+        review_status=payload.review_status,
+        reviewed_by=user.id,
+        reviewed_at=_now_naive(),
+        review_note=payload.review_note,
+        quality_score_min=payload.quality_score_min,
+        quality_score_max=payload.quality_score_max,
+        has_issues=payload.has_issues,
+        issue=payload.issue,
+        search=payload.search,
+        triage_zone=payload.triage_zone,
+        current_review_status=payload.current_review_status,
+        date_from=payload.date_from,
+        date_to=payload.date_to,
+    )
+    await session.flush()
+    return updated
+
+
 __all__ = [
     "ACTIVE_STATUSES",
     "CLEAN_TASK_TYPE",
     "batch_review_cleaned_data",
+    "batch_review_cleaned_data_by_filter",
     "count_pending_records",
     "create_clean_task",
     "ensure_no_running_task",
     "get_cleaned_data",
+    "get_cleaned_data_review_summary",
     "inspect_datasource_columns",
     "list_cleaned_data",
     "review_cleaned_data",
