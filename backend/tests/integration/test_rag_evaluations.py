@@ -1189,3 +1189,79 @@ async def test_version_preflight_and_query_with_retrieval_metrics(
         "answer_correctness",
         "answer_relevancy",
     }.issubset(metric_names)
+
+
+async def test_case_reviews_and_promote_gap(
+    client, auth_headers, test_user, db_session, monkeypatch
+) -> None:
+    from app.models import DataSource
+
+    monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+    dataset, version, items = await _seed(
+        db_session,
+        test_user,
+        queries=["支持花呗分期付款吗？"],
+        evidence=[_evidence_doc()],
+    )
+    ds = DataSource(
+        user_id=test_user.id,
+        name="rag-gap-target",
+        type="customer_service",
+    )
+    await persist(db_session, ds)
+
+    created = await _create_run(
+        client,
+        auth_headers,
+        version,
+        execution_mode="retrieve",
+        thresholds={"hit_rate": 0.9},
+    )
+    run_id = created["run_id"]
+    await execute_run(db_session, uuid.UUID(run_id))
+
+    run_detail = await _get_run(client, auth_headers, run_id)
+    assert run_detail["aggregate"]["gate"]["thresholds"]["hit_rate"] == pytest.approx(0.9)
+
+    item_id = str(items[0].id)
+    put_resp = await client.put(
+        f"{BASE}/{run_id}/cases/{item_id}/review",
+        headers=auth_headers,
+        json={
+            "verdict": "fail",
+            "root_cause": "kb_gap",
+            "human_score": 0.25,
+            "note": "知识库缺少花呗分期说明",
+        },
+    )
+    assert put_resp.status_code == 200, put_resp.text
+    put_data = put_resp.json()
+    assert put_data["verdict"] == "fail"
+    assert put_data["root_cause"] == "kb_gap"
+    assert put_data["human_score"] == pytest.approx(0.25)
+
+    reviews_resp = await client.get(f"{BASE}/{run_id}/reviews", headers=auth_headers)
+    assert reviews_resp.status_code == 200, reviews_resp.text
+    rev_body = reviews_resp.json()
+    assert rev_body["summary"]["total_reviewed"] == 1
+    assert rev_body["summary"]["failed"] == 1
+    assert rev_body["summary"]["by_root_cause"] == {"kb_gap": 1}
+
+    promote_resp = await client.post(
+        f"{BASE}/{run_id}/cases/{item_id}/promote-gap",
+        headers=auth_headers,
+        json={"datasource_id": str(ds.id), "priority": "high"},
+    )
+    assert promote_resp.status_code == 200, promote_resp.text
+    promoted = promote_resp.json()
+    assert promoted["question"] == "支持花呗分期付款吗？"
+    assert promoted["review"]["promoted_gap_id"] == promoted["gap_id"]
+
+    # 幂等重复转入同一 gap_id
+    promote_again = await client.post(
+        f"{BASE}/{run_id}/cases/{item_id}/promote-gap",
+        headers=auth_headers,
+        json={"datasource_id": str(ds.id)},
+    )
+    assert promote_again.status_code == 200
+    assert promote_again.json()["gap_id"] == promoted["gap_id"]

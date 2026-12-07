@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
-from app.models import RagEvaluationResult, RagEvaluationRun, Task
+from app.models import RagCaseReview, RagEvaluationResult, RagEvaluationRun, Task
 from app.repositories.pagination import paginate
 from app.schemas.base import Pagination
 
@@ -294,14 +294,95 @@ async def find_owned_run_ids(
     return set(rows.scalars().all())
 
 
+# --------------------------------------------------------------------------- Case 人工复核
+
+
+async def list_case_reviews(session: AsyncSession, run_id: uuid.UUID) -> list[RagCaseReview]:
+    rows = await session.execute(
+        select(RagCaseReview)
+        .where(RagCaseReview.run_id == run_id)
+        .order_by(RagCaseReview.updated_at.desc())
+    )
+    return list(rows.scalars().all())
+
+
+async def get_case_review(
+    session: AsyncSession, *, run_id: uuid.UUID, dataset_item_id: uuid.UUID
+) -> RagCaseReview | None:
+    return await session.scalar(
+        select(RagCaseReview).where(
+            RagCaseReview.run_id == run_id,
+            RagCaseReview.dataset_item_id == dataset_item_id,
+        )
+    )
+
+
+async def upsert_case_review(
+    session: AsyncSession,
+    *,
+    run_id: uuid.UUID,
+    dataset_item_id: uuid.UUID,
+    verdict: str,
+    root_cause: str | None,
+    human_score: float | None,
+    note: str | None,
+    reviewed_by: uuid.UUID,
+    reviewed_at: Any,
+    promoted_gap_id: uuid.UUID | None = None,
+) -> RagCaseReview:
+    """幂等写入或更新单条 Case 人工复核记录。"""
+    values: dict[str, Any] = {
+        "id": uuid.uuid4(),
+        "run_id": run_id,
+        "dataset_item_id": dataset_item_id,
+        "verdict": verdict,
+        "root_cause": root_cause,
+        "human_score": human_score,
+        "note": note,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": reviewed_at,
+        "created_at": reviewed_at,
+        "updated_at": reviewed_at,
+    }
+    if promoted_gap_id is not None:
+        values["promoted_gap_id"] = promoted_gap_id
+    set_fields: dict[str, Any] = {
+        "verdict": verdict,
+        "root_cause": root_cause,
+        "human_score": human_score,
+        "note": note,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": reviewed_at,
+        "updated_at": reviewed_at,
+    }
+    if promoted_gap_id is not None:
+        set_fields["promoted_gap_id"] = promoted_gap_id
+
+    stmt = (
+        pg_insert(RagCaseReview.__table__)  # type: ignore[arg-type]
+        .values(values)
+        .on_conflict_do_update(
+            index_elements=["run_id", "dataset_item_id"],
+            set_=set_fields,
+        )
+    )
+    await session.execute(stmt)
+    await session.flush()
+    review = await get_case_review(session, run_id=run_id, dataset_item_id=dataset_item_id)
+    assert review is not None
+    return review
+
+
 __all__ = [
     "RESULT_SORTABLE",
     "SORTABLE",
     "add_results_ignore_conflicts",
     "add_run",
     "find_owned_run_ids",
+    "get_case_review",
     "get_result_by_key",
     "get_run",
+    "list_case_reviews",
     "list_child_runs",
     "list_results",
     "list_runs",
@@ -311,4 +392,5 @@ __all__ = [
     "mark_stale_task_failed",
     "results_for_item",
     "results_for_run",
+    "upsert_case_review",
 ]

@@ -96,6 +96,9 @@ export function CreateRagEvaluationModal({
     'answer_correctness',
     'answer_relevancy',
   ])
+  const [faithfulnessThreshold, setFaithfulnessThreshold] = useState('0.85')
+  const [correctnessThreshold, setCorrectnessThreshold] = useState('0.80')
+  const [hitRateThreshold, setHitRateThreshold] = useState('0.85')
   const [submitError, setSubmitError] = useState('')
   const previousDatasetRef = useRef(initialDatasetId || '')
 
@@ -133,6 +136,9 @@ export function CreateRagEvaluationModal({
     setSystemPrompt('')
     setPrecisionMode('at_k')
     setSelectedJudgeMetrics(['faithfulness', 'answer_correctness', 'answer_relevancy'])
+    setFaithfulnessThreshold('0.85')
+    setCorrectnessThreshold('0.80')
+    setHitRateThreshold('0.85')
     setSubmitError('')
   }, [open])
 
@@ -221,6 +227,23 @@ export function CreateRagEvaluationModal({
       setSubmitError('生成温度需在 0.0–1.0 之间')
       return
     }
+    const parsedFaithfulnessThreshold = Number(faithfulnessThreshold)
+    const parsedCorrectnessThreshold = Number(correctnessThreshold)
+    const parsedHitRateThreshold = Number(hitRateThreshold)
+    if (
+      !Number.isFinite(parsedFaithfulnessThreshold) ||
+      parsedFaithfulnessThreshold < 0 ||
+      parsedFaithfulnessThreshold > 1 ||
+      !Number.isFinite(parsedCorrectnessThreshold) ||
+      parsedCorrectnessThreshold < 0 ||
+      parsedCorrectnessThreshold > 1 ||
+      !Number.isFinite(parsedHitRateThreshold) ||
+      parsedHitRateThreshold < 0 ||
+      parsedHitRateThreshold > 1
+    ) {
+      setSubmitError('验收门禁阈值需在 0.0–1.0 之间')
+      return
+    }
     if (mode === 'query' && selectedJudgeMetrics.length === 0) {
       setSubmitError('query 模式至少选择一个 Judge 指标')
       return
@@ -268,6 +291,11 @@ export function CreateRagEvaluationModal({
               judge_metrics: selectedJudgeMetrics,
             }
           : {}),
+        thresholds: {
+          faithfulness: parsedFaithfulnessThreshold,
+          answer_correctness: parsedCorrectnessThreshold,
+          hit_rate: parsedHitRateThreshold,
+        },
       })
       onCreated?.(created)
       onClose?.()
@@ -622,6 +650,62 @@ export function CreateRagEvaluationModal({
                     </div>
                   </div>
                 ) : null}
+              </div>
+
+              <div className="border-t border-gray-200 pt-3">
+                <span className="mb-1.5 block text-xs font-medium text-gray-700">
+                  验收门禁阈值（0.0–1.0，低于阈值记为 Badcase）
+                </span>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] text-gray-600"
+                      htmlFor="rag-threshold-faithfulness"
+                    >
+                      Faithfulness 阈值
+                    </label>
+                    <Input
+                      id="rag-threshold-faithfulness"
+                      type="number"
+                      step="0.05"
+                      value={faithfulnessThreshold}
+                      onChange={setFaithfulnessThreshold}
+                      placeholder="0.85"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] text-gray-600"
+                      htmlFor="rag-threshold-correctness"
+                    >
+                      Correctness 阈值
+                    </label>
+                    <Input
+                      id="rag-threshold-correctness"
+                      type="number"
+                      step="0.05"
+                      value={correctnessThreshold}
+                      onChange={setCorrectnessThreshold}
+                      placeholder="0.80"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] text-gray-600"
+                      htmlFor="rag-threshold-hit-rate"
+                    >
+                      Hit Rate 阈值
+                    </label>
+                    <Input
+                      id="rag-threshold-hit-rate"
+                      type="number"
+                      step="0.05"
+                      value={hitRateThreshold}
+                      onChange={setHitRateThreshold}
+                      placeholder="0.85"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           ) : null}

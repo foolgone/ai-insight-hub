@@ -8,6 +8,7 @@ export const ragEvaluationKeys = {
   detail: runId => ['rag-evaluations', 'detail', runId],
   results: (runId, params = {}) => ['rag-evaluations', 'results', runId, params],
   failures: (runId, params = {}) => ['rag-evaluations', 'failures', runId, params],
+  reviews: runId => ['rag-evaluations', 'reviews', runId],
   trace: traceId => ['rag-traces', traceId],
   datasets: (params = {}) => ['qa-datasets', 'list', params],
   versions: datasetId => ['qa-datasets', 'versions', datasetId],
@@ -168,5 +169,46 @@ export function useCancelRagEvaluation() {
   return useMutation({
     mutationFn: runId => ragApi.cancelRagEvaluation(runId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all }),
+  })
+}
+
+const EMPTY_CASE_REVIEWS = {
+  items: [],
+  summary: { total_reviewed: 0, passed: 0, failed: 0, pending: 0, by_root_cause: {} },
+}
+
+/** 查询某次评测下的 Case 人工复核记录与汇总。 */
+export function useRagCaseReviewsQuery(runId) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.reviews(runId),
+    queryFn: () =>
+      typeof ragApi.listRagCaseReviews === 'function'
+        ? ragApi.listRagCaseReviews(runId)
+        : Promise.resolve(EMPTY_CASE_REVIEWS),
+    enabled: Boolean(runId),
+  })
+}
+
+/** 保存单条 Case 的人工复核判定与归因。 */
+export function useUpsertRagCaseReview(runId) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ itemId, payload }) => ragApi.upsertRagCaseReview(runId, itemId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.reviews(runId) })
+      queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.detail(runId) })
+    },
+  })
+}
+
+/** 将 kb_gap 类型 Badcase 一键转为知识库缺口。 */
+export function usePromoteRagCaseToGap(runId) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ itemId, payload }) => ragApi.promoteRagCaseToGap(runId, itemId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.reviews(runId) })
+      queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.detail(runId) })
+    },
   })
 }

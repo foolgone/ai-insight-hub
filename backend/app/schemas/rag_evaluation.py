@@ -15,6 +15,15 @@ RetryScope = Literal["all", "failed_only"]
 RetrievalMode = Literal["hybrid", "vector", "keyword"]
 SynthesisMode = Literal["extractive", "llm"]
 PromptTemplate = Literal["strict_grounded", "concise_cs", "custom"]
+CaseVerdict = Literal["pending", "pass", "fail"]
+CaseRootCause = Literal[
+    "retrieval_miss",
+    "ranking_low",
+    "hallucination",
+    "kb_gap",
+    "judge_error",
+    "other",
+]
 
 RETRIEVAL_METRICS: tuple[str, ...] = (
     "hit_rate",
@@ -28,6 +37,17 @@ JUDGE_METRICS: tuple[str, ...] = (
     "answer_correctness",
     "answer_relevancy",
 )
+ALL_METRICS: frozenset[str] = frozenset((*RETRIEVAL_METRICS, *JUDGE_METRICS))
+DEFAULT_THRESHOLDS: dict[str, float] = {
+    "faithfulness": 0.85,
+    "answer_correctness": 0.80,
+    "answer_relevancy": 0.80,
+    "hit_rate": 0.85,
+    "mrr": 0.70,
+    "context_recall": 0.80,
+    "context_precision_at_k": 0.70,
+    "context_precision_ap_at_k": 0.70,
+}
 DEFAULT_RETRIEVAL_METRICS: tuple[str, ...] = (
     "hit_rate",
     "mrr",
@@ -75,6 +95,7 @@ class RagEvaluationCreate(BaseSchema):
     metrics: list[str] | None = None
     judge_metrics: list[str] | None = None
     judge_prompt_version: str | None = Field(default=None, max_length=20)
+    thresholds: dict[str, float] | None = None
     item_ids: list[uuid.UUID] | None = None
 
     @model_validator(mode="after")
@@ -89,6 +110,16 @@ class RagEvaluationCreate(BaseSchema):
             and not self.system_prompt
         ):
             raise ValueError("custom 模板必须提供 system_prompt")
+        if self.thresholds is not None:
+            cleaned_thresholds: dict[str, float] = {}
+            for key, value in self.thresholds.items():
+                if key not in ALL_METRICS:
+                    raise ValueError(f"未知门禁指标: {key}")
+                score = float(value)
+                if not 0.0 <= score <= 1.0:
+                    raise ValueError(f"门禁阈值需在 0.0–1.0 之间: {key}={score}")
+                cleaned_thresholds[key] = round(score, 4)
+            self.thresholds = cleaned_thresholds
 
         if self.execution_mode == "retrieve":
             if self.judge_metrics:
@@ -227,12 +258,69 @@ class RagEvaluationSummary(BaseSchema):
     groups: list[EvaluationSummaryGroup]
 
 
+class RagCaseReviewUpsert(BaseSchema):
+    """单条 Case 人工复核与 Badcase 归因请求。"""
+
+    verdict: CaseVerdict
+    root_cause: CaseRootCause | None = None
+    human_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class RagCaseReviewRead(BaseSchema):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    dataset_item_id: uuid.UUID
+    verdict: CaseVerdict
+    root_cause: CaseRootCause | None = None
+    human_score: float | None = None
+    note: str | None = None
+    promoted_gap_id: uuid.UUID | None = None
+    reviewed_by: uuid.UUID | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RagCaseReviewSummary(BaseSchema):
+    total_reviewed: int = 0
+    passed: int = 0
+    failed: int = 0
+    pending: int = 0
+    by_root_cause: dict[str, int] = Field(default_factory=dict)
+
+
+class RagCaseReviewListResponse(BaseSchema):
+    items: list[RagCaseReviewRead]
+    summary: RagCaseReviewSummary
+
+
+class RagPromoteGapRequest(BaseSchema):
+    datasource_id: uuid.UUID | None = None
+    priority: Literal["high", "medium", "low"] = "high"
+
+
+class RagPromoteGapResponse(BaseSchema):
+    gap_id: uuid.UUID
+    datasource_id: uuid.UUID
+    question: str
+    review: RagCaseReviewRead
+
+
 __all__ = [
+    "ALL_METRICS",
+    "CaseRootCause",
+    "CaseVerdict",
     "DEFAULT_RETRIEVAL_METRICS",
+    "DEFAULT_THRESHOLDS",
     "JUDGE_METRICS",
     "MAX_ITEMS",
     "RETRIEVAL_METRICS",
     "EvaluationSummaryGroup",
+    "RagCaseReviewListResponse",
+    "RagCaseReviewRead",
+    "RagCaseReviewSummary",
+    "RagCaseReviewUpsert",
     "RagEvaluationCreated",
     "MetricAggregate",
     "RagEvaluationCreate",
@@ -240,4 +328,6 @@ __all__ = [
     "RagEvaluationRunListItem",
     "RagEvaluationRunRead",
     "RagEvaluationSummary",
+    "RagPromoteGapRequest",
+    "RagPromoteGapResponse",
 ]

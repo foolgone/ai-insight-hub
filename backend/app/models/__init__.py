@@ -22,7 +22,7 @@ from app.models.llm_credential import UserLLMCredential
 from app.models.prompt import PromptUsageLog, PromptVersion, VersionRollbackLog
 from app.models.qa_dataset import QaDataset, QaDatasetItem, QaDatasetVersion
 from app.models.rag import RagTrace
-from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
+from app.models.rag_evaluation import RagCaseReview, RagEvaluationResult, RagEvaluationRun
 from app.models.report import Report
 from app.models.security import ApiKey, AuditLog, AuditOutbox, Webhook
 from app.models.task import Task
@@ -46,6 +46,7 @@ __all__ = [
     "QaDataset",
     "QaDatasetItem",
     "QaDatasetVersion",
+    "RagCaseReview",
     "RagEvaluationResult",
     "RagEvaluationRun",
     "RagTrace",

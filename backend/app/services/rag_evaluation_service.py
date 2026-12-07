@@ -23,12 +23,17 @@ from app.core.exceptions import (
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.models import (
+    DataSource,
+    KnowledgeGap,
     QaDatasetItem,
+    RagCaseReview,
     RagEvaluationResult,
     RagEvaluationRun,
     Task,
     User,
 )
+from app.repositories import datasource as datasource_repo
+from app.repositories import knowledge_gaps as knowledge_gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
 from app.schemas.agents.rag_judge import (
@@ -38,7 +43,12 @@ from app.schemas.agents.rag_judge import (
     judge_schema_version,
     metric_version_for_prompt,
 )
-from app.schemas.rag_evaluation import RagEvaluationCreate
+from app.schemas.rag_evaluation import (
+    DEFAULT_THRESHOLDS,
+    RagCaseReviewUpsert,
+    RagEvaluationCreate,
+    RagPromoteGapRequest,
+)
 
 RUN_PENDING = "pending"
 RUN_RUNNING = "running"
@@ -342,6 +352,16 @@ async def create_run(
             for metric in [*metrics, *judge_metrics, *derived_metrics]
         },
         "retrieval_config": retrieval_config,
+        "thresholds": {
+            metric: (
+                payload.thresholds[metric]
+                if payload.thresholds and metric in payload.thresholds
+                else DEFAULT_THRESHOLDS[metric]
+            )
+            for metric in [*metrics, *judge_metrics]
+            if (payload.thresholds and metric in payload.thresholds)
+            or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
+        },
         "tuning": {
             "top_k": payload.top_k,
             "precision_mode": payload.precision_mode,
@@ -672,9 +692,14 @@ def build_aggregate(
     total = run.total_items
     metrics = expected_metrics(run)
     prompt_version = judge_prompt_version_of(run)
+    thresholds: dict[str, float] = {
+        str(k): float(v) for k, v in ((run.config_snapshot or {}).get("thresholds") or {}).items()
+    }
     grouped: dict[str, list[RagEvaluationResult]] = defaultdict(list)
+    by_item: dict[uuid.UUID, list[RagEvaluationResult]] = defaultdict(list)
     for row in results:
         grouped[row.metric_name].append(row)
+        by_item[row.dataset_item_id].append(row)
 
     metrics_payload: dict[str, Any] = {}
     for metric in metrics:
@@ -703,6 +728,12 @@ def build_aggregate(
             "coverage": round(len(evaluated) / total, 4) if total else 0.0,
             "skip_reasons": dict(skip_reasons),
         }
+        if metric in thresholds:
+            threshold = thresholds[metric]
+            passed_count = sum(1 for row in evaluated if float(row.score or 0.0) >= threshold)
+            payload["threshold"] = threshold
+            payload["passed"] = passed_count
+            payload["pass_rate"] = round(passed_count / len(evaluated), 6) if evaluated else None
         if metric == "faithfulness":
             supported_count = sum(
                 int((row.details or {}).get("supported_count") or 0) for row in evaluated
@@ -728,6 +759,35 @@ def build_aggregate(
             )
         metrics_payload[metric] = payload
 
+    gate_payload: dict[str, Any] | None = None
+    if thresholds:
+        passed_cases = 0
+        failed_cases = 0
+        for item_rows in by_item.values():
+            thresholded = [r for r in item_rows if r.metric_name in thresholds]
+            if not thresholded:
+                continue
+            has_error = any(is_invalid_result(r) or is_execution_failed(r) for r in thresholded)
+            evaluated_rows = [
+                r for r in thresholded if r.status == "evaluated" and r.score is not None
+            ]
+            if has_error:
+                failed_cases += 1
+            elif evaluated_rows and all(
+                float(r.score or 0.0) >= thresholds[r.metric_name] for r in evaluated_rows
+            ):
+                passed_cases += 1
+            elif evaluated_rows:
+                failed_cases += 1
+        evaluated_cases = passed_cases + failed_cases
+        gate_payload = {
+            "thresholds": thresholds,
+            "passed_cases": passed_cases,
+            "failed_cases": failed_cases,
+            "evaluated_cases": evaluated_cases,
+            "pass_rate": round(passed_cases / evaluated_cases, 6) if evaluated_cases else None,
+        }
+
     evaluated_items = (
         run.evaluated_items
         if getattr(run, "evaluated_items", None) is not None
@@ -737,7 +797,7 @@ def build_aggregate(
     failed_items = getattr(run, "failed_items", 0) or 0
     skipped_items = getattr(run, "skipped_items", 0) or 0
     processed = evaluated_items + invalid_items + failed_items + skipped_items
-    return {
+    aggregate: dict[str, Any] = {
         "dataset_id": str(run.dataset_id) if run.dataset_id else None,
         "dataset_name": run.dataset_name,
         "dataset_version_id": str(run.dataset_version_id),
@@ -757,6 +817,9 @@ def build_aggregate(
         },
         "metrics": metrics_payload,
     }
+    if gate_payload is not None:
+        aggregate["gate"] = gate_payload
+    return aggregate
 
 
 async def finalize_run(
@@ -1018,6 +1081,123 @@ async def recover_stale_runs(session: AsyncSession, *, now: datetime | None = No
     return recovered
 
 
+# --------------------------------------------------------------------------- Case 人工复核 & 归因
+
+
+async def list_case_reviews(
+    session: AsyncSession, *, user: User, run_id: uuid.UUID
+) -> tuple[list[RagCaseReview], dict[str, Any]]:
+    await get_run(session, user=user, run_id=run_id)
+    reviews = await repo.list_case_reviews(session, run_id)
+    passed = sum(1 for row in reviews if row.verdict == "pass")
+    failed = sum(1 for row in reviews if row.verdict == "fail")
+    pending = sum(1 for row in reviews if row.verdict == "pending")
+    by_root_cause: Counter[str] = Counter(row.root_cause for row in reviews if row.root_cause)
+    summary = {
+        "total_reviewed": passed + failed,
+        "passed": passed,
+        "failed": failed,
+        "pending": pending,
+        "by_root_cause": dict(by_root_cause),
+    }
+    return reviews, summary
+
+
+async def upsert_case_review(
+    session: AsyncSession,
+    *,
+    user: User,
+    run_id: uuid.UUID,
+    item_id: uuid.UUID,
+    payload: RagCaseReviewUpsert,
+) -> RagCaseReview:
+    run = await get_run(session, user=user, run_id=run_id)
+    item = await qa_repo.get_item(session, item_id)
+    if item is None or item.version_id != run.dataset_version_id:
+        raise RagEvaluationNotFoundError(
+            "Case 条目不属于该评测 Run",
+            details={"run_id": str(run_id), "item_id": str(item_id)},
+        )
+    review = await repo.upsert_case_review(
+        session,
+        run_id=run.id,
+        dataset_item_id=item.id,
+        verdict=payload.verdict,
+        root_cause=payload.root_cause,
+        human_score=payload.human_score,
+        note=payload.note.strip() if payload.note else None,
+        reviewed_by=user.id,
+        reviewed_at=_now_naive(),
+    )
+    await session.flush()
+    return review
+
+
+async def promote_case_to_knowledge_gap(
+    session: AsyncSession,
+    *,
+    user: User,
+    run_id: uuid.UUID,
+    item_id: uuid.UUID,
+    payload: RagPromoteGapRequest,
+) -> tuple[KnowledgeGap, RagCaseReview]:
+    run = await get_run(session, user=user, run_id=run_id)
+    item = await qa_repo.get_item(session, item_id)
+    if item is None or item.version_id != run.dataset_version_id:
+        raise RagEvaluationNotFoundError(
+            "Case 条目不属于该评测 Run",
+            details={"run_id": str(run_id), "item_id": str(item_id)},
+        )
+
+    raw_ds = payload.datasource_id or (run.retrieval_config or {}).get("datasource_id")
+    datasource_id: uuid.UUID | None = uuid.UUID(str(raw_ds)) if raw_ds else None
+    if datasource_id is None:
+        datasource_id = await datasource_repo.find_preferred_kb_datasource_id(session, user=user)
+    if datasource_id is None:
+        datasource_id = await datasource_repo.find_latest_active_id(session, user=user)
+    if datasource_id is None:
+        raise RagEvaluationInvalidError(
+            "未找到可用的目标数据源，请先创建数据源或显式指定 datasource_id"
+        )
+
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise RagEvaluationNotFoundError(
+            "目标数据源不存在",
+            details={"datasource_id": str(datasource_id)},
+        )
+    assert_owner(datasource.user_id, user)
+
+    await knowledge_gaps_repo.upsert_many(
+        session,
+        datasource_id=datasource.id,
+        gaps=[{"question": item.query, "priority": payload.priority}],
+        task_id=run.task_id,
+    )
+    key = knowledge_gaps_repo.question_key(item.query)
+    gap = await knowledge_gaps_repo.get_by_datasource_and_key(session, datasource.id, key)
+    if gap is None:
+        raise RagEvaluationInvalidError("写入知识盲区台账失败")
+
+    existing = await repo.get_case_review(session, run_id=run.id, dataset_item_id=item.id)
+    verdict = existing.verdict if existing and existing.verdict != "pending" else "fail"
+    root_cause = (existing.root_cause if existing and existing.root_cause else None) or "kb_gap"
+    review = await repo.upsert_case_review(
+        session,
+        run_id=run.id,
+        dataset_item_id=item.id,
+        verdict=verdict,
+        root_cause=root_cause,
+        human_score=existing.human_score if existing else None,
+        note=existing.note if existing else None,
+        reviewed_by=user.id,
+        reviewed_at=_now_naive(),
+        promoted_gap_id=gap.id,
+    )
+    await session.flush()
+    return gap, review
+
+
 __all__ = [
     "RETRIEVAL_METRIC_VERSION",
     "RUN_CANCELLED",
@@ -1038,15 +1218,18 @@ __all__ = [
     "finalize_run",
     "get_run",
     "judge_prompt_version_of",
+    "list_case_reviews",
     "list_results",
     "list_runs",
     "metric_version_for",
     "now_naive",
     "precision_mode_of",
+    "promote_case_to_knowledge_gap",
     "recover_stale_runs",
     "retry_run",
     "select_items",
     "summary",
     "top_k_of",
     "update_task_progress",
+    "upsert_case_review",
 ]

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import {
   LuArrowLeft,
   LuArrowLeftRight,
+  LuClipboardCheck,
   LuFileText,
   LuRefreshCw,
   LuRotateCcw,
@@ -14,16 +15,20 @@ import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
 import { Popconfirm } from '../../components/Popconfirm'
+import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
+import { RagCaseQuickReviewModal } from '../../components/rag/RagCaseQuickReviewModal'
 import { usePermissions } from '../../hooks/usePermissions'
 import {
   useCancelRagEvaluation,
   useDatasetItemsQuery,
+  useRagCaseReviewsQuery,
   useRagEvaluationFailuresQuery,
   useRagEvaluationQuery,
   useRagEvaluationResultsQuery,
   useRetryRagEvaluation,
+  useUpsertRagCaseReview,
 } from '../../hooks/useRagEvaluations'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
@@ -31,6 +36,8 @@ import {
   canCancelRun,
   canRetryRun,
   caseKnownIssue,
+  caseVerdictMeta,
+  evaluateCaseGate,
   extractRunTuningParams,
   formatPercent,
   formatScore,
@@ -40,25 +47,52 @@ import {
   judgeMetricRows,
   metricLabel,
   metricShort,
+  resolveRunThresholds,
   resultStatusMeta,
   retrievalMetricRows,
+  ROOT_CAUSE_OPTIONS,
+  rootCauseLabel,
   runKnownIssues,
   runStatusMeta,
   shortId,
 } from '../../lib/ragEvaluation'
 
-function MetricCard({ row }) {
+const GATE_FILTER_OPTIONS = [
+  { label: '全部 Case', value: 'all' },
+  { label: '仅看 Badcase（未达门禁）', value: 'badcase' },
+  { label: '仅看达标 Case', value: 'passed' },
+]
+
+const VERDICT_FILTER_OPTIONS = [
+  { label: '全部复核状态', value: 'all' },
+  { label: '待复核', value: 'pending' },
+  { label: '确认 Badcase', value: 'fail' },
+  { label: '人工通过', value: 'pass' },
+]
+
+const ROOT_CAUSE_FILTER_OPTIONS = [{ label: '全部归因标签', value: 'all' }, ...ROOT_CAUSE_OPTIONS]
+
+function MetricCard({ row, threshold }) {
+  const hasThreshold = typeof threshold === 'number' && Number.isFinite(threshold)
+  const metThreshold = hasThreshold && row.mean !== null ? row.mean >= threshold : null
   return (
     <div className="rounded-md border border-gray-200 bg-white p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
           {row.short} / {row.label}
         </p>
-        {row.invalid > 0 ? (
-          <Badge variant="warning" size="sm">
-            invalid {row.invalid}
-          </Badge>
-        ) : null}
+        <div className="flex items-center gap-1">
+          {metThreshold !== null ? (
+            <Badge variant={metThreshold ? 'success' : 'error'} size="sm">
+              {metThreshold ? '达标' : '未达标'} ≥ {formatScore(threshold, 2)}
+            </Badge>
+          ) : null}
+          {row.invalid > 0 ? (
+            <Badge variant="warning" size="sm">
+              invalid {row.invalid}
+            </Badge>
+          ) : null}
+        </div>
       </div>
       <p className="mt-2 text-3xl font-bold text-gray-900">{formatScore(row.mean, 3)}</p>
       <p className="mt-1 text-xs text-gray-500">
@@ -78,6 +112,10 @@ export default function RagEvaluationDetail() {
   const [actionNotice, setActionNotice] = useState('')
   const [retryRunId, setRetryRunId] = useState('')
   const [actionError, setActionError] = useState('')
+  const [gateFilter, setGateFilter] = useState('all')
+  const [verdictFilter, setVerdictFilter] = useState('all')
+  const [rootCauseFilter, setRootCauseFilter] = useState('all')
+  const [quickReviewOpen, setQuickReviewOpen] = useState(false)
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
   const retryMutation = useRetryRagEvaluation()
@@ -85,6 +123,8 @@ export default function RagEvaluationDetail() {
 
   const resultsQuery = useRagEvaluationResultsQuery(runId, { limit: 100 })
   const failuresQuery = useRagEvaluationFailuresQuery(runId, { limit: 100 })
+  const reviewsQuery = useRagCaseReviewsQuery(runId)
+  const upsertReviewMutation = useUpsertRagCaseReview(runId)
   const itemsQuery = useDatasetItemsQuery(run?.dataset_id, run?.dataset_version_id, {
     enabled: Boolean(run?.dataset_id && run?.dataset_version_id),
   })
@@ -95,10 +135,75 @@ export default function RagEvaluationDetail() {
     return map
   }, [itemsQuery.data])
 
+  const reviewMap = useMemo(() => {
+    const map = new Map()
+    for (const review of reviewsQuery.data?.items || []) map.set(review.dataset_item_id, review)
+    return map
+  }, [reviewsQuery.data])
+
+  const thresholds = useMemo(() => resolveRunThresholds(run), [run])
+
   const cases = useMemo(
     () => groupResultsByItem(resultsQuery.data?.items || []),
     [resultsQuery.data]
   )
+
+  const enrichedCases = useMemo(
+    () =>
+      cases.map(row => ({
+        ...row,
+        gate: evaluateCaseGate(row, thresholds),
+        review: reviewMap.get(row.itemId) || null,
+      })),
+    [cases, reviewMap, thresholds]
+  )
+
+  const filteredCases = useMemo(
+    () =>
+      enrichedCases.filter(row => {
+        if (gateFilter === 'badcase' && !row.gate.isBadcase) return false
+        if (gateFilter === 'passed' && row.gate.passed !== true) return false
+        const verdict = row.review?.verdict || 'pending'
+        if (verdictFilter !== 'all' && verdict !== verdictFilter) return false
+        if (rootCauseFilter !== 'all' && row.review?.root_cause !== rootCauseFilter) return false
+        return true
+      }),
+    [enrichedCases, gateFilter, rootCauseFilter, verdictFilter]
+  )
+
+  const quickReviewCases = useMemo(() => {
+    if (gateFilter !== 'all' || verdictFilter !== 'all' || rootCauseFilter !== 'all') {
+      return filteredCases
+    }
+    const badcases = enrichedCases.filter(row => row.gate.isBadcase)
+    return badcases.length > 0 ? badcases : enrichedCases
+  }, [enrichedCases, filteredCases, gateFilter, rootCauseFilter, verdictFilter])
+
+  const gateStats = useMemo(() => {
+    const serverGate = run?.aggregate?.gate
+    const passedLocal = enrichedCases.filter(row => row.gate.passed === true).length
+    const badcaseLocal = enrichedCases.filter(row => row.gate.isBadcase).length
+    const evaluatedLocal = passedLocal + badcaseLocal
+    const passedCases = serverGate?.passed_cases ?? passedLocal
+    const failedCases = serverGate?.failed_cases ?? badcaseLocal
+    const evaluatedCases = serverGate?.evaluated_cases ?? evaluatedLocal
+    const passRate =
+      serverGate?.pass_rate ?? (evaluatedCases > 0 ? passedCases / evaluatedCases : null)
+    return {
+      passedCases,
+      failedCases,
+      evaluatedCases,
+      passRate,
+    }
+  }, [enrichedCases, run?.aggregate?.gate])
+
+  const reviewSummary = reviewsQuery.data?.summary || {
+    total_reviewed: 0,
+    passed: 0,
+    failed: 0,
+    pending: 0,
+    by_root_cause: {},
+  }
   const metricRows = judgeMetricRows(run?.aggregate)
   const retrievalRows = retrievalMetricRows(run?.aggregate)
   const tuningParams = extractRunTuningParams(run)
@@ -187,6 +292,47 @@ export default function RagEvaluationDetail() {
         )
       },
     })),
+    {
+      key: 'gate_review',
+      title: '门禁 / 复核',
+      render: (_, record) => {
+        const verdictMeta = record.review ? caseVerdictMeta(record.review.verdict) : null
+        return (
+          <div className="space-y-1">
+            {record.gate.isBadcase ? (
+              <Badge variant="error" size="sm">
+                未达门禁
+              </Badge>
+            ) : record.gate.passed === true ? (
+              <Badge variant="success" size="sm">
+                达标
+              </Badge>
+            ) : (
+              <Badge variant="default" size="sm">
+                待评分
+              </Badge>
+            )}
+            {verdictMeta && record.review.verdict !== 'pending' ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <Badge variant={verdictMeta.variant} size="sm">
+                  {verdictMeta.label}
+                </Badge>
+                {record.review.root_cause ? (
+                  <span className="text-[11px] text-gray-600">
+                    {rootCauseLabel(record.review.root_cause)}
+                  </span>
+                ) : null}
+                {record.review.promoted_gap_id ? (
+                  <Badge variant="info" size="sm">
+                    已转缺口
+                  </Badge>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        )
+      },
+    },
     {
       key: 'issue',
       title: 'invalid / 失败原因',
@@ -315,6 +461,7 @@ export default function RagEvaluationDetail() {
                 runQuery.refetch()
                 resultsQuery.refetch()
                 failuresQuery.refetch()
+                reviewsQuery.refetch()
               }}
             >
               刷新
@@ -396,7 +543,7 @@ export default function RagEvaluationDetail() {
           <h2 className="text-sm font-semibold text-gray-700">检索层指标</h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {retrievalRows.map(row => (
-              <MetricCard key={row.name} row={row} />
+              <MetricCard key={row.name} row={row} threshold={thresholds?.[row.name]} />
             ))}
           </div>
         </div>
@@ -409,11 +556,46 @@ export default function RagEvaluationDetail() {
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {metricRows.map(row => (
-              <MetricCard key={row.name} row={row} />
+              <MetricCard key={row.name} row={row} threshold={thresholds?.[row.name]} />
             ))}
           </div>
         </div>
       ) : null}
+
+      <div className="rounded-md border border-gray-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">验收门禁与 Badcase 归因</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              门禁通过率 {formatPercent(gateStats.passRate)} · 达标 {gateStats.passedCases} 条 ·
+              未达门禁 {gateStats.failedCases} 条 · 已人工复核 {reviewSummary.total_reviewed} 条
+              （确认 Badcase {reviewSummary.failed} / 人工通过 {reviewSummary.passed}）
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={quickReviewCases.length === 0}
+            icon={<LuClipboardCheck className="h-4 w-4" />}
+            onClick={() => setQuickReviewOpen(true)}
+          >
+            Badcase 连续快筛
+          </Button>
+        </div>
+        {Object.keys(reviewSummary.by_root_cause || {}).length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {Object.entries(reviewSummary.by_root_cause).map(([cause, count]) => (
+              <span
+                key={cause}
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-xs text-gray-700"
+              >
+                <span>{rootCauseLabel(cause)}</span>
+                <span className="font-mono font-semibold text-gray-900">{count}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       <div className="rounded-md border border-gray-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-gray-900">样本进度</h2>
@@ -459,30 +641,60 @@ export default function RagEvaluationDetail() {
       </div>
 
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">Case 列表</h2>
-          <p className="text-xs text-gray-500">
-            最多展示最近 100 条结果；F/C/R 逐条保留 status 与 invalid 原因。
-          </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Case 列表</h2>
+            <p className="text-xs text-gray-500">
+              最多展示最近 100 条结果；F/C/R 逐条保留 status 与 invalid 原因。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-44">
+              <Select
+                options={GATE_FILTER_OPTIONS}
+                value={gateFilter}
+                onChange={setGateFilter}
+                ariaLabel="按门禁筛选 Case"
+              />
+            </div>
+            <div className="w-36">
+              <Select
+                options={VERDICT_FILTER_OPTIONS}
+                value={verdictFilter}
+                onChange={setVerdictFilter}
+                ariaLabel="按复核状态筛选 Case"
+              />
+            </div>
+            <div className="w-44">
+              <Select
+                options={ROOT_CAUSE_FILTER_OPTIONS}
+                value={rootCauseFilter}
+                onChange={setRootCauseFilter}
+                ariaLabel="按归因筛选 Case"
+              />
+            </div>
+          </div>
         </div>
         <AsyncState
           loading={resultsQuery.isLoading}
           error={resultsQuery.isError ? resultsQuery.error : null}
           onRetry={() => resultsQuery.refetch()}
         >
-          {cases.length === 0 ? (
+          {filteredCases.length === 0 ? (
             <Empty
-              title="还没有 Case 结果"
+              title={cases.length === 0 ? '还没有 Case 结果' : '当前筛选下没有匹配的 Case'}
               description={
-                run.status === 'running' || run.status === 'queued'
-                  ? '评测仍在运行，稍后会逐步出现结果。'
-                  : '本次 Run 没有产生可展示的结果。'
+                cases.length === 0
+                  ? run.status === 'running' || run.status === 'queued'
+                    ? '评测仍在运行，稍后会逐步出现结果。'
+                    : '本次 Run 没有产生可展示的结果。'
+                  : '请调整门禁或人工复核筛选条件。'
               }
             />
           ) : (
             <Table
               columns={caseColumns}
-              dataSource={cases}
+              dataSource={filteredCases}
               rowKey="itemId"
               caption="RAG 评测 Case 列表"
             />
@@ -511,6 +723,21 @@ export default function RagEvaluationDetail() {
           )}
         </AsyncState>
       </div>
+
+      <RagCaseQuickReviewModal
+        open={quickReviewOpen}
+        onClose={() => setQuickReviewOpen(false)}
+        runId={run.id}
+        cases={quickReviewCases}
+        itemMap={itemMap}
+        reviewMap={reviewMap}
+        thresholds={thresholds}
+        canWrite={canWrite}
+        submitting={upsertReviewMutation.isPending}
+        onSubmitReview={async (itemId, payload) => {
+          await upsertReviewMutation.mutateAsync({ itemId, payload })
+        }}
+      />
     </section>
   )
 }

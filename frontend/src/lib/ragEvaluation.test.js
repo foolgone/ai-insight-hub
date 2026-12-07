@@ -5,9 +5,12 @@ import {
   caseDiffMeta,
   caseKnownIssue,
   caseScore,
+  caseVerdictMeta,
   claimSupportMeta,
   classifyCaseDiff,
   countCaseDiff,
+  DEFAULT_GATE_THRESHOLDS,
+  evaluateCaseGate,
   extractRunTuningParams,
   metricComparisonRows,
   claimsOf,
@@ -22,8 +25,11 @@ import {
   metricMean,
   metricShort,
   quotesOf,
+  resolveRunThresholds,
   resultStatusMeta,
   retrievalMetricRows,
+  ROOT_CAUSE_OPTIONS,
+  rootCauseLabel,
   runKnownIssues,
   runStatusMeta,
   shortId,
@@ -300,5 +306,70 @@ describe('Phase 1 retrieval metrics and tuning snapshot helpers', () => {
     expect(byKey.synthesis_mode).toBe('LLM 基于上下文生成')
     expect(byKey.temperature).toBe('0.20')
     expect(byKey.prompt_template).toBe('简明专业客服风格')
+  })
+})
+
+describe('Phase 2 gate thresholds and review helpers', () => {
+  it('resolveRunThresholds 优先使用 Run 快照与 gate 阈值并回退默认值', () => {
+    const resolved = resolveRunThresholds({
+      config_snapshot: { thresholds: { faithfulness: 0.9 } },
+      aggregate: { gate: { thresholds: { hit_rate: 0.75 } } },
+    })
+    expect(resolved.faithfulness).toBe(0.9)
+    expect(resolved.hit_rate).toBe(0.75)
+    expect(resolved.answer_correctness).toBe(DEFAULT_GATE_THRESHOLDS.answer_correctness)
+  })
+
+  it('evaluateCaseGate 识别全部达标、低于阈值、invalid 与待评分', () => {
+    const thresholds = { faithfulness: 0.85, hit_rate: 0.8 }
+    expect(
+      evaluateCaseGate(
+        {
+          metrics: {
+            faithfulness: { status: 'evaluated', score: 0.9 },
+            hit_rate: { status: 'evaluated', score: 0.8 },
+          },
+        },
+        thresholds
+      )
+    ).toMatchObject({ passed: true, isBadcase: false, checkedCount: 2, failedMetrics: [] })
+
+    expect(
+      evaluateCaseGate(
+        {
+          metrics: {
+            faithfulness: { status: 'evaluated', score: 0.6 },
+            hit_rate: { status: 'evaluated', score: 0.9 },
+          },
+        },
+        thresholds
+      )
+    ).toMatchObject({
+      passed: false,
+      isBadcase: true,
+      failedMetrics: [{ metric: 'faithfulness', score: 0.6, threshold: 0.85, status: 'evaluated' }],
+    })
+
+    expect(
+      evaluateCaseGate(
+        { metrics: { faithfulness: { status: 'invalid', score: null } } },
+        thresholds
+      )
+    ).toMatchObject({ passed: false, isBadcase: true })
+
+    expect(
+      evaluateCaseGate(
+        { metrics: { faithfulness: { status: 'skipped', score: null } } },
+        thresholds
+      )
+    ).toMatchObject({ passed: null, isBadcase: false, checkedCount: 0 })
+  })
+
+  it('rootCauseLabel 与 caseVerdictMeta 返回中文标签与徽章状态', () => {
+    expect(ROOT_CAUSE_OPTIONS.length).toBeGreaterThanOrEqual(6)
+    expect(rootCauseLabel('kb_gap')).toBe('知识库缺口')
+    expect(rootCauseLabel(null)).toBe('—')
+    expect(caseVerdictMeta('fail')).toEqual({ label: '确认 Badcase', variant: 'error' })
+    expect(caseVerdictMeta('unknown')).toEqual({ label: '待复核', variant: 'default' })
   })
 })

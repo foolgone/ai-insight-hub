@@ -546,3 +546,92 @@ export function isSameConfigComparison(base, target) {
   if (left.topK === null || right.topK === null) return true
   return left.topK === right.topK
 }
+
+export const DEFAULT_GATE_THRESHOLDS = {
+  faithfulness: 0.85,
+  answer_correctness: 0.8,
+  answer_relevancy: 0.8,
+  hit_rate: 0.85,
+  mrr: 0.7,
+  context_recall: 0.8,
+  context_precision_at_k: 0.7,
+  context_precision_ap_at_k: 0.7,
+}
+
+export const ROOT_CAUSE_OPTIONS = [
+  { value: 'retrieval_miss', label: '检索未召回' },
+  { value: 'ranking_low', label: '召回排序靠后' },
+  { value: 'hallucination', label: '模型幻觉 / 未忠实引用' },
+  { value: 'kb_gap', label: '知识库缺口' },
+  { value: 'judge_error', label: 'Judge 误判' },
+  { value: 'other', label: '其他原因' },
+]
+
+export function rootCauseLabel(code) {
+  if (!code) return '—'
+  return ROOT_CAUSE_OPTIONS.find(option => option.value === code)?.label || code
+}
+
+export const CASE_VERDICT_META = {
+  pending: { label: '待复核', variant: 'default' },
+  pass: { label: '人工通过', variant: 'success' },
+  fail: { label: '确认 Badcase', variant: 'error' },
+}
+
+export function caseVerdictMeta(verdict) {
+  return CASE_VERDICT_META[verdict] || CASE_VERDICT_META.pending
+}
+
+/** 解析 Run 的验收门禁阈值（aggregate.gate.thresholds / config_snapshot.thresholds > 默认值）。 */
+export function resolveRunThresholds(run) {
+  const fromGate = run?.aggregate?.gate?.thresholds
+  const fromSnapshot = run?.config_snapshot?.thresholds
+  const merged = { ...DEFAULT_GATE_THRESHOLDS }
+  for (const source of [fromGate, fromSnapshot]) {
+    if (!source || typeof source !== 'object') continue
+    for (const [metric, value] of Object.entries(source)) {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        merged[metric] = value
+      }
+    }
+  }
+  return merged
+}
+
+/** 判断单条 Case 是否通过当前阈值门禁，并返回不达标指标明细。 */
+export function evaluateCaseGate(caseRow, thresholds = DEFAULT_GATE_THRESHOLDS) {
+  const metrics = caseRow?.metrics || {}
+  const activeThresholds = thresholds || DEFAULT_GATE_THRESHOLDS
+  const failedMetrics = []
+  let checkedCount = 0
+  let hasError = false
+
+  for (const [metric, threshold] of Object.entries(activeThresholds)) {
+    const entry = metrics[metric]
+    if (!entry || typeof threshold !== 'number' || !Number.isFinite(threshold)) continue
+    if (entry.status === 'invalid' || entry.status === 'failed') {
+      hasError = true
+      failedMetrics.push({ metric, score: entry.score ?? null, threshold, status: entry.status })
+      continue
+    }
+    if (
+      entry.status === 'evaluated' &&
+      typeof entry.score === 'number' &&
+      Number.isFinite(entry.score)
+    ) {
+      checkedCount += 1
+      if (entry.score < threshold) {
+        failedMetrics.push({ metric, score: entry.score, threshold, status: entry.status })
+      }
+    }
+  }
+
+  const isBadcase = hasError || failedMetrics.length > 0
+  const passed = hasError ? false : checkedCount === 0 ? null : failedMetrics.length === 0
+  return {
+    passed,
+    isBadcase,
+    checkedCount,
+    failedMetrics,
+  }
+}

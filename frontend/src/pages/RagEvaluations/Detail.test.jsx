@@ -9,9 +9,11 @@ import {
   cancelRagEvaluation,
   getRagEvaluation,
   listDatasetItems,
+  listRagCaseReviews,
   listRagEvaluationFailures,
   listRagEvaluationResults,
   retryRagEvaluation,
+  upsertRagCaseReview,
 } from '../../api/ragEvaluations'
 
 vi.mock('../../api/ragEvaluations', () => ({
@@ -19,6 +21,8 @@ vi.mock('../../api/ragEvaluations', () => ({
   listRagEvaluationResults: vi.fn(),
   listRagEvaluationFailures: vi.fn(),
   listDatasetItems: vi.fn(),
+  listRagCaseReviews: vi.fn(),
+  upsertRagCaseReview: vi.fn(),
   retryRagEvaluation: vi.fn(),
   cancelRagEvaluation: vi.fn(),
 }))
@@ -133,6 +137,16 @@ describe('RagEvaluationDetail', () => {
     listRagEvaluationResults.mockResolvedValue({ items: RESULTS })
     listRagEvaluationFailures.mockResolvedValue({ items: FAILURES })
     listDatasetItems.mockResolvedValue({ items: ITEMS })
+    listRagCaseReviews.mockResolvedValue({
+      items: [],
+      summary: { total_reviewed: 0, passed: 0, failed: 0, pending: 0, by_root_cause: {} },
+    })
+    upsertRagCaseReview.mockResolvedValue({
+      id: 'rev-1',
+      dataset_item_id: 'item-1',
+      verdict: 'fail',
+      root_cause: 'kb_gap',
+    })
   })
 
   afterEach(() => {
@@ -215,5 +229,27 @@ describe('RagEvaluationDetail', () => {
 
     await waitFor(() => expect(cancelRagEvaluation).toHaveBeenCalledWith('run-1'))
     expect(await screen.findByRole('status')).toHaveTextContent('已取消')
+  })
+
+  it('展示门禁汇总、支持按门禁筛选并打开 Badcase 连续快筛', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('验收门禁与 Badcase 归因')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: '按门禁筛选 Case' }))
+    await user.click(screen.getByRole('option', { name: '仅看 Badcase（未达门禁）' }))
+    expect(screen.getByText('Q02')).toBeInTheDocument()
+    expect(screen.queryByText('Q01')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Badcase 连续快筛' }))
+    expect(await screen.findByText(/Badcase 连续快筛（1 \//)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '确认 Badcase (F)' }))
+    await waitFor(() =>
+      expect(upsertRagCaseReview).toHaveBeenCalledWith('run-1', 'item-2', {
+        verdict: 'fail',
+        root_cause: 'other',
+        note: null,
+      })
+    )
   })
 })
