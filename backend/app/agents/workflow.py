@@ -9,7 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+import time
 from typing import Any
+import uuid
+
+from app.core.tracing import (
+    current_trace_context,
+    new_span_id,
+    now_utc_naive,
+    record_workflow_span,
+    trace_scope,
+)
 
 StepFunc = Callable[["WorkflowState"], Awaitable[dict[str, Any] | None]]
 REVIEW_THRESHOLD = 70.0
@@ -54,16 +64,33 @@ class WorkflowOrchestrator:
 
     async def run(self, datasource_id: str, raw_data: str) -> WorkflowState:
         state = WorkflowState(datasource_id=datasource_id, raw_data=raw_data)
-        if not await self._run("clean", state):
-            state.status = "failed"
-            return state
-        await self._run("evaluate", state)
-        if needs_manual_review(state.evaluation_results):
-            state.manual_review_required = True
-            state.status = "awaiting_review"
-            state.steps.append("manual_review")
-            return state
-        return await self._continue(state)
+        ctx = current_trace_context()
+        trace_id = ctx.trace_id if ctx else uuid.uuid4()
+        root_id, started_at, started = new_span_id(), now_utc_naive(), time.perf_counter()
+        with trace_scope(trace_id=trace_id, span_id=root_id):
+            if not await self._run("clean", state):
+                state.status = "failed"
+            else:
+                await self._run("evaluate", state)
+                if needs_manual_review(state.evaluation_results):
+                    state.manual_review_required = True
+                    state.status = "awaiting_review"
+                    state.steps.append("manual_review")
+                else:
+                    state = await self._continue(state)
+        await record_workflow_span(
+            ctx=ctx,
+            trace_id=trace_id,
+            span_id=root_id,
+            parent_span_id=ctx.parent_span_id if ctx else None,
+            span_kind="workflow",
+            name="workflow.run",
+            started_at=started_at,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            status="error" if state.status == "failed" else "ok",
+            attributes={"workflow.status": state.status, "workflow.steps": state.steps},
+        )
+        return state
 
     async def resume(self, state: WorkflowState, *, approved: bool = True) -> WorkflowState:
         if state.status != "awaiting_review":
@@ -85,12 +112,33 @@ class WorkflowOrchestrator:
 
     async def _run(self, name: str, state: WorkflowState) -> bool:
         state.steps.append(name)
+        ctx = current_trace_context()
+        step_id, started_at, started = new_span_id(), now_utc_naive(), time.perf_counter()
+        ok, err_type, err_msg = False, None, None
         try:
-            state.apply(await self._steps[name](state))
+            with trace_scope(trace_id=ctx.trace_id if ctx else None, span_id=step_id):
+                state.apply(await self._steps[name](state))
+            ok = True
             return True
         except Exception as exc:  # noqa: BLE001 - 单步失败不中断
+            err_type, err_msg = type(exc).__name__, str(exc)
             state.errors.append(f"{name}: {exc}")
             return False
+        finally:
+            if ctx is not None:
+                await record_workflow_span(
+                    ctx=ctx,
+                    trace_id=ctx.trace_id,
+                    span_id=step_id,
+                    parent_span_id=ctx.parent_span_id,
+                    span_kind="tool",
+                    name=f"workflow.step.{name}",
+                    started_at=started_at,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    status="ok" if ok else "error",
+                    error_type=err_type,
+                    error_message=err_msg,
+                )
 
 
 __all__ = [

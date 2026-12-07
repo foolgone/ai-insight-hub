@@ -190,13 +190,23 @@ export default function RagEvaluationCaseDetail() {
           <LuArrowLeft className="h-4 w-4" aria-hidden="true" />
           返回 Run 详情
         </Link>
-        <div className="mt-2">
-          <h1 className="text-2xl font-bold text-gray-900 lg:text-3xl">Case 详情</h1>
-          <p className="mt-1 text-xs text-gray-500">
-            Run {shortId(runId)} · item {shortId(itemId)} ·{' '}
-            {item?.item_key ? `${item.item_key} · ` : ''}
-            {item?.category || '未分类'}
-          </p>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900 lg:text-3xl">Case 详情</h1>
+            <p className="mt-1 text-xs text-gray-500">
+              Run {shortId(runId)} · item {shortId(itemId)} ·{' '}
+              {item?.item_key ? `${item.item_key} · ` : ''}
+              {item?.category || '未分类'}
+            </p>
+          </div>
+          {traceId ? (
+            <Link
+              to={`/observability?rag_trace_id=${traceId}`}
+              className="inline-flex h-9 items-center rounded border border-gray-300 bg-white px-3 text-xs font-medium text-primary-600 transition-colors hover:bg-gray-50"
+            >
+              查看链路 Trace
+            </Link>
+          ) : null}
         </div>
       </div>
 

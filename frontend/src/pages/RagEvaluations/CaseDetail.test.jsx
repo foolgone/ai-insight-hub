@@ -171,6 +171,10 @@ describe('RagEvaluationCaseDetail', () => {
     expect(screen.queryByText('contradictory')).not.toBeInTheDocument()
     expect((await screen.findAllByText(/输出契约不合法/)).length).toBeGreaterThan(0)
     expect(await screen.findByText(/展开原始输出/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看链路 Trace' })).toHaveAttribute(
+      'href',
+      '/observability?rag_trace_id=trace-1'
+    )
   })
 
   it('没有结果时给出提示', async () => {

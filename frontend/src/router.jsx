@@ -15,6 +15,7 @@ import {
   KnowledgeBase,
   Login,
   NotFound,
+  Observability,
   QualityAssessment,
   QualityAssessmentDetail,
   QaDatasets,
@@ -62,6 +63,7 @@ export function AppRoutes() {
               element={<RagEvaluationCaseDetail />}
             />
             <Route path="knowledge-base" element={<KnowledgeBase />} />
+            <Route path="observability" element={<Observability />} />
             <Route path="reports" element={<Reports />} />
             <Route path="audit-logs" element={<AuditLogs />} />
             <Route path="settings" element={<Settings />} />

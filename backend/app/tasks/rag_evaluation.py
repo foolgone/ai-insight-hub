@@ -16,8 +16,10 @@ from app.core.async_task import run_task
 )
 def rag_evaluation(run_id: str) -> dict[str, Any]:
     """执行一次评测 Run（幂等：重复投递由 advisory lock + 唯一键兜底）。"""
+    from app.composition.tracing import configure_tracing
     from app.services.rag_evaluation_runner import run_rag_evaluation
 
+    configure_tracing()
     return run_task(run_rag_evaluation(run_id))
 
 
