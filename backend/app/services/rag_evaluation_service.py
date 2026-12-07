@@ -1156,9 +1156,7 @@ async def promote_case_to_knowledge_gap(
     if datasource_id is None:
         datasource_id = await datasource_repo.find_latest_active_id(session, user=user)
     if datasource_id is None:
-        raise RagEvaluationInvalidError(
-            "未找到可用的目标数据源，请先创建数据源或显式指定 datasource_id"
-        )
+        raise RagEvaluationInvalidError("未找到可用的目标数据源，请先创建数据源或显式指定 datasource_id")
 
     datasource = await session.get(DataSource, datasource_id)
     if datasource is None or datasource.deleted_at is not None:

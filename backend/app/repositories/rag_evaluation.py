@@ -302,6 +302,7 @@ async def list_case_reviews(session: AsyncSession, run_id: uuid.UUID) -> list[Ra
         select(RagCaseReview)
         .where(RagCaseReview.run_id == run_id)
         .order_by(RagCaseReview.updated_at.desc())
+        .execution_options(populate_existing=True)
     )
     return list(rows.scalars().all())
 
@@ -310,10 +311,12 @@ async def get_case_review(
     session: AsyncSession, *, run_id: uuid.UUID, dataset_item_id: uuid.UUID
 ) -> RagCaseReview | None:
     return await session.scalar(
-        select(RagCaseReview).where(
+        select(RagCaseReview)
+        .where(
             RagCaseReview.run_id == run_id,
             RagCaseReview.dataset_item_id == dataset_item_id,
         )
+        .execution_options(populate_existing=True)
     )
 
 
