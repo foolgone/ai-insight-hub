@@ -236,11 +236,66 @@ def trace_scope(
         _TRACE_CTX.reset(token)
 
 
+async def emit_span_safe(span: SpanData) -> None:
+    """安全调用默认 Recorder 记录单条 Span（无 Recorder 或失败时静默返回）。"""
+    recorder = get_default_span_recorder()
+    if recorder is None:
+        return
+    try:
+        await recorder.record_span(span)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def record_workflow_span(
+    *,
+    ctx: TraceContext | None,
+    trace_id: uuid.UUID,
+    span_id: str,
+    parent_span_id: str | None,
+    span_kind: str,
+    name: str,
+    started_at: datetime,
+    duration_ms: int,
+    status: str = "ok",
+    attributes: dict[str, Any] | None = None,
+    error_type: str | None = None,
+    error_message: str | None = None,
+) -> None:
+    """工作流/步骤轻量埋点辅助（保持 workflow.py 精简）。"""
+    if get_default_span_recorder() is None:
+        return
+    await emit_span_safe(
+        SpanData(
+            trace_id=trace_id,
+            span_id=span_id,
+            parent_span_id=parent_span_id,
+            task_id=ctx.task_id if ctx else None,
+            user_id=ctx.user_id if ctx else None,
+            span_kind=span_kind,
+            name=name,
+            agent_name="workflow",
+            status=status,
+            started_at=started_at,
+            ended_at=now_utc_naive(),
+            duration_ms=max(int(duration_ms), 0),
+            attributes=attributes or {},
+            error_type=error_type,
+            error_message=redact_sensitive(error_message)[:2000] if error_message else None,
+        )
+    )
+
+
 __all__ = [
     "SpanData",
     "TraceContext",
     "current_trace_context",
+    "emit_span_safe",
     "get_default_span_recorder",
+    "new_span_id",
+    "now_utc_naive",
+    "prepare_payload",
+    "record_workflow_span",
     "new_span_id",
     "now_utc_naive",
     "prepare_payload",

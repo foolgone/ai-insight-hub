@@ -29,6 +29,7 @@ READ_ROLES = ("admin", "user", "viewer")
 @router.get(
     "/overview",
     response_model=ObservabilityOverviewRead,
+    response_model_by_alias=False,
     summary="Agent 监控概览（成功率/P50-P95/Token/成本）",
 )
 async def get_observability_overview(
@@ -52,6 +53,7 @@ async def get_observability_overview(
 @router.get(
     "/traces",
     response_model=Page[TraceListItem],
+    response_model_by_alias=False,
     summary="两阶段分页检索链路 Trace 列表",
 )
 async def list_observability_traces(
@@ -88,6 +90,7 @@ async def list_observability_traces(
 @router.get(
     "/traces/{trace_id}",
     response_model=TraceDetailRead,
+    response_model_by_alias=False,
     summary="获取单条 Trace 完整 Span 树详情",
 )
 async def get_observability_trace_detail(
