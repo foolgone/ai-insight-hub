@@ -197,4 +197,58 @@ class RagEvaluationResult(Base):
     )
 
 
-__all__ = ["RagEvaluationResult", "RagEvaluationRun"]
+class RagCaseReview(Base):
+    """RAG 评测单条 Case 人工复核与 Badcase 归因（Phase 2）。"""
+
+    __tablename__ = "rag_case_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "verdict IN ('pending', 'pass', 'fail')", name="rag_case_review_verdict_valid"
+        ),
+        CheckConstraint(
+            "root_cause IS NULL OR root_cause IN "
+            "('retrieval_miss', 'ranking_low', 'hallucination', 'kb_gap', 'judge_error', 'other')",
+            name="rag_case_review_root_cause_valid",
+        ),
+        CheckConstraint(
+            "human_score IS NULL OR (human_score >= 0 AND human_score <= 1)",
+            name="rag_case_review_score_range",
+        ),
+        Index("uk_rag_case_reviews_run_item", "run_id", "dataset_item_id", unique=True),
+        Index("idx_rag_case_reviews_run_verdict", "run_id", "verdict"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("rag_evaluation_runs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    dataset_item_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("qa_dataset_items.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    verdict: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'pending'")
+    )
+    root_cause: Mapped[str | None] = mapped_column(String(32))
+    human_score: Mapped[float | None] = mapped_column(Float)
+    note: Mapped[str | None] = mapped_column(Text)
+    promoted_gap_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+
+
+__all__ = ["RagCaseReview", "RagEvaluationResult", "RagEvaluationRun"]

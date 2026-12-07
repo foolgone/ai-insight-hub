@@ -104,6 +104,17 @@ async def get(session: AsyncSession, gap_id: uuid.UUID) -> KnowledgeGap | None:
     return await session.get(KnowledgeGap, gap_id)
 
 
+async def get_by_datasource_and_key(
+    session: AsyncSession, datasource_id: uuid.UUID, key: str
+) -> KnowledgeGap | None:
+    return await session.scalar(
+        select(KnowledgeGap).where(
+            KnowledgeGap.datasource_id == datasource_id,
+            KnowledgeGap.question_key == key,
+        )
+    )
+
+
 async def count_by_status(session: AsyncSession, datasource_id: uuid.UUID) -> dict[str, int]:
     rows = (
         await session.execute(

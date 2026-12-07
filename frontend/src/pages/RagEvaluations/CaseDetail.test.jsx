@@ -1,13 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RagEvaluationCaseDetail from './CaseDetail'
+import { useAuthStore } from '../../stores/authStore'
 import {
   getDatasetItem,
   getRagEvaluation,
   getRagTrace,
+  listRagCaseReviews,
   listRagEvaluationResults,
+  promoteRagCaseToGap,
+  upsertRagCaseReview,
 } from '../../api/ragEvaluations'
 
 vi.mock('../../api/ragEvaluations', () => ({
@@ -15,6 +20,9 @@ vi.mock('../../api/ragEvaluations', () => ({
   listRagEvaluationResults: vi.fn(),
   getDatasetItem: vi.fn(),
   getRagTrace: vi.fn(),
+  listRagCaseReviews: vi.fn(),
+  upsertRagCaseReview: vi.fn(),
+  promoteRagCaseToGap: vi.fn(),
 }))
 
 const RUN = {
@@ -122,10 +130,30 @@ function renderPage() {
 describe('RagEvaluationCaseDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAuthStore.setState({ user: { id: 'u1', role: 'admin', name: 'T' } })
     getRagEvaluation.mockResolvedValue(RUN)
     listRagEvaluationResults.mockResolvedValue({ items: RESULTS })
     getDatasetItem.mockResolvedValue(ITEM)
     getRagTrace.mockResolvedValue(TRACE)
+    listRagCaseReviews.mockResolvedValue({
+      items: [],
+      summary: { total_reviewed: 0, passed: 0, failed: 0, pending: 0, by_root_cause: {} },
+    })
+    upsertRagCaseReview.mockResolvedValue({
+      id: 'rev-1',
+      dataset_item_id: 'item-1',
+      verdict: 'fail',
+      root_cause: 'kb_gap',
+    })
+    promoteRagCaseToGap.mockResolvedValue({
+      gap_id: 'gap-12345678',
+      datasource_id: 'ds-1',
+      question: ITEM.query,
+    })
+  })
+
+  afterEach(() => {
+    useAuthStore.setState({ user: null })
   })
 
   it('展示 question/answer/contexts、claims/evidence 与 invalid 原因', async () => {
@@ -149,5 +177,35 @@ describe('RagEvaluationCaseDetail', () => {
     listRagEvaluationResults.mockResolvedValue({ items: [] })
     renderPage()
     expect(await screen.findByText('该 Case 在本 Run 中没有指标结果。')).toBeInTheDocument()
+  })
+
+  it('支持保存人工复核归因与一键转知识库缺口', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('人工复核与 Badcase 归因')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: '复核判定' }))
+    await user.click(screen.getByRole('option', { name: '确认 Badcase（fail）' }))
+    await user.click(screen.getByRole('combobox', { name: 'Badcase 根因' }))
+    await user.click(screen.getByRole('option', { name: '知识库缺口' }))
+    await user.type(screen.getByLabelText('人工复核分（0–1，可选）'), '0.25')
+    await user.type(screen.getByLabelText('复核备注'), '缺少售后说明')
+    await user.click(screen.getByRole('button', { name: '保存复核' }))
+
+    await waitFor(() =>
+      expect(upsertRagCaseReview).toHaveBeenCalledWith('run-1', 'item-1', {
+        verdict: 'fail',
+        root_cause: 'kb_gap',
+        human_score: 0.25,
+        note: '缺少售后说明',
+      })
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('人工复核结果已保存。')
+
+    await user.click(screen.getByRole('button', { name: '一键转知识库缺口' }))
+    await waitFor(() =>
+      expect(promoteRagCaseToGap).toHaveBeenCalledWith('run-1', 'item-1', { priority: 'high' })
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('已转为知识库缺口')
   })
 })

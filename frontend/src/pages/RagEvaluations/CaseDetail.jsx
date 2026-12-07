@@ -1,18 +1,28 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { LuArrowLeft } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { Badge } from '../../components/Badge'
+import { Button } from '../../components/Button'
+import { Input } from '../../components/Input'
+import { Select } from '../../components/Select'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
+import { usePermissions } from '../../hooks/usePermissions'
+import { useDatasourceStore } from '../../stores/datasourceStore'
 import {
   useDatasetItemQuery,
+  usePromoteRagCaseToGap,
+  useRagCaseReviewsQuery,
   useRagEvaluationQuery,
   useRagEvaluationResultsQuery,
   useRagTraceQuery,
+  useUpsertRagCaseReview,
 } from '../../hooks/useRagEvaluations'
+import { getErrorMessage } from '../../lib/errorMessages'
 import { formatDateTime } from '../../lib/format'
 import {
+  caseVerdictMeta,
   claimSupportMeta,
   claimsOf,
   formatScore,
@@ -20,8 +30,24 @@ import {
   metricLabel,
   quotesOf,
   resultStatusMeta,
+  ROOT_CAUSE_OPTIONS,
+  rootCauseLabel,
   shortId,
 } from '../../lib/ragEvaluation'
+
+const VERDICT_OPTIONS = [
+  { label: '待复核（pending）', value: 'pending' },
+  { label: '人工通过（pass）', value: 'pass' },
+  { label: '确认 Badcase（fail）', value: 'fail' },
+]
+
+const ROOT_CAUSE_SELECT_OPTIONS = [{ label: '暂未指定归因', value: '' }, ...ROOT_CAUSE_OPTIONS]
+
+const PRIORITY_OPTIONS = [
+  { label: '高优先级（high）', value: 'high' },
+  { label: '中优先级（medium）', value: 'medium' },
+  { label: '低优先级（low）', value: 'low' },
+]
 
 function Section({ title, description, children }) {
   return (
@@ -37,6 +63,8 @@ function Section({ title, description, children }) {
 
 export default function RagEvaluationCaseDetail() {
   const { runId, itemId } = useParams()
+  const { canWrite } = usePermissions()
+  const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
 
@@ -44,16 +72,88 @@ export default function RagEvaluationCaseDetail() {
     limit: 100,
     dataset_item_id: itemId,
   })
+  const reviewsQuery = useRagCaseReviewsQuery(runId)
+  const upsertReviewMutation = useUpsertRagCaseReview(runId)
+  const promoteGapMutation = usePromoteRagCaseToGap(runId)
   const itemQuery = useDatasetItemQuery(run?.dataset_id, run?.dataset_version_id, itemId)
 
   const results = resultsQuery.data?.items || []
   const traceId = results.find(row => row.trace_id)?.trace_id
   const traceQuery = useRagTraceQuery(traceId)
 
+  const existingReview = useMemo(
+    () => (reviewsQuery.data?.items || []).find(row => row.dataset_item_id === itemId) || null,
+    [itemId, reviewsQuery.data]
+  )
+
+  const [verdict, setVerdict] = useState('pending')
+  const [rootCause, setRootCause] = useState('')
+  const [humanScore, setHumanScore] = useState('')
+  const [note, setNote] = useState('')
+  const [gapPriority, setGapPriority] = useState('high')
+  const [reviewNotice, setReviewNotice] = useState('')
+  const [reviewError, setReviewError] = useState('')
+
+  useEffect(() => {
+    if (!existingReview) return
+    setVerdict(existingReview.verdict || 'pending')
+    setRootCause(existingReview.root_cause || '')
+    setHumanScore(
+      typeof existingReview.human_score === 'number' ? String(existingReview.human_score) : ''
+    )
+    setNote(existingReview.note || '')
+  }, [existingReview])
+
   const faithfulness = results.find(row => row.metric_name === 'faithfulness')
   const claims = useMemo(() => claimsOf(faithfulness), [faithfulness])
   const item = itemQuery.data
   const trace = traceQuery.data
+
+  const handleSaveReview = async () => {
+    setReviewNotice('')
+    setReviewError('')
+    let parsedScore = null
+    if (humanScore.trim() !== '') {
+      const numeric = Number(humanScore)
+      if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1) {
+        setReviewError('人工复核分需在 0.0–1.0 之间')
+        return
+      }
+      parsedScore = numeric
+    }
+    try {
+      await upsertReviewMutation.mutateAsync({
+        itemId,
+        payload: {
+          verdict,
+          root_cause: rootCause || null,
+          human_score: parsedScore,
+          note: note.trim() || null,
+        },
+      })
+      setReviewNotice('人工复核结果已保存。')
+    } catch (err) {
+      setReviewError(getErrorMessage(err))
+    }
+  }
+
+  const handlePromoteGap = async () => {
+    setReviewNotice('')
+    setReviewError('')
+    const targetDatasourceId = currentDatasourceId || run?.retrieval_config?.datasource_id
+    try {
+      const result = await promoteGapMutation.mutateAsync({
+        itemId,
+        payload: {
+          ...(targetDatasourceId ? { datasource_id: targetDatasourceId } : {}),
+          priority: gapPriority,
+        },
+      })
+      setReviewNotice(`已转为知识库缺口（Gap ${shortId(result?.gap_id)}）。`)
+    } catch (err) {
+      setReviewError(getErrorMessage(err))
+    }
+  }
 
   if (runQuery.isLoading || resultsQuery.isLoading) {
     return <PageLoading label="正在加载 Case 详情..." />
@@ -286,6 +386,121 @@ export default function RagEvaluationCaseDetail() {
           </ul>
         </Section>
       ) : null}
+
+      <Section
+        title="人工复核与 Badcase 归因"
+        description="支持人工覆写评测判定与定位根因；属于知识库缺口（kb_gap）的 Badcase 可一键写入知识盲区台账。"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={caseVerdictMeta(verdict).variant} size="sm">
+              {caseVerdictMeta(verdict).label}
+            </Badge>
+            {existingReview?.root_cause ? (
+              <Badge variant="default" size="sm">
+                当前归因：{rootCauseLabel(existingReview.root_cause)}
+              </Badge>
+            ) : null}
+            {existingReview?.promoted_gap_id ? (
+              <Badge variant="info" size="sm">
+                已关联知识库缺口 {shortId(existingReview.promoted_gap_id)}
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <span className="mb-1 block text-xs font-medium text-gray-700">复核判定</span>
+              <Select
+                options={VERDICT_OPTIONS}
+                value={verdict}
+                onChange={setVerdict}
+                disabled={!canWrite}
+                ariaLabel="复核判定"
+              />
+            </div>
+            <div>
+              <span className="mb-1 block text-xs font-medium text-gray-700">Badcase 根因</span>
+              <Select
+                options={ROOT_CAUSE_SELECT_OPTIONS}
+                value={rootCause}
+                onChange={setRootCause}
+                disabled={!canWrite}
+                ariaLabel="Badcase 根因"
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-gray-700"
+                htmlFor="case-human-score"
+              >
+                人工复核分（0–1，可选）
+              </label>
+              <Input
+                id="case-human-score"
+                type="number"
+                step="0.05"
+                value={humanScore}
+                onChange={setHumanScore}
+                disabled={!canWrite}
+                placeholder="例如 0.90"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="case-note">
+              复核备注
+            </label>
+            <textarea
+              id="case-note"
+              rows={2}
+              value={note}
+              onChange={event => setNote(event.target.value)}
+              disabled={!canWrite}
+              placeholder="记录排查结论、缺失知识条目或优化建议..."
+              className="w-full rounded border border-gray-300 bg-white px-2.5 py-2 text-xs text-gray-800 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:bg-gray-50"
+            />
+          </div>
+
+          {canWrite ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
+              <Button size="sm" loading={upsertReviewMutation.isPending} onClick={handleSaveReview}>
+                保存复核
+              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-40">
+                  <Select
+                    options={PRIORITY_OPTIONS}
+                    value={gapPriority}
+                    onChange={setGapPriority}
+                    ariaLabel="知识库缺口优先级"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={promoteGapMutation.isPending}
+                  onClick={handlePromoteGap}
+                >
+                  {existingReview?.promoted_gap_id ? '更新知识库缺口' : '一键转知识库缺口'}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {reviewNotice ? (
+            <p role="status" className="text-xs text-success-700">
+              {reviewNotice}
+            </p>
+          ) : null}
+          {reviewError ? (
+            <p role="alert" className="text-xs text-error-700">
+              {reviewError}
+            </p>
+          ) : null}
+        </div>
+      </Section>
 
       {faithfulness?.raw_output ? (
         <Section title="Raw output" description="Judge 原始输出（截断标记见 raw_truncated）。">

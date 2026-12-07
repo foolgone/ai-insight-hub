@@ -103,6 +103,24 @@ export async function cancelRagEvaluation(runId) {
   return data
 }
 
+/** @param {string} runId */
+export async function listRagCaseReviews(runId) {
+  const { data } = await apiClient.get(endpoints.ragEvaluations.reviews(runId))
+  return data
+}
+
+/** @param {string} runId @param {string} itemId @param {Object} payload */
+export async function upsertRagCaseReview(runId, itemId, payload) {
+  const { data } = await apiClient.put(endpoints.ragEvaluations.caseReview(runId, itemId), payload)
+  return data
+}
+
+/** @param {string} runId @param {string} itemId @param {Object} [payload] */
+export async function promoteRagCaseToGap(runId, itemId, payload = {}) {
+  const { data } = await apiClient.post(endpoints.ragEvaluations.promoteGap(runId, itemId), payload)
+  return data
+}
+
 /** @param {string} traceId */
 export async function getRagTrace(traceId) {
   const { data } = await apiClient.get(endpoints.rag.trace(traceId))

@@ -12,10 +12,13 @@ import {
   listAllRagEvaluationResults,
   listDatasetVersions,
   listDatasets,
+  listRagCaseReviews,
   listRagEvaluationFailures,
   listRagEvaluationResults,
   listRagEvaluations,
+  promoteRagCaseToGap,
   retryRagEvaluation,
+  upsertRagCaseReview,
 } from './ragEvaluations'
 
 const ORIGINAL_ADAPTER = apiClient.defaults.adapter
@@ -197,5 +200,42 @@ describe('listAllDatasetItems', () => {
     expect(all.items).toHaveLength(120)
     expect(all.truncated).toBe(false)
     expect(calls).toBe(2)
+  })
+})
+
+describe('Phase 2 case review and promote gap APIs', () => {
+  const ORIGINAL = apiClient.defaults.adapter
+  let lastConfig
+
+  beforeEach(() => {
+    lastConfig = null
+    apiClient.defaults.adapter = async config => {
+      lastConfig = config
+      return { data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    apiClient.defaults.adapter = ORIGINAL
+  })
+
+  it('listRagCaseReviews / upsertRagCaseReview / promoteRagCaseToGap 路径与方法正确', async () => {
+    await listRagCaseReviews('run-1')
+    expect(lastConfig.url).toBe('/rag/evaluations/run-1/reviews')
+    expect(lastConfig.method).toBe('get')
+
+    await upsertRagCaseReview('run-1', 'item-1', {
+      verdict: 'fail',
+      root_cause: 'kb_gap',
+      note: 'missing doc',
+    })
+    expect(lastConfig.url).toBe('/rag/evaluations/run-1/cases/item-1/review')
+    expect(lastConfig.method).toBe('put')
+    expect(JSON.parse(lastConfig.data)).toMatchObject({ verdict: 'fail', root_cause: 'kb_gap' })
+
+    await promoteRagCaseToGap('run-1', 'item-1', { datasource_id: 'ds-1', priority: 'high' })
+    expect(lastConfig.url).toBe('/rag/evaluations/run-1/cases/item-1/promote-gap')
+    expect(lastConfig.method).toBe('post')
+    expect(JSON.parse(lastConfig.data)).toEqual({ datasource_id: 'ds-1', priority: 'high' })
   })
 })

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import pagination_params, require_llm_credential, require_roles
@@ -18,6 +18,10 @@ from app.core.pagination import PaginationParams
 from app.models import RagEvaluationRun, Task, User
 from app.schemas.base import Page
 from app.schemas.rag_evaluation import (
+    RagCaseReviewListResponse,
+    RagCaseReviewRead,
+    RagCaseReviewSummary,
+    RagCaseReviewUpsert,
     RagEvaluationCreate,
     RagEvaluationCreated,
     RagEvaluationResultRead,
@@ -25,6 +29,8 @@ from app.schemas.rag_evaluation import (
     RagEvaluationRunRead,
     EvaluationSummaryGroup,
     RagEvaluationSummary,
+    RagPromoteGapRequest,
+    RagPromoteGapResponse,
 )
 from app.services import rag_evaluation_service as service
 from app.services import task_service
@@ -328,3 +334,64 @@ async def cancel_evaluation(
     run = await service.cancel_run(session, user=user, run_id=run_id)
     task = await session.get(Task, run.task_id) if run.task_id else None
     return _run_read(run, task)
+
+
+@router.get(
+    "/{run_id}/reviews",
+    response_model=RagCaseReviewListResponse,
+    response_model_by_alias=False,
+    summary="Run 下单条 Case 人工复核列表与根因汇总",
+)
+async def list_case_reviews(
+    run_id: uuid.UUID,
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagCaseReviewListResponse:
+    reviews, review_summary = await service.list_case_reviews(session, user=user, run_id=run_id)
+    return RagCaseReviewListResponse(
+        items=[RagCaseReviewRead.model_validate(row, from_attributes=True) for row in reviews],
+        summary=RagCaseReviewSummary.model_validate(review_summary),
+    )
+
+
+@router.put(
+    "/{run_id}/cases/{item_id}/review",
+    response_model=RagCaseReviewRead,
+    response_model_by_alias=False,
+    summary="保存单条 Case 的人工判定与 Badcase 根因",
+)
+async def upsert_case_review(
+    run_id: uuid.UUID,
+    item_id: uuid.UUID,
+    payload: RagCaseReviewUpsert,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagCaseReviewRead:
+    review = await service.upsert_case_review(
+        session, user=user, run_id=run_id, item_id=item_id, payload=payload
+    )
+    return RagCaseReviewRead.model_validate(review, from_attributes=True)
+
+
+@router.post(
+    "/{run_id}/cases/{item_id}/promote-gap",
+    response_model=RagPromoteGapResponse,
+    response_model_by_alias=False,
+    summary="将 Badcase 一键转为知识盲区待补录条目",
+)
+async def promote_case_to_gap(
+    run_id: uuid.UUID,
+    item_id: uuid.UUID,
+    payload: RagPromoteGapRequest = Body(default_factory=RagPromoteGapRequest),
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagPromoteGapResponse:
+    gap, review = await service.promote_case_to_knowledge_gap(
+        session, user=user, run_id=run_id, item_id=item_id, payload=payload
+    )
+    return RagPromoteGapResponse(
+        gap_id=gap.id,
+        datasource_id=gap.datasource_id,
+        question=gap.question,
+        review=RagCaseReviewRead.model_validate(review, from_attributes=True),
+    )
