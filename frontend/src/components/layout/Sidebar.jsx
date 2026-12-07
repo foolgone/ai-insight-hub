@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import clsx from 'clsx'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
+  LuActivity,
   LuBookOpen,
   LuChevronLeft,
   LuChevronRight,
@@ -27,6 +28,7 @@ const MENU_ITEMS = [
   { key: 'insights', label: '对话洞察', path: '/insights', icon: LuLightbulb },
   { key: 'qa-datasets', label: 'QA 数据集', path: '/qa-datasets', icon: LuListChecks },
   { key: 'rag', label: 'RAG 评测', path: '/rag-evaluations', icon: LuFlaskConical },
+  { key: 'observability', label: '监控与链路', path: '/observability', icon: LuActivity },
   { key: 'knowledge', label: '知识库', path: '/knowledge-base', icon: LuBookOpen },
   { key: 'reports', label: '报告中心', path: '/reports', icon: LuFileText },
   {

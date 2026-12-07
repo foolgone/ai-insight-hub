@@ -19,6 +19,7 @@ from app.tasks import (  # noqa: E402,F401
     evaluation,
     insight,
     knowledge,
+    observability,
     rag_evaluation,
     report,
     structure,

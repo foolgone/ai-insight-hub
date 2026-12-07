@@ -30,6 +30,7 @@ export const RagEvaluationCaseDetail = lazyWithPreload(
   () => import('../pages/RagEvaluations/CaseDetail')
 )
 export const RagEvaluationCompare = lazyWithPreload(() => import('../pages/RagEvaluations/Compare'))
+export const Observability = lazyWithPreload(() => import('../pages/Observability'))
 export const KnowledgeBase = lazyWithPreload(() => import('../pages/KnowledgeBase'))
 export const Reports = lazyWithPreload(() => import('../pages/Reports'))
 export const AuditLogs = lazyWithPreload(() => import('../pages/AuditLogs'))
@@ -47,6 +48,7 @@ const ROUTE_COMPONENTS = [
   RagEvaluationDetail,
   RagEvaluationCaseDetail,
   RagEvaluationCompare,
+  Observability,
   KnowledgeBase,
   Reports,
   AuditLogs,

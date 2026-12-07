@@ -37,8 +37,20 @@ from app.core.exceptions import LLMCredentialInvalidError, LLMCredentialNotConfi
 from app.core.llm import LLMAuthenticationError, LLMClient, LLMResponse, LLMUsage, Message
 from app.core.metrics import record_agent_invocation
 from app.core.retry_config import RetryConfig
+from app.core.tracing import (
+    SpanData,
+    current_trace_context,
+    get_default_span_recorder,
+    new_span_id,
+    now_utc_naive,
+    prepare_payload,
+    redact_sensitive,
+    should_capture_payload,
+    trace_scope,
+)
 from app.ports.credential import CredentialPort
 from app.ports.llm import LLMPort
+from app.ports.tracing import SpanRecorderPort
 from app.utils.retry import async_retry
 from app.utils.retry_guard import CostAwareRetryGuard
 
@@ -180,10 +192,13 @@ class BaseAgent(ABC):
         *,
         llm: LLMPort | None = None,
         credentials: CredentialPort | None = None,
+        span_recorder: SpanRecorderPort | None = None,
     ) -> None:
         self.config = config
         # BYOK 凭据通过端口注入（agents 不依赖 services）
         self.credentials = credentials
+        # 链路追踪端口：未注入时在调用期按需回退到全局 Recorder
+        self.span_recorder = span_recorder
         # 依赖端口而不是具体客户端：测试可注入 fake，换供应商只改实现
         self.llm: LLMPort = llm or _shared_llm(config.model, config.timeout)
         self.tools: dict[str, Any] = {}
@@ -241,6 +256,11 @@ class BaseAgent(ABC):
         用于成本表幂等键，避免同任务多次调用互相覆盖。
         """
         started = time.perf_counter()
+        span_started_at = now_utc_naive()
+        parent_ctx = current_trace_context()
+        span_trace_id = parent_ctx.trace_id if parent_ctx is not None else uuid.uuid4()
+        span_parent_id = parent_ctx.parent_span_id if parent_ctx is not None else None
+        span_id = new_span_id()
         model = self.config.model
         level = DegradationLevel.NORMAL
         attempts = 0
@@ -251,6 +271,94 @@ class BaseAgent(ABC):
         # 结构化解析可能触发修复轮：记录「最终实际用于解析」的原始文本
         raw_text_sink: list[str] = []
         last_raw_text: str | None = None
+
+        def _parse_uuid_val(raw: uuid.UUID | str | None) -> uuid.UUID | None:
+            if isinstance(raw, uuid.UUID):
+                return raw
+            if isinstance(raw, str) and raw:
+                try:
+                    return uuid.UUID(raw)
+                except ValueError:
+                    return None
+            return None
+
+        resolved_task_id = _parse_uuid_val(task_id) or (
+            parent_ctx.task_id if parent_ctx is not None else None
+        )
+        resolved_user_id = user_id or (parent_ctx.user_id if parent_ctx is not None else None)
+        resolved_ds_id = datasource_id or (
+            parent_ctx.datasource_id if parent_ctx is not None else None
+        )
+        resolved_rag_trace_id = parent_ctx.rag_trace_id if parent_ctx is not None else None
+
+        async def _emit_span(
+            *,
+            span_status: str,
+            duration_s: float,
+            output_value: Any = None,
+            cost_usd: Decimal = Decimal("0"),
+            error: Exception | None = None,
+        ) -> None:
+            recorder = self.span_recorder or get_default_span_recorder()
+            if recorder is None:
+                return
+            duration_ms = max(int(duration_s * 1000), 0)
+            capture = should_capture_payload(
+                span_kind="agent",
+                agent_name=self.config.name,
+                status=span_status,
+                duration_ms=duration_ms,
+            )
+            in_payload, in_trunc = prepare_payload(input_data, capture=capture)
+            out_payload, out_trunc = prepare_payload(output_value, capture=capture)
+            attrs: dict[str, Any] = {
+                "gen_ai.system": "openai_compatible",
+                "gen_ai.operation.name": "chat",
+                "gen_ai.request.model": model,
+                "gen_ai.request.temperature": self.config.temperature,
+                "gen_ai.usage.input_tokens": token_usage["input"],
+                "gen_ai.usage.output_tokens": token_usage["output"],
+                "agent.name": self.config.name,
+                "agent.version": self.config.version,
+                "agent.attempts": attempts + 1,
+                "agent.degradation": level.value,
+                "agent.key_source": key_source,
+            }
+            if scope:
+                attrs["agent.scope"] = scope
+            if resolved_rag_trace_id is not None:
+                attrs["rag_trace_id"] = str(resolved_rag_trace_id)
+            span = SpanData(
+                trace_id=span_trace_id,
+                span_id=span_id,
+                parent_span_id=span_parent_id,
+                task_id=resolved_task_id,
+                rag_trace_id=resolved_rag_trace_id,
+                user_id=resolved_user_id,
+                datasource_id=resolved_ds_id,
+                span_kind="agent",
+                name=f"{self.config.name}.invoke",
+                agent_name=self.config.name,
+                model=model,
+                status=span_status,
+                started_at=span_started_at,
+                ended_at=now_utc_naive(),
+                duration_ms=duration_ms,
+                input_tokens=token_usage["input"],
+                output_tokens=token_usage["output"],
+                cost_usd=cost_usd,
+                attributes=attrs,
+                input_payload=in_payload,
+                output_payload=out_payload,
+                payload_captured=capture,
+                payload_truncated=in_trunc or out_trunc,
+                error_type=type(error).__name__ if error is not None else None,
+                error_message=redact_sensitive(str(error))[:2000] if error is not None else None,
+            )
+            try:
+                await recorder.record_span(span)
+            except Exception as rec_exc:  # noqa: BLE001 - 链路记录失败不得影响 Agent 返回
+                logger.warning("agent span emit failed agent={} err={}", self.config.name, rec_exc)
 
         # ── BYOK：解析本次调用使用的凭据（必须在 try 之外，异常向上冒泡） ──
         # 只有"有 user_id + session"且未开 fallback 时才要求用户 Key；
@@ -313,23 +421,31 @@ class BaseAgent(ABC):
                 token_usage["output"] += response.usage.output_tokens
                 return response
 
-            response = await async_retry(_call, config=retry_config, guard=guard)
-            last_raw_text = response.content
+            with trace_scope(
+                trace_id=span_trace_id,
+                span_id=span_id,
+                task_id=resolved_task_id,
+                rag_trace_id=resolved_rag_trace_id,
+                user_id=resolved_user_id,
+                datasource_id=resolved_ds_id,
+            ):
+                response = await async_retry(_call, config=retry_config, guard=guard)
+                last_raw_text = response.content
 
-            payload: Any = response.content
-            if self.output_schema is not None:
-                payload = await self._parse_structured_output(
-                    self.output_schema,
-                    text=response.content,
-                    llm=agent_llm,
-                    usage_collector=repair_usage,
-                    validator=self._validate_parsed,
-                    raw_sink=raw_text_sink,
-                    repair_example=self._repair_example(),
-                    model_name=model,
-                    retry_config=retry_config,
-                )
-            data = self._validate_output(payload)
+                payload: Any = response.content
+                if self.output_schema is not None:
+                    payload = await self._parse_structured_output(
+                        self.output_schema,
+                        text=response.content,
+                        llm=agent_llm,
+                        usage_collector=repair_usage,
+                        validator=self._validate_parsed,
+                        raw_sink=raw_text_sink,
+                        repair_example=self._repair_example(),
+                        model_name=model,
+                        retry_config=retry_config,
+                    )
+                data = self._validate_output(payload)
 
             for usage in repair_usage:
                 token_usage["input"] += usage.input_tokens
@@ -372,6 +488,12 @@ class BaseAgent(ABC):
             record_agent_invocation(
                 agent=self.config.name, status="success", duration_seconds=duration
             )
+            await _emit_span(
+                span_status="ok",
+                duration_s=duration,
+                output_value=data,
+                cost_usd=cost,
+            )
             return result
 
         except Exception as exc:  # noqa: BLE001 - 对外统一返回失败结果
@@ -398,6 +520,19 @@ class BaseAgent(ABC):
                     output_tokens=token_usage["output"]
                     + sum(item.output_tokens for item in repair_usage),
                 ),
+            )
+
+            await _emit_span(
+                span_status="error",
+                duration_s=duration,
+                output_value=getattr(exc, "raw_output", None) or last_raw_text,
+                cost_usd=compute_cost(
+                    LLMUsage(
+                        input_tokens=token_usage["input"],
+                        output_tokens=token_usage["output"],
+                    )
+                ).total_cost,
+                error=exc,
             )
 
             # ── BYOK：用户 Key 失效 → 幂等标记 invalid，抛可读错误（不回退服务端 Key） ──
