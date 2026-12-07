@@ -6,6 +6,8 @@ import {
   getDatasetItem,
   getDatasetVersionPreflight,
   getRagEvaluation,
+  getRagEvaluationCalibration,
+  getRagEvaluationTrends,
   getRagTrace,
   listAllDatasetItems,
   listDatasetItems,
@@ -17,6 +19,7 @@ import {
   listRagEvaluationResults,
   listRagEvaluations,
   promoteRagCaseToGap,
+  rerunRagBadcases,
   retryRagEvaluation,
   upsertRagCaseReview,
 } from './ragEvaluations'
@@ -237,5 +240,34 @@ describe('Phase 2 case review and promote gap APIs', () => {
     expect(lastConfig.url).toBe('/rag/evaluations/run-1/cases/item-1/promote-gap')
     expect(lastConfig.method).toBe('post')
     expect(JSON.parse(lastConfig.data)).toEqual({ datasource_id: 'ds-1', priority: 'high' })
+  })
+
+  it('Phase 3B rerunRagBadcases / trends / calibration 路径与参数正确', async () => {
+    await rerunRagBadcases('run-1', { scope: 'both', top_k: 8, prompt_template: 'concise_cs' })
+    expect(lastConfig.url).toBe('/rag/evaluations/run-1/rerun-badcases')
+    expect(lastConfig.method).toBe('post')
+    expect(JSON.parse(lastConfig.data)).toEqual({
+      scope: 'both',
+      top_k: 8,
+      prompt_template: 'concise_cs',
+    })
+
+    await getRagEvaluationTrends({ dataset_id: 'ds-1', include_subset_runs: false, limit: 20 })
+    expect(lastConfig.url).toBe('/rag/evaluations/trends')
+    expect(lastConfig.method).toBe('get')
+    expect(lastConfig.params).toEqual({
+      dataset_id: 'ds-1',
+      include_subset_runs: false,
+      limit: 20,
+    })
+
+    await getRagEvaluationCalibration({ dataset_id: 'ds-1', metric_name: 'faithfulness', days: 30 })
+    expect(lastConfig.url).toBe('/rag/evaluations/calibration')
+    expect(lastConfig.method).toBe('get')
+    expect(lastConfig.params).toEqual({
+      dataset_id: 'ds-1',
+      metric_name: 'faithfulness',
+      days: 30,
+    })
   })
 })

@@ -79,12 +79,15 @@ export const endpoints = {
   },
   ragEvaluations: {
     root: '/rag/evaluations',
+    trends: '/rag/evaluations/trends',
+    calibration: '/rag/evaluations/calibration',
     byId: runId => `/rag/evaluations/${runId}`,
     results: runId => `/rag/evaluations/${runId}/results`,
     failures: runId => `/rag/evaluations/${runId}/failures`,
     reviews: runId => `/rag/evaluations/${runId}/reviews`,
     caseReview: (runId, itemId) => `/rag/evaluations/${runId}/cases/${itemId}/review`,
     promoteGap: (runId, itemId) => `/rag/evaluations/${runId}/cases/${itemId}/promote-gap`,
+    rerunBadcases: runId => `/rag/evaluations/${runId}/rerun-badcases`,
     retry: runId => `/rag/evaluations/${runId}/retry`,
     cancel: runId => `/rag/evaluations/${runId}/cancel`,
   },
@@ -125,6 +128,7 @@ export const endpoints = {
     overview: '/observability/overview',
     traces: '/observability/traces',
     traceDetail: traceId => `/observability/traces/${traceId}`,
+    promoteDatasetItem: traceId => `/observability/traces/${traceId}/promote-dataset-item`,
   },
   demo: {
     seed: '/demo/seed',

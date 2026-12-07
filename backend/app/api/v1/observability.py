@@ -15,6 +15,8 @@ from app.schemas.base import Page
 from app.schemas.observability import (
     LatencyScope,
     ObservabilityOverviewRead,
+    PromoteTraceDatasetItemRequest,
+    PromoteTraceDatasetItemResponse,
     SpanStatus,
     TraceDetailRead,
     TraceListItem,
@@ -24,6 +26,7 @@ from app.services import observability_service as service
 router = APIRouter()
 
 READ_ROLES = ("admin", "user", "viewer")
+WRITE_ROLES = ("admin", "user")
 
 
 @router.get(
@@ -99,6 +102,23 @@ async def get_observability_trace_detail(
     db: AsyncSession = Depends(get_db),
 ) -> TraceDetailRead:
     return await service.get_trace_detail(db, user=user, trace_id=trace_id)
+
+
+@router.post(
+    "/traces/{trace_id}/promote-dataset-item",
+    response_model=PromoteTraceDatasetItemResponse,
+    response_model_by_alias=False,
+    summary="将线上/任务 Trace 一键回流沉淀到 QA 数据集草稿",
+)
+async def promote_trace_to_dataset_item(
+    trace_id: uuid.UUID,
+    payload: PromoteTraceDatasetItemRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    db: AsyncSession = Depends(get_db),
+) -> PromoteTraceDatasetItemResponse:
+    return await service.promote_trace_to_dataset_item(
+        db, user=user, trace_id=trace_id, payload=payload
+    )
 
 
 __all__ = ["router"]

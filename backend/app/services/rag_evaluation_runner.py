@@ -115,7 +115,7 @@ async def _resolve_trace(
     adapter: Any,
     user: User,
 ) -> tuple[RagTrace, bool]:
-    if run.parent_run_id is not None:
+    if run.parent_run_id is not None and run.retry_scope == "failed_only":
         parent_key = f"rag_eval:{run.parent_run_id}:{item.id}"
         parent_trace = await trace_repo.get_by_idempotency_key(session, parent_key)
         if parent_trace is not None and _trace_reusable(parent_trace, run, item):
@@ -486,7 +486,7 @@ async def _process_item(
     derived_metrics = [metric for metric in expected if metric not in base_expected]
 
     parent_results: dict[str, RagEvaluationResult] = {}
-    if run.parent_run_id is not None:
+    if run.parent_run_id is not None and run.retry_scope == "failed_only":
         rows = await repo.results_for_item(
             session, run_id=run.parent_run_id, dataset_item_id=item.id
         )

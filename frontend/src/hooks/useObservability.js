@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as obsApi from '../api/observability'
 
 export const observabilityKeys = {
@@ -28,5 +28,17 @@ export function useObservabilityTraceDetailQuery(traceId) {
     queryKey: observabilityKeys.traceDetail(traceId),
     queryFn: () => obsApi.getObservabilityTraceDetail(traceId),
     enabled: Boolean(traceId),
+  })
+}
+
+/** 将 Trace 一键回流沉淀到 QA 评测集草稿。 */
+export function usePromoteTraceToDatasetItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ traceId, payload }) => obsApi.promoteTraceToDatasetItem(traceId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['qa-datasets'] })
+      queryClient.invalidateQueries({ queryKey: observabilityKeys.all })
+    },
   })
 }

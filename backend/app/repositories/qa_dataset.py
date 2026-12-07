@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 
 from sqlalchemy import Select, and_, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -116,6 +117,42 @@ async def add_items(session: AsyncSession, rows: Sequence[QaDatasetItem]) -> Non
 
 async def get_item(session: AsyncSession, item_id: uuid.UUID) -> QaDatasetItem | None:
     return await session.get(QaDatasetItem, item_id)
+
+
+async def get_item_by_key(
+    session: AsyncSession, version_id: uuid.UUID, item_key: str
+) -> QaDatasetItem | None:
+    return await session.scalar(
+        select(QaDatasetItem).where(
+            QaDatasetItem.version_id == version_id,
+            QaDatasetItem.item_key == item_key,
+        )
+    )
+
+
+async def insert_item_ignore_conflict(session: AsyncSession, item: QaDatasetItem) -> bool:
+    """幂等写入单条样本；同 (version_id, item_key) 冲突时跳过，返回是否新插入。"""
+    stmt = (
+        pg_insert(QaDatasetItem.__table__)  # type: ignore[arg-type]
+        .values(
+            {
+                "version_id": item.version_id,
+                "item_key": item.item_key,
+                "query": item.query,
+                "gold_answer": item.gold_answer,
+                "gold_evidence": list(item.gold_evidence or []),
+                "category": item.category,
+                "difficulty": item.difficulty,
+                "source": item.source,
+                "split": item.split or "test",
+                "metadata": dict(item.item_metadata or {}),
+            }
+        )
+        .on_conflict_do_nothing(index_elements=["version_id", "item_key"])
+    )
+    result = await session.execute(stmt)
+    await session.flush()
+    return bool(result.rowcount)
 
 
 async def get_items_by_ids(
@@ -374,11 +411,13 @@ __all__: list[str] = [
     "get_dataset",
     "get_dataset_by_name",
     "get_item",
+    "get_item_by_key",
     "get_items_by_ids",
     "get_source_datasource",
     "get_version",
     "has_evaluation_refs_for_dataset",
     "has_evaluation_refs_for_version",
+    "insert_item_ignore_conflict",
     "list_active_faqs_for_draft",
     "list_all_items",
     "list_cleaned_dialogues_for_draft",

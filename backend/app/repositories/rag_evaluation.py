@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Select, select, update
+from sqlalchemy import Select, and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -74,12 +74,95 @@ async def list_runs(
 
 
 async def list_child_runs(
-    session: AsyncSession, parent_run_id: uuid.UUID
+    session: AsyncSession,
+    parent_run_id: uuid.UUID,
+    *,
+    retry_scope: str | None = None,
 ) -> list[RagEvaluationRun]:
-    rows = await session.execute(
-        select(RagEvaluationRun).where(RagEvaluationRun.parent_run_id == parent_run_id)
-    )
+    stmt = select(RagEvaluationRun).where(RagEvaluationRun.parent_run_id == parent_run_id)
+    if retry_scope is not None:
+        stmt = stmt.where(RagEvaluationRun.retry_scope == retry_scope)
+    rows = await session.execute(stmt)
     return list(rows.scalars().all())
+
+
+async def list_runs_for_trends(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    dataset_id: uuid.UUID,
+    dataset_version_id: uuid.UUID | None,
+    adapter: str | None,
+    include_subset_runs: bool,
+    limit: int,
+) -> list[RagEvaluationRun]:
+    """按数据集查询已完成的评测趋势 Run（默认过滤 badcase_rerun 子集，返回按 created_at 升序）。"""
+    stmt = select(RagEvaluationRun).where(
+        RagEvaluationRun.dataset_id == dataset_id,
+        RagEvaluationRun.aggregate.is_not(None),
+        RagEvaluationRun.retry_scope == "all",
+    )
+    if user_id is not None:
+        stmt = stmt.where(RagEvaluationRun.user_id == user_id)
+    if dataset_version_id is not None:
+        stmt = stmt.where(RagEvaluationRun.dataset_version_id == dataset_version_id)
+    if adapter:
+        stmt = stmt.where(RagEvaluationRun.adapter == adapter)
+    if not include_subset_runs:
+        stmt = stmt.where(
+            func.coalesce(
+                func.jsonb_extract_path_text(RagEvaluationRun.item_selection, "mode"),
+                "all",
+            )
+            == "all"
+        )
+    stmt = stmt.order_by(RagEvaluationRun.created_at.desc()).limit(limit)
+    rows = list((await session.execute(stmt)).scalars().all())
+    rows.reverse()
+    return rows
+
+
+async def list_reviews_and_judge_scores_for_calibration(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    dataset_id: uuid.UUID | None,
+    since: Any,
+) -> tuple[list[RagCaseReview], list[RagEvaluationResult]]:
+    """查询人工复核记录及对应的主 Judge 指标评分（排除派生指标）。"""
+    stmt = (
+        select(RagCaseReview)
+        .join(RagEvaluationRun, RagCaseReview.run_id == RagEvaluationRun.id)
+        .where(func.coalesce(RagCaseReview.reviewed_at, RagCaseReview.updated_at) >= since)
+    )
+    if user_id is not None:
+        stmt = stmt.where(RagEvaluationRun.user_id == user_id)
+    if dataset_id is not None:
+        stmt = stmt.where(RagEvaluationRun.dataset_id == dataset_id)
+    reviews = list((await session.execute(stmt)).scalars().all())
+    if not reviews:
+        return [], []
+
+    paired_reviews = [row for row in reviews if row.human_score is not None]
+    if not paired_reviews:
+        return reviews, []
+
+    run_ids = list({row.run_id for row in paired_reviews})
+    item_ids = list({row.dataset_item_id for row in paired_reviews})
+    results_stmt = select(RagEvaluationResult).where(
+        and_(
+            RagEvaluationResult.run_id.in_(run_ids),
+            RagEvaluationResult.dataset_item_id.in_(item_ids),
+            RagEvaluationResult.status == "evaluated",
+            RagEvaluationResult.score.is_not(None),
+            RagEvaluationResult.metric_name.in_(
+                ("answer_correctness", "faithfulness", "answer_relevancy")
+            ),
+            RagEvaluationResult.derived_from_result_id.is_(None),
+        )
+    )
+    results = list((await session.execute(results_stmt)).scalars().all())
+    return reviews, results
 
 
 async def list_stale_runs(
@@ -388,8 +471,10 @@ __all__ = [
     "list_case_reviews",
     "list_child_runs",
     "list_results",
+    "list_reviews_and_judge_scores_for_calibration",
     "list_runs",
     "list_runs_for_summary",
+    "list_runs_for_trends",
     "list_stale_runs",
     "mark_stale_run_failed",
     "mark_stale_task_failed",

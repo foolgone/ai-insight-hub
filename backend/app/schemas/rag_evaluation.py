@@ -24,6 +24,8 @@ CaseRootCause = Literal[
     "judge_error",
     "other",
 ]
+BadcaseScope = Literal["gate_failed", "review_failed", "both"]
+CalibrationMetricName = Literal["answer_correctness", "faithfulness", "answer_relevancy"]
 
 RETRIEVAL_METRICS: tuple[str, ...] = (
     "hit_rate",
@@ -214,6 +216,7 @@ class RagEvaluationRunListItem(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: str
     adapter: str
+    selection_mode: str = "all"
     total_items: int
     completed_items: int
     skipped_items: int
@@ -307,8 +310,86 @@ class RagPromoteGapResponse(BaseSchema):
     review: RagCaseReviewRead
 
 
+class RagBadcaseRerunRequest(BaseSchema):
+    """Badcase 专项回归请求：支持按门禁/人工复核筛选并覆盖关键调参项。"""
+
+    scope: BadcaseScope = "both"
+    item_ids: list[uuid.UUID] | None = None
+    top_k: int | None = Field(default=None, ge=1, le=50)
+    retrieval_mode: RetrievalMode | None = None
+    hybrid_alpha: float | None = Field(default=None, ge=0.0, le=1.0)
+    score_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    synthesis_mode: SynthesisMode | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=1.0)
+    prompt_template: PromptTemplate | None = None
+    system_prompt: str | None = Field(default=None, max_length=2000)
+    thresholds: dict[str, float] | None = None
+
+    @model_validator(mode="after")
+    def _validate_fields(self) -> RagBadcaseRerunRequest:
+        if self.system_prompt is not None:
+            self.system_prompt = self.system_prompt.strip() or None
+        if self.thresholds is not None:
+            cleaned: dict[str, float] = {}
+            for key, value in self.thresholds.items():
+                if key not in ALL_METRICS:
+                    raise ValueError(f"未知门禁指标: {key}")
+                score = float(value)
+                if not 0.0 <= score <= 1.0:
+                    raise ValueError(f"门禁阈值需在 0.0–1.0 之间: {key}={score}")
+                cleaned[key] = round(score, 4)
+            self.thresholds = cleaned
+        return self
+
+
+class RagEvaluationTrendPoint(BaseSchema):
+    run_id: uuid.UUID
+    created_at: datetime
+    execution_mode: str
+    adapter: str
+    selection_mode: str
+    total_items: int
+    hit_rate: float | None = None
+    mrr: float | None = None
+    context_recall: float | None = None
+    faithfulness: float | None = None
+    answer_correctness: float | None = None
+    answer_relevancy: float | None = None
+    gate_pass_rate: float | None = None
+    top_k: int | None = None
+    retrieval_mode: str | None = None
+    synthesis_mode: str | None = None
+    prompt_template: str | None = None
+
+
+class RagEvaluationTrendsResponse(BaseSchema):
+    dataset_id: uuid.UUID
+    include_subset_runs: bool
+    items: list[RagEvaluationTrendPoint] = Field(default_factory=list)
+
+
+class RagCalibrationScoreAlignment(BaseSchema):
+    paired_count: int = 0
+    aligned_metric: str | None = None
+    mae: float | None = None
+    mean_bias: float | None = None
+
+
+class RagCalibrationResponse(BaseSchema):
+    dataset_id: uuid.UUID | None = None
+    days: int
+    total_reviews: int = 0
+    confirmed_reviews: int = 0
+    verdict_counts: dict[str, int] = Field(default_factory=dict)
+    root_cause_counts: dict[str, int] = Field(default_factory=dict)
+    judge_error_rate: float | None = None
+    score_alignment: RagCalibrationScoreAlignment
+
+
 __all__ = [
     "ALL_METRICS",
+    "BadcaseScope",
+    "CalibrationMetricName",
     "CaseRootCause",
     "CaseVerdict",
     "DEFAULT_RETRIEVAL_METRICS",
@@ -317,11 +398,16 @@ __all__ = [
     "MAX_ITEMS",
     "RETRIEVAL_METRICS",
     "EvaluationSummaryGroup",
+    "RagBadcaseRerunRequest",
+    "RagCalibrationResponse",
+    "RagCalibrationScoreAlignment",
     "RagCaseReviewListResponse",
     "RagCaseReviewRead",
     "RagCaseReviewSummary",
     "RagCaseReviewUpsert",
     "RagEvaluationCreated",
+    "RagEvaluationTrendPoint",
+    "RagEvaluationTrendsResponse",
     "MetricAggregate",
     "RagEvaluationCreate",
     "RagEvaluationResultRead",

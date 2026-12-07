@@ -4,6 +4,7 @@ import {
   getObservabilityOverview,
   getObservabilityTraceDetail,
   listObservabilityTraces,
+  promoteTraceToDatasetItem,
 } from './observability'
 
 describe('observability API', () => {
@@ -33,5 +34,18 @@ describe('observability API', () => {
 
     await getObservabilityTraceDetail('trace-123')
     expect(lastConfig.url).toBe('/observability/traces/trace-123')
+
+    await promoteTraceToDatasetItem('trace-123', {
+      dataset_id: 'ds-1',
+      rag_trace_id: 'rt-1',
+      split: 'test',
+    })
+    expect(lastConfig.url).toBe('/observability/traces/trace-123/promote-dataset-item')
+    expect(lastConfig.method).toBe('post')
+    expect(JSON.parse(lastConfig.data)).toEqual({
+      dataset_id: 'ds-1',
+      rag_trace_id: 'rt-1',
+      split: 'test',
+    })
   })
 })

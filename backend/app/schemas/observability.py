@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.base import BaseSchema
 
@@ -113,11 +113,56 @@ class ObservabilityOverviewRead(BaseSchema):
     series: list[TimeSeriesPoint] = Field(default_factory=list)
 
 
+class PromoteEvidenceInput(BaseSchema):
+    """Trace 回流候选证据输入，统一映射至 QaDatasetItem.gold_evidence.evidence_text。"""
+
+    document_id: str | None = Field(default=None, max_length=200)
+    chunk_id: str | None = Field(default=None, max_length=200)
+    evidence_text: str | None = Field(default=None, max_length=5000)
+    content: str | None = Field(default=None, max_length=5000)
+    page_number: int | None = Field(default=None, ge=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromoteTraceDatasetItemRequest(BaseSchema):
+    dataset_id: uuid.UUID
+    version_id: uuid.UUID | None = None
+    auto_create_draft: bool = True
+    rag_trace_id: uuid.UUID | None = None
+    query: str | None = Field(default=None, max_length=10000)
+    gold_answer: str | None = Field(default=None, max_length=20000)
+    gold_evidence: list[PromoteEvidenceInput] | None = Field(default=None, max_length=50)
+    category: str | None = Field(default=None, max_length=100)
+    split: Literal["train", "valid", "test"] = "test"
+
+    @field_validator("category")
+    @classmethod
+    def _strip_category(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class PromoteTraceDatasetItemResponse(BaseSchema):
+    dataset_id: uuid.UUID
+    version_id: uuid.UUID
+    version: int
+    item_id: uuid.UUID
+    item_key: str
+    created: bool
+    created_draft_version: bool
+    item_count: int
+
+
 __all__ = [
     "AgentSpanRead",
     "AgentStatsBucket",
     "LatencyScope",
     "ObservabilityOverviewRead",
+    "PromoteEvidenceInput",
+    "PromoteTraceDatasetItemRequest",
+    "PromoteTraceDatasetItemResponse",
     "SpanKind",
     "SpanStatus",
     "TimeSeriesPoint",
