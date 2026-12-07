@@ -18,6 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import QaDatasetNotFoundError
 from app.core.ownership import assert_owner
+from app.core.tracing import (
+    SpanData,
+    current_trace_context,
+    get_default_span_recorder,
+    new_span_id,
+    now_utc_naive,
+    prepare_payload,
+    redact_sensitive,
+    trace_scope,
+)
 from app.models import QaDatasetItem, RagTrace, User
 from app.ports.rag import RAGMode, RAGPort, RAGResult, RetrievedContext
 from app.repositories import qa_dataset as qa_repo
@@ -79,22 +89,40 @@ async def execute_query(
     if callable(bind_context):
         bind_context(session=session, user=user)
 
+    rag_trace_id = uuid.uuid4()
+    parent_ctx = current_trace_context()
+    # 在线单次查询直接复用 rag_traces.id 作为 agent_spans.trace_id；批量任务共享根 trace_id
+    span_trace_id = parent_ctx.trace_id if parent_ctx is not None else rag_trace_id
+    span_parent_id = parent_ctx.parent_span_id if parent_ctx is not None else None
+    span_id = new_span_id()
+    span_started_at = now_utc_naive()
+
     started = time.perf_counter()
     result: RAGResult | None = None
     error: str | None = None
-    try:
-        if mode == "retrieve":
-            result = await adapter.retrieve(query, config=config)
-        else:
-            result = await adapter.query(query, config=config)
-    except Exception as exc:  # noqa: BLE001 - 外部失败必须落 trace，不能吞
-        error = f"{type(exc).__name__}: {exc}"[:2000]
-        logger.warning("rag adapter failed adapter={} mode={} error={}", adapter.name, mode, error)
+    with trace_scope(
+        trace_id=span_trace_id,
+        span_id=span_id,
+        task_id=task_id,
+        rag_trace_id=rag_trace_id,
+        user_id=user.id,
+    ):
+        try:
+            if mode == "retrieve":
+                result = await adapter.retrieve(query, config=config)
+            else:
+                result = await adapter.query(query, config=config)
+        except Exception as exc:  # noqa: BLE001 - 外部失败必须落 trace，不能吞
+            error = f"{type(exc).__name__}: {exc}"[:2000]
+            logger.warning(
+                "rag adapter failed adapter={} mode={} error={}", adapter.name, mode, error
+            )
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
 
     if result is not None:
         trace = RagTrace(
+            id=rag_trace_id,
             user_id=user.id,
             dataset_item_id=dataset_item_id,
             task_id=task_id,
@@ -118,6 +146,7 @@ async def execute_query(
         )
     else:
         trace = RagTrace(
+            id=rag_trace_id,
             user_id=user.id,
             dataset_item_id=dataset_item_id,
             task_id=task_id,
@@ -147,6 +176,62 @@ async def execute_query(
     }
 
     await trace_repo.add_trace(session, trace)
+    recorder = get_default_span_recorder()
+    if recorder is not None:
+        req_cfg = dict(config or {})
+        in_payload, in_trunc = prepare_payload(
+            {"query": query, "mode": mode, "config": req_cfg}, capture=True
+        )
+        out_payload, out_trunc = prepare_payload(
+            {
+                "answer": trace.answer,
+                "contexts": [
+                    {
+                        "document_id": c.get("document_id"),
+                        "chunk_id": c.get("chunk_id"),
+                        "score": c.get("score"),
+                        "content": c.get("content"),
+                    }
+                    for c in (trace.retrieved_contexts or [])[:8]
+                ],
+            },
+            capture=True,
+        )
+        span = SpanData(
+            trace_id=span_trace_id,
+            span_id=span_id,
+            parent_span_id=span_parent_id,
+            task_id=task_id,
+            rag_trace_id=rag_trace_id,
+            user_id=user.id,
+            span_kind="retrieval" if mode == "retrieve" else "tool",
+            name=f"rag.{mode}",
+            agent_name=f"rag_{mode}",
+            status="ok" if trace.status == "success" else "error",
+            started_at=span_started_at,
+            ended_at=now_utc_naive(),
+            duration_ms=max(int(trace.latency_ms or elapsed_ms), 0),
+            attributes={
+                "rag.adapter": adapter.name,
+                "rag.mode": mode,
+                "rag.top_k": req_cfg.get("top_k"),
+                "rag.retrieval_mode": req_cfg.get("retrieval_mode"),
+                "rag.hybrid_alpha": req_cfg.get("hybrid_alpha"),
+                "rag.score_threshold": req_cfg.get("score_threshold"),
+                "rag.hit_count": len(trace.retrieved_contexts or []),
+                "rag_trace_id": str(rag_trace_id),
+            },
+            input_payload=in_payload,
+            output_payload=out_payload,
+            payload_captured=True,
+            payload_truncated=in_trunc or out_trunc,
+            error_type="RagExecuteError" if error else None,
+            error_message=redact_sensitive(error)[:2000] if error else None,
+        )
+        try:
+            await recorder.record_span(span)
+        except Exception as rec_exc:  # noqa: BLE001
+            logger.warning("rag span emit failed trace={} err={}", rag_trace_id, rec_exc)
     logger.info(
         "rag trace recorded id={} adapter={} mode={} status={} contexts={} latency_ms={}",
         trace.id,

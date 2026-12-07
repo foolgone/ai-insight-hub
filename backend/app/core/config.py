@@ -245,6 +245,16 @@ class Settings(BaseSettings):
     WEKNORA_KB_ID: str = ""
     WEKNORA_TENANT_ID: str = ""
 
+    # ---------------- Agent 可观测与链路追踪（Phase 3A） ----------------
+    OBSERVABILITY_ENABLED: bool = True
+    OBSERVABILITY_RETENTION_DAYS: int = 30
+    OBSERVABILITY_SLOW_SPAN_MS: int = 8000
+    OBSERVABILITY_BATCH_PAYLOAD_SAMPLE_RATE: float = 0.1
+    OBSERVABILITY_MAX_PAYLOAD_BYTES: int = 16384
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+    OTEL_EXPORTER_OTLP_HEADERS: str = ""
+    OTEL_SERVICE_NAME: str = "ai-insight-hub"
+
     @model_validator(mode="after")
     def _validate_production_security(self) -> "Settings":
         """生产 / 预发环境启动期 Fail-Fast 校验（P0-3）：拒绝弱默认密钥与不安全开关。"""

@@ -39,6 +39,8 @@ EXPECTED_TABLES = {
     "rag_evaluation_results",
     # RAG Case 人工复核与归因（迁移 031，Phase 2）
     "rag_case_reviews",
+    # Agent 全链路可观测 Span（迁移 032，Phase 3A）
+    "agent_spans",
 }
 
 
@@ -48,7 +50,7 @@ def _table(name: str):
 
 def test_all_tables_registered() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 27
+    assert len(Base.metadata.tables) == 28
 
 
 @pytest.mark.parametrize(

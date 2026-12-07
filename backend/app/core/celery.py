@@ -100,6 +100,11 @@ celery_app.conf.update(
             "task": "tasks.purge_audit_outbox",
             "schedule": crontab(hour=3, minute=30),
         },
+        # Phase 3A：每日 03:15 按 PG 子查询分批清理过期 agent_spans
+        "cleanup-agent-spans": {
+            "task": "tasks.cleanup_agent_spans",
+            "schedule": crontab(hour=3, minute=15),
+        },
     },
 )
 

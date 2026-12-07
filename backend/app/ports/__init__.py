@@ -23,6 +23,7 @@ from app.ports.asr import AsrConfig, TranscriberPort
 from app.ports.email import EmailSenderPort
 from app.ports.llm import LLMPort
 from app.ports.oauth import OAuthProviderPort, OAuthUserProfile
+from app.ports.tracing import SpanRecorderPort
 
 __all__ = [
     "AsrConfig",
@@ -30,5 +31,6 @@ __all__ = [
     "LLMPort",
     "OAuthProviderPort",
     "OAuthUserProfile",
+    "SpanRecorderPort",
     "TranscriberPort",
 ]

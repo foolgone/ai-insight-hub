@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import router as api_v1_router
+from app.composition.tracing import configure_tracing, shutdown_tracing
 from app.core import metrics  # noqa: F401  导入即注册 Prometheus 指标
 from app.core.config import settings
 from app.core.database import dispose_engine
@@ -45,7 +46,9 @@ api_router = APIRouter(prefix=settings.API_V1_PREFIX, tags=["system"])
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """应用生命周期（P1-6）：停机时平滑释放数据库连接池、Redis 连接与多进程指标分片。"""
+    configure_tracing()
     yield
+    await shutdown_tracing()
     await dispose_engine()
     await close_redis()
     if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):

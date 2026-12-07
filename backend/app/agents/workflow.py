@@ -9,7 +9,19 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+import time
 from typing import Any
+import uuid
+
+from app.core.tracing import (
+    SpanData,
+    current_trace_context,
+    get_default_span_recorder,
+    new_span_id,
+    now_utc_naive,
+    redact_sensitive,
+    trace_scope,
+)
 
 StepFunc = Callable[["WorkflowState"], Awaitable[dict[str, Any] | None]]
 REVIEW_THRESHOLD = 70.0
@@ -54,16 +66,46 @@ class WorkflowOrchestrator:
 
     async def run(self, datasource_id: str, raw_data: str) -> WorkflowState:
         state = WorkflowState(datasource_id=datasource_id, raw_data=raw_data)
-        if not await self._run("clean", state):
-            state.status = "failed"
-            return state
-        await self._run("evaluate", state)
-        if needs_manual_review(state.evaluation_results):
-            state.manual_review_required = True
-            state.status = "awaiting_review"
-            state.steps.append("manual_review")
-            return state
-        return await self._continue(state)
+        parent_ctx = current_trace_context()
+        trace_id = parent_ctx.trace_id if parent_ctx else uuid.uuid4()
+        parent_span_id = parent_ctx.parent_span_id if parent_ctx else None
+        root_span_id = new_span_id()
+        started_at = now_utc_naive()
+        started = time.perf_counter()
+        with trace_scope(trace_id=trace_id, span_id=root_span_id):
+            if not await self._run("clean", state):
+                state.status = "failed"
+            else:
+                await self._run("evaluate", state)
+                if needs_manual_review(state.evaluation_results):
+                    state.manual_review_required = True
+                    state.status = "awaiting_review"
+                    state.steps.append("manual_review")
+                else:
+                    state = await self._continue(state)
+        recorder = get_default_span_recorder()
+        if recorder is not None:
+            try:
+                await recorder.record_span(
+                    SpanData(
+                        trace_id=trace_id,
+                        span_id=root_span_id,
+                        parent_span_id=parent_span_id,
+                        task_id=parent_ctx.task_id if parent_ctx else None,
+                        user_id=parent_ctx.user_id if parent_ctx else None,
+                        span_kind="workflow",
+                        name="workflow.run",
+                        agent_name="workflow",
+                        status="error" if state.status == "failed" else "ok",
+                        started_at=started_at,
+                        ended_at=now_utc_naive(),
+                        duration_ms=max(int((time.perf_counter() - started) * 1000), 0),
+                        attributes={"workflow.status": state.status, "workflow.steps": state.steps},
+                    )
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        return state
 
     async def resume(self, state: WorkflowState, *, approved: bool = True) -> WorkflowState:
         if state.status != "awaiting_review":
@@ -85,12 +127,50 @@ class WorkflowOrchestrator:
 
     async def _run(self, name: str, state: WorkflowState) -> bool:
         state.steps.append(name)
+        ctx = current_trace_context()
+        step_span_id = new_span_id()
+        started_at = now_utc_naive()
+        started = time.perf_counter()
+        ok = False
+        err_msg: str | None = None
+        err_type: str | None = None
         try:
-            state.apply(await self._steps[name](state))
+            with trace_scope(
+                trace_id=ctx.trace_id if ctx else None,
+                span_id=step_span_id,
+            ):
+                state.apply(await self._steps[name](state))
+            ok = True
             return True
         except Exception as exc:  # noqa: BLE001 - 单步失败不中断
+            err_type = type(exc).__name__
+            err_msg = redact_sensitive(str(exc))[:2000]
             state.errors.append(f"{name}: {exc}")
             return False
+        finally:
+            recorder = get_default_span_recorder()
+            if recorder is not None and ctx is not None:
+                try:
+                    await recorder.record_span(
+                        SpanData(
+                            trace_id=ctx.trace_id,
+                            span_id=step_span_id,
+                            parent_span_id=ctx.parent_span_id,
+                            task_id=ctx.task_id,
+                            user_id=ctx.user_id,
+                            span_kind="tool",
+                            name=f"workflow.step.{name}",
+                            agent_name="workflow",
+                            status="ok" if ok else "error",
+                            started_at=started_at,
+                            ended_at=now_utc_naive(),
+                            duration_ms=max(int((time.perf_counter() - started) * 1000), 0),
+                            error_type=err_type,
+                            error_message=err_msg,
+                        )
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
 
 
 __all__ = [

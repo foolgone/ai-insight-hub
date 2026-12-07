@@ -5,6 +5,7 @@ from typing import Any
 
 from app.core.celery import celery_app
 from app.core.async_task import run_task
+from app.tasks._tracing import run_traced_task
 
 
 @celery_app.task(name="tasks.clean_datasource", acks_late=True)
@@ -16,7 +17,13 @@ def clean_datasource(task_id: str) -> dict[str, Any]:
     """
     from app.services.cleaning_service import run_clean_task
 
-    result = run_task(run_clean_task(task_id))
+    result = run_task(
+        run_traced_task(
+            task_name="tasks.clean_datasource",
+            target_id=task_id,
+            coro_factory=lambda: run_clean_task(task_id),
+        )
+    )
 
     # 转写与切分已拆成两个任务：转写完成后自动串接切分（用户仍是一步操作）
     for structure_task_id in result.get("structure_task_ids") or []:

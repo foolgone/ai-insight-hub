@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+from decimal import Decimal
 import time
 import uuid
 from collections.abc import Mapping, Sequence
@@ -23,6 +24,13 @@ from app.application.metrics import (
 from app.core.advisory_lock import AdvisoryLock
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.tracing import (
+    SpanData,
+    get_default_span_recorder,
+    new_span_id,
+    now_utc_naive,
+    trace_scope,
+)
 from app.models import QaDatasetItem, RagEvaluationResult, RagEvaluationRun, RagTrace, Task, User
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
@@ -511,17 +519,18 @@ async def _process_item(
                             )
                         )
                 else:
-                    ready.extend(
-                        await _evaluate_trace(
-                            session,
-                            run=run,
-                            item=item,
-                            trace=trace,
-                            metrics=[m for m in to_execute if m in metrics],
-                            judge_metrics=[m for m in to_execute if m in judge_metrics],
-                            trace_reused=reused,
+                    with trace_scope(rag_trace_id=trace.id):
+                        ready.extend(
+                            await _evaluate_trace(
+                                session,
+                                run=run,
+                                item=item,
+                                trace=trace,
+                                metrics=[m for m in to_execute if m in metrics],
+                                judge_metrics=[m for m in to_execute if m in judge_metrics],
+                                trace_reused=reused,
+                            )
                         )
-                    )
                 latency = int((time.monotonic() - started) * 1000)
                 for row in ready:
                     row.details = {**(row.details or {}), "item_latency_ms": latency}
@@ -633,74 +642,119 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
     started = time.monotonic()
     stopped_reason: str | None = None
     processed = 0
+    root_trace_id = uuid.uuid4()
+    root_span_id = new_span_id()
+    run_started_at = now_utc_naive()
 
     try:
-        for index, item in enumerate(items, start=1):
-            # 外部可能已取消或已被 stale 回收；先对齐 DB 状态，避免继续写入
-            await session.refresh(run)
-            if run.status != service.RUN_RUNNING:
-                stopped_reason = (
-                    "stale_worker"
-                    if run.status == service.RUN_FAILED and run.error_message == "stale_worker"
-                    else service.STOP_CANCELLED
-                )
-                logger.warning(
-                    "rag evaluation fenced before item run={} status={} reason={}",
-                    run.id,
-                    run.status,
-                    stopped_reason,
-                )
-                break
-            if task is not None and await task_control.is_cancelled(session, task.id):
-                run.status = service.RUN_CANCELLED
-                stopped_reason = service.STOP_CANCELLED
-                break
-            if (
-                settings.RAG_EVAL_SOFT_BUDGET_SECONDS > 0
-                and time.monotonic() - started > settings.RAG_EVAL_SOFT_BUDGET_SECONDS
-            ):
-                stopped_reason = STOP_TIME_BUDGET
-                logger.warning(
-                    "rag evaluation budget exhausted run={} processed={}/{}",
-                    run.id,
-                    processed,
-                    total,
-                )
-                break
+        with trace_scope(
+            trace_id=root_trace_id,
+            span_id=root_span_id,
+            task_id=run.task_id,
+            user_id=run.user_id,
+        ):
+            for index, item in enumerate(items, start=1):
+                # 外部可能已取消或已被 stale 回收；先对齐 DB 状态，避免继续写入
+                await session.refresh(run)
+                if run.status != service.RUN_RUNNING:
+                    stopped_reason = (
+                        "stale_worker"
+                        if run.status == service.RUN_FAILED and run.error_message == "stale_worker"
+                        else service.STOP_CANCELLED
+                    )
+                    logger.warning(
+                        "rag evaluation fenced before item run={} status={} reason={}",
+                        run.id,
+                        run.status,
+                        stopped_reason,
+                    )
+                    break
+                if task is not None and await task_control.is_cancelled(session, task.id):
+                    run.status = service.RUN_CANCELLED
+                    stopped_reason = service.STOP_CANCELLED
+                    break
+                if (
+                    settings.RAG_EVAL_SOFT_BUDGET_SECONDS > 0
+                    and time.monotonic() - started > settings.RAG_EVAL_SOFT_BUDGET_SECONDS
+                ):
+                    stopped_reason = STOP_TIME_BUDGET
+                    logger.warning(
+                        "rag evaluation budget exhausted run={} processed={}/{}",
+                        run.id,
+                        processed,
+                        total,
+                    )
+                    break
 
-            await _process_item(
-                session,
-                run=run,
-                item=item,
-                adapter=adapter,
-                user=user,
-                metrics=metrics,
-                judge_metrics=judge_metrics,
-            )
-            # 单条执行期间可能被 stale 回收/取消：未提交的结果直接回滚，禁止落库
-            await session.refresh(run)
-            if run.status != service.RUN_RUNNING:
-                await session.rollback()
-                stopped_reason = (
-                    "stale_worker"
-                    if run.status == service.RUN_FAILED and run.error_message == "stale_worker"
-                    else service.STOP_CANCELLED
+                await _process_item(
+                    session,
+                    run=run,
+                    item=item,
+                    adapter=adapter,
+                    user=user,
+                    metrics=metrics,
+                    judge_metrics=judge_metrics,
                 )
-                logger.warning(
-                    "rag evaluation fenced after item run={} status={} reason={}",
-                    run.id,
-                    run.status,
-                    stopped_reason,
-                )
-                break
-            processed += 1
-            run.last_heartbeat_at = service._now_naive()
-            if task is not None:
-                task.progress = min(95, 5 + int(processed / total * 90)) if total else 5
-                task.current_step = f"evaluated {processed}/{total}"
-            await session.commit()
+                # 单条执行期间可能被 stale 回收/取消：未提交的结果直接回滚，禁止落库
+                await session.refresh(run)
+                if run.status != service.RUN_RUNNING:
+                    await session.rollback()
+                    stopped_reason = (
+                        "stale_worker"
+                        if run.status == service.RUN_FAILED and run.error_message == "stale_worker"
+                        else service.STOP_CANCELLED
+                    )
+                    logger.warning(
+                        "rag evaluation fenced after item run={} status={} reason={}",
+                        run.id,
+                        run.status,
+                        stopped_reason,
+                    )
+                    break
+                processed += 1
+                run.last_heartbeat_at = service._now_naive()
+                if task is not None:
+                    task.progress = min(95, 5 + int(processed / total * 90)) if total else 5
+                    task.current_step = f"evaluated {processed}/{total}"
+                await session.commit()
     finally:
         await adapter.aclose()
+        recorder = get_default_span_recorder()
+        if recorder is not None:
+            try:
+                await recorder.record_span(
+                    SpanData(
+                        trace_id=root_trace_id,
+                        span_id=root_span_id,
+                        parent_span_id=None,
+                        task_id=run.task_id,
+                        user_id=run.user_id,
+                        span_kind="workflow",
+                        name="rag_evaluation.run",
+                        agent_name="rag_evaluation",
+                        status=(
+                            "cancelled"
+                            if stopped_reason == service.STOP_CANCELLED
+                            else ("error" if run.status == service.RUN_FAILED else "ok")
+                        ),
+                        started_at=run_started_at,
+                        ended_at=now_utc_naive(),
+                        duration_ms=max(int((time.monotonic() - started) * 1000), 0),
+                        input_tokens=0,
+                        output_tokens=0,
+                        cost_usd=Decimal("0"),
+                        attributes={
+                            "rag.run_id": str(run.id),
+                            "rag.execution_mode": run.execution_mode,
+                            "rag.adapter": run.adapter,
+                            "rag.total_items": total,
+                            "rag.processed": processed,
+                        },
+                    )
+                )
+                await recorder.flush()
+            except Exception as rec_exc:  # noqa: BLE001
+                logger.warning("rag run root span emit failed run={} err={}", run.id, rec_exc)
 
     if stopped_reason != service.STOP_CANCELLED:
         # 收尾前再对齐一次：被 stale 回收/其它执行者结束后不得覆盖状态

@@ -121,6 +121,11 @@ export const endpoints = {
   auditLogs: {
     list: '/audit-logs',
   },
+  observability: {
+    overview: '/observability/overview',
+    traces: '/observability/traces',
+    traceDetail: traceId => `/observability/traces/${traceId}`,
+  },
   demo: {
     seed: '/demo/seed',
     reset: '/demo/reset',
