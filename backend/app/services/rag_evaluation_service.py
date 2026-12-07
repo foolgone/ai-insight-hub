@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +45,7 @@ from app.schemas.agents.rag_judge import (
 )
 from app.schemas.rag_evaluation import (
     DEFAULT_THRESHOLDS,
+    RagBadcaseRerunRequest,
     RagCaseReviewUpsert,
     RagEvaluationCreate,
     RagPromoteGapRequest,
@@ -572,7 +573,7 @@ async def retry_run(
     parent = await get_run(session, user=user, run_id=run_id)
     if parent.status not in (RUN_COMPLETED, RUN_PARTIAL_FAILED, RUN_FAILED, RUN_CANCELLED):
         raise RagEvaluationConflictError("评测尚未结束，不能重试", details={"status": parent.status})
-    existing = await repo.list_child_runs(session, parent.id)
+    existing = await repo.list_child_runs(session, parent.id, retry_scope="failed_only")
     if existing:
         raise RagEvaluationConflictError(
             "该评测已存在重试运行",
@@ -649,6 +650,270 @@ async def retry_run(
         "rag evaluation retry created run={} parent={} items={}",
         run.id,
         parent.id,
+        run.total_items,
+    )
+    return run, task
+
+
+def _first_float(*values: Any, default: float) -> float:
+    for val in values:
+        if val is not None:
+            return float(val)
+    return default
+
+
+def _resolve_parent_thresholds(parent: RagEvaluationRun) -> dict[str, float]:
+    snapshot_thresholds = (parent.config_snapshot or {}).get("thresholds") or {}
+    if isinstance(snapshot_thresholds, dict) and snapshot_thresholds:
+        return {str(k): float(v) for k, v in snapshot_thresholds.items()}
+    return {
+        metric: float(DEFAULT_THRESHOLDS[metric])
+        for metric in expected_metrics(parent)
+        if metric in DEFAULT_THRESHOLDS
+    }
+
+
+def select_badcase_item_ids(
+    parent: RagEvaluationRun,
+    parent_results: Sequence[RagEvaluationResult],
+    parent_reviews: Sequence[RagCaseReview],
+    *,
+    scope: str,
+    explicit_item_ids: Sequence[uuid.UUID] | None = None,
+) -> list[uuid.UUID]:
+    """根据门禁阈值与人工复核记录筛选需要专项回归的 Badcase 条目 ID。"""
+    parent_item_ids = [
+        uuid.UUID(str(item)) for item in (parent.item_selection or {}).get("item_ids", [])
+    ]
+    parent_id_set = set(parent_item_ids)
+    if explicit_item_ids:
+        invalid_ids = [str(item) for item in explicit_item_ids if item not in parent_id_set]
+        if invalid_ids:
+            raise RagEvaluationInvalidError(
+                "item_ids 包含不属于原 Run 的条目",
+                details={"missing": invalid_ids[:10]},
+            )
+        seen: set[uuid.UUID] = set()
+        ordered: list[uuid.UUID] = []
+        for item in explicit_item_ids:
+            if item not in seen:
+                seen.add(item)
+                ordered.append(item)
+        return ordered
+
+    thresholds = _resolve_parent_thresholds(parent)
+    by_item: dict[uuid.UUID, list[RagEvaluationResult]] = defaultdict(list)
+    for row in parent_results:
+        by_item[row.dataset_item_id].append(row)
+    review_by_item: dict[uuid.UUID, RagCaseReview] = {
+        row.dataset_item_id: row for row in parent_reviews
+    }
+
+    selected: list[uuid.UUID] = []
+    for item_id in parent_item_ids:
+        rows = by_item.get(item_id, [])
+        thresholded = [r for r in rows if r.metric_name in thresholds]
+        has_error = any(is_invalid_result(r) or is_execution_failed(r) for r in thresholded)
+        below_threshold = any(
+            r.status == "evaluated"
+            and r.score is not None
+            and float(r.score) < thresholds[r.metric_name]
+            for r in thresholded
+        )
+        gate_fail = bool(thresholded and (has_error or below_threshold))
+
+        review = review_by_item.get(item_id)
+        review_fail = review is not None and review.verdict == "fail"
+        review_pass = review is not None and review.verdict == "pass"
+
+        if scope == "gate_failed":
+            matched = gate_fail
+        elif scope == "review_failed":
+            matched = review_fail
+        else:
+            matched = review_fail or (gate_fail and not review_pass)
+
+        if matched:
+            selected.append(item_id)
+    return selected
+
+
+async def rerun_badcases(
+    session: AsyncSession,
+    *,
+    user: User,
+    run_id: uuid.UUID,
+    payload: RagBadcaseRerunRequest,
+) -> tuple[RagEvaluationRun, Task]:
+    """针对已完成 Run 中的 Badcase 发起可调参的专项回归子 Run（不复用旧 Trace）。"""
+    parent = await get_run(session, user=user, run_id=run_id)
+    if parent.status not in TERMINAL_RUN_STATUSES:
+        raise RagEvaluationConflictError(
+            "原评测尚未结束，不能发起 Badcase 专项回归",
+            details={"status": parent.status},
+        )
+
+    parent_results = await repo.results_for_run(session, parent.id)
+    parent_reviews = await repo.list_case_reviews(session, parent.id)
+    selected_ids = select_badcase_item_ids(
+        parent,
+        parent_results,
+        parent_reviews,
+        scope=payload.scope,
+        explicit_item_ids=payload.item_ids,
+    )
+    if not selected_ids:
+        raise RagEvaluationInvalidError(
+            "原 Run 当前没有符合条件的 Badcase",
+            details={"run_id": str(parent.id), "scope": payload.scope},
+        )
+    if len(selected_ids) > settings.RAG_EVAL_MAX_ITEMS:
+        raise RagEvaluationInvalidError(
+            "Badcase 条目数超过单次评测上限",
+            details={"count": len(selected_ids), "max_items": settings.RAG_EVAL_MAX_ITEMS},
+        )
+
+    parent_snapshot = dict(parent.config_snapshot or {})
+    parent_ret = dict(parent.retrieval_config or {})
+    parent_tuning = dict(parent_snapshot.get("tuning") or {})
+
+    top_k = (
+        payload.top_k
+        if payload.top_k is not None
+        else int(parent_tuning.get("top_k") or parent_ret.get("top_k") or 5)
+    )
+    precision_mode = str(
+        parent_tuning.get("precision_mode") or parent_ret.get("precision_mode") or "at_k"
+    )
+    split = str(parent_snapshot.get("split") or parent_ret.get("split") or "test")
+    category = parent_snapshot.get("category") or parent_ret.get("category")
+    raw_ds = parent_ret.get("datasource_id")
+    datasource_id = uuid.UUID(str(raw_ds)) if raw_ds else None
+
+    retrieval_mode = (
+        payload.retrieval_mode
+        if payload.retrieval_mode is not None
+        else str(
+            parent_tuning.get("retrieval_mode") or parent_ret.get("retrieval_mode") or "hybrid"
+        )
+    )
+    hybrid_alpha = _first_float(
+        payload.hybrid_alpha,
+        parent_tuning.get("hybrid_alpha"),
+        parent_ret.get("hybrid_alpha"),
+        default=0.6,
+    )
+    score_threshold = _first_float(
+        payload.score_threshold,
+        parent_tuning.get("score_threshold"),
+        parent_ret.get("score_threshold"),
+        default=0.0,
+    )
+    synthesis_mode = (
+        payload.synthesis_mode
+        if payload.synthesis_mode is not None
+        else str(
+            parent_tuning.get("synthesis_mode") or parent_ret.get("synthesis_mode") or "extractive"
+        )
+    )
+    temperature = _first_float(
+        payload.temperature,
+        parent_tuning.get("temperature"),
+        parent_ret.get("temperature"),
+        default=0.1,
+    )
+    prompt_template = (
+        payload.prompt_template
+        if payload.prompt_template is not None
+        else str(
+            parent_tuning.get("prompt_template")
+            or parent_ret.get("prompt_template")
+            or "strict_grounded"
+        )
+    )
+    system_prompt = (
+        payload.system_prompt
+        if payload.system_prompt is not None
+        else parent_ret.get("system_prompt")
+    )
+    if synthesis_mode == "llm" and prompt_template == "custom" and not system_prompt:
+        raise RagEvaluationInvalidError("custom 模板必须提供 system_prompt")
+
+    new_retrieval = build_retrieval_config(
+        adapter=parent.adapter,
+        top_k=top_k,
+        precision_mode=precision_mode,
+        split=split,
+        datasource_id=datasource_id,
+        category=category,
+        retrieval_mode=retrieval_mode,
+        hybrid_alpha=hybrid_alpha,
+        score_threshold=score_threshold,
+        synthesis_mode=synthesis_mode,
+        temperature=temperature,
+        prompt_template=prompt_template,
+        system_prompt=system_prompt,
+    )
+
+    new_snapshot = dict(parent_snapshot)
+    new_snapshot["retrieval_config"] = new_retrieval
+    new_snapshot["tuning"] = {
+        "top_k": top_k,
+        "precision_mode": precision_mode,
+        "retrieval_mode": retrieval_mode,
+        "hybrid_alpha": hybrid_alpha,
+        "score_threshold": score_threshold,
+        "synthesis_mode": synthesis_mode,
+        "temperature": temperature,
+        "prompt_template": prompt_template,
+        "category": category,
+    }
+    if payload.thresholds is not None:
+        new_snapshot["thresholds"] = dict(payload.thresholds)
+
+    new_run_id = uuid.uuid4()
+    task = Task(
+        task_type="rag_eval",
+        task_name="RAG Badcase 专项回归",
+        user_id=user.id,
+        params={"run_id": str(new_run_id), "parent_run_id": str(parent.id)},
+        status="pending",
+        progress=0,
+    )
+    session.add(task)
+    await session.flush()
+
+    run = RagEvaluationRun(
+        id=new_run_id,
+        user_id=user.id,
+        task_id=task.id,
+        parent_run_id=parent.id,
+        attempt=1,
+        retry_scope="all",
+        dataset_id=parent.dataset_id,
+        dataset_name=parent.dataset_name,
+        dataset_version_id=parent.dataset_version_id,
+        dataset_checksum=parent.dataset_checksum,
+        execution_mode=parent.execution_mode,
+        adapter=parent.adapter,
+        retrieval_config=new_retrieval,
+        judge_config=dict(parent.judge_config or {}),
+        config_snapshot=new_snapshot,
+        item_selection={
+            "mode": "badcase_rerun",
+            "scope": payload.scope,
+            "parent_run_id": str(parent.id),
+            "item_ids": [str(item) for item in selected_ids],
+        },
+        total_items=len(selected_ids),
+        status=RUN_PENDING,
+    )
+    await repo.add_run(session, run)
+    logger.info(
+        "rag evaluation badcase rerun created run={} parent={} scope={} items={}",
+        run.id,
+        parent.id,
+        payload.scope,
         run.total_items,
     )
     return run, task
@@ -1196,6 +1461,181 @@ async def promote_case_to_knowledge_gap(
     return gap, review
 
 
+def _metric_mean(aggregate: Mapping[str, Any] | None, metric_name: str) -> float | None:
+    metrics = (aggregate or {}).get("metrics") or {}
+    payload = metrics.get(metric_name)
+    if not isinstance(payload, Mapping) or payload.get("mean") is None:
+        return None
+    return float(payload["mean"])
+
+
+async def get_trends(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    dataset_version_id: uuid.UUID | None = None,
+    adapter: str | None = None,
+    include_subset_runs: bool = False,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """按数据集返回多轮迭代效果趋势序列；默认隔离 badcase_rerun 局部子集。"""
+    scope = None if user.role == "admin" else user.id
+    clamped_limit = max(1, min(int(limit), 50))
+    runs = await repo.list_runs_for_trends(
+        session,
+        user_id=scope,
+        dataset_id=dataset_id,
+        dataset_version_id=dataset_version_id,
+        adapter=adapter,
+        include_subset_runs=include_subset_runs,
+        limit=clamped_limit,
+    )
+    points: list[dict[str, Any]] = []
+    for run in runs:
+        agg = run.aggregate or {}
+        gate = agg.get("gate") or {}
+        snapshot = run.config_snapshot or {}
+        tuning = snapshot.get("tuning") or {}
+        ret_cfg = run.retrieval_config or {}
+        selection_mode = str((run.item_selection or {}).get("mode") or "all")
+        raw_top_k = tuning.get("top_k") or ret_cfg.get("top_k")
+        points.append(
+            {
+                "run_id": run.id,
+                "created_at": run.created_at,
+                "execution_mode": run.execution_mode,
+                "adapter": run.adapter,
+                "selection_mode": selection_mode,
+                "total_items": run.total_items,
+                "hit_rate": _metric_mean(agg, "hit_rate"),
+                "mrr": _metric_mean(agg, "mrr"),
+                "context_recall": _metric_mean(agg, "context_recall"),
+                "faithfulness": _metric_mean(agg, "faithfulness"),
+                "answer_correctness": _metric_mean(agg, "answer_correctness"),
+                "answer_relevancy": _metric_mean(agg, "answer_relevancy"),
+                "gate_pass_rate": (
+                    float(gate["pass_rate"]) if gate.get("pass_rate") is not None else None
+                ),
+                "top_k": int(raw_top_k) if raw_top_k is not None else None,
+                "retrieval_mode": tuning.get("retrieval_mode") or ret_cfg.get("retrieval_mode"),
+                "synthesis_mode": tuning.get("synthesis_mode") or ret_cfg.get("synthesis_mode"),
+                "prompt_template": tuning.get("prompt_template") or ret_cfg.get("prompt_template"),
+            }
+        )
+    return points
+
+
+async def get_calibration(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID | None = None,
+    metric_name: str | None = None,
+    days: int = 30,
+) -> dict[str, Any]:
+    """汇总人工复核与单指标对齐的 Judge 校准看板数据。"""
+    scope = None if user.role == "admin" else user.id
+    clamped_days = max(1, min(int(days), 365))
+    since = _now_naive() - timedelta(days=clamped_days)
+    reviews, judge_results = await repo.list_reviews_and_judge_scores_for_calibration(
+        session,
+        user_id=scope,
+        dataset_id=dataset_id,
+        since=since,
+    )
+
+    verdict_counts: dict[str, int] = {"pass": 0, "fail": 0, "pending": 0}
+    root_cause_keys = (
+        "retrieval_miss",
+        "ranking_low",
+        "hallucination",
+        "kb_gap",
+        "judge_error",
+        "other",
+    )
+    root_cause_counts: dict[str, int] = {key: 0 for key in root_cause_keys}
+
+    confirmed_reviews = 0
+    judge_errors = 0
+    for review in reviews:
+        verdict = review.verdict if review.verdict in verdict_counts else "pending"
+        verdict_counts[verdict] += 1
+        if review.root_cause in root_cause_counts:
+            root_cause_counts[review.root_cause] += 1
+        if verdict in ("pass", "fail"):
+            confirmed_reviews += 1
+            if review.root_cause == "judge_error":
+                judge_errors += 1
+
+    judge_error_rate = round(judge_errors / confirmed_reviews, 6) if confirmed_reviews > 0 else None
+
+    scores_by_pair: dict[tuple[uuid.UUID, uuid.UUID], dict[str, float]] = defaultdict(dict)
+    for row in judge_results:
+        if (
+            row.derived_from_result_id is None
+            and row.metric_name in RAG_JUDGE_METRICS
+            and row.score is not None
+        ):
+            scores_by_pair[(row.run_id, row.dataset_item_id)][row.metric_name] = float(row.score)
+
+    abs_errors: list[float] = []
+    biases: list[float] = []
+    used_direct_correctness = 0
+    used_fallback_mean = 0
+    for review in reviews:
+        if review.human_score is None:
+            continue
+        pair_scores = scores_by_pair.get((review.run_id, review.dataset_item_id))
+        if not pair_scores:
+            continue
+        judge_score: float | None = None
+        if metric_name is not None:
+            judge_score = pair_scores.get(metric_name)
+        else:
+            if "answer_correctness" in pair_scores:
+                judge_score = pair_scores["answer_correctness"]
+                used_direct_correctness += 1
+            else:
+                primary_vals = [pair_scores[m] for m in RAG_JUDGE_METRICS if m in pair_scores]
+                if primary_vals:
+                    judge_score = sum(primary_vals) / len(primary_vals)
+                    used_fallback_mean += 1
+        if judge_score is None:
+            continue
+        diff = float(judge_score) - float(review.human_score)
+        abs_errors.append(abs(diff))
+        biases.append(diff)
+
+    paired_count = len(abs_errors)
+    if metric_name is not None:
+        aligned_metric = metric_name
+    elif paired_count == 0:
+        aligned_metric = "answer_correctness"
+    elif used_direct_correctness > 0 and used_fallback_mean == 0:
+        aligned_metric = "answer_correctness"
+    elif used_direct_correctness == 0 and used_fallback_mean > 0:
+        aligned_metric = "primary_judge_mean"
+    else:
+        aligned_metric = "answer_correctness_or_judge_mean"
+
+    return {
+        "dataset_id": dataset_id,
+        "days": clamped_days,
+        "total_reviews": len(reviews),
+        "confirmed_reviews": confirmed_reviews,
+        "verdict_counts": verdict_counts,
+        "root_cause_counts": root_cause_counts,
+        "judge_error_rate": judge_error_rate,
+        "score_alignment": {
+            "paired_count": paired_count,
+            "aligned_metric": aligned_metric,
+            "mae": round(sum(abs_errors) / paired_count, 6) if paired_count > 0 else None,
+            "mean_bias": round(sum(biases) / paired_count, 6) if paired_count > 0 else None,
+        },
+    }
+
+
 __all__ = [
     "RETRIEVAL_METRIC_VERSION",
     "RUN_CANCELLED",
@@ -1214,7 +1654,9 @@ __all__ = [
     "create_run",
     "expected_metrics",
     "finalize_run",
+    "get_calibration",
     "get_run",
+    "get_trends",
     "judge_prompt_version_of",
     "list_case_reviews",
     "list_results",
@@ -1224,7 +1666,9 @@ __all__ = [
     "precision_mode_of",
     "promote_case_to_knowledge_gap",
     "recover_stale_runs",
+    "rerun_badcases",
     "retry_run",
+    "select_badcase_item_ids",
     "select_items",
     "summary",
     "top_k_of",

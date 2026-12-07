@@ -12,6 +12,7 @@ import {
   listRagCaseReviews,
   listRagEvaluationFailures,
   listRagEvaluationResults,
+  rerunRagBadcases,
   retryRagEvaluation,
   upsertRagCaseReview,
 } from '../../api/ragEvaluations'
@@ -23,6 +24,7 @@ vi.mock('../../api/ragEvaluations', () => ({
   listDatasetItems: vi.fn(),
   listRagCaseReviews: vi.fn(),
   upsertRagCaseReview: vi.fn(),
+  rerunRagBadcases: vi.fn(),
   retryRagEvaluation: vi.fn(),
   cancelRagEvaluation: vi.fn(),
 }))
@@ -250,6 +252,53 @@ describe('RagEvaluationDetail', () => {
         root_cause: 'other',
         note: null,
       })
+    )
+  })
+
+  it('支持在验收门禁卡片调参发起 Badcase 专项回归并跳转对比', async () => {
+    const user = userEvent.setup()
+    rerunRagBadcases.mockResolvedValue({
+      run_id: 'run-badcase-1',
+      task_id: 'task-badcase-1',
+      status: 'pending',
+    })
+    renderPage()
+
+    const rerunBtn = await screen.findByRole('button', { name: 'Badcase 专项回归' })
+    await user.click(rerunBtn)
+    expect(await screen.findByRole('dialog', { name: /Badcase 专项回归/ })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: '选择 Badcase 筛选范围' }))
+    await user.click(await screen.findByRole('option', { name: /仅门禁未达标样本/ }))
+    await user.click(screen.getByRole('combobox', { name: '选择检索策略' }))
+    await user.click(await screen.getByRole('option', { name: /纯向量检索/ }))
+    await user.click(screen.getByRole('combobox', { name: '选择 Prompt 模板' }))
+    await user.click(await screen.findByRole('option', { name: /简明客服回复/ }))
+
+    const topKInput = screen.getByLabelText('top_k')
+    await user.clear(topKInput)
+    await user.type(topKInput, '10')
+    await user.click(screen.getByRole('button', { name: /发起专项回归/ }))
+
+    await waitFor(() =>
+      expect(rerunRagBadcases).toHaveBeenCalledWith(
+        'run-1',
+        expect.objectContaining({
+          scope: 'gate_failed',
+          retrieval_mode: 'vector',
+          prompt_template: 'concise_cs',
+          top_k: 10,
+        })
+      )
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('已创建 Badcase 专项回归 Run')
+    expect(screen.getByRole('link', { name: '查看新 Run' })).toHaveAttribute(
+      'href',
+      '/rag-evaluations/run-badcase-1'
+    )
+    expect(screen.getByRole('link', { name: '对比修复率' })).toHaveAttribute(
+      'href',
+      '/rag-evaluations/compare?base=run-1&target=run-badcase-1'
     )
   })
 })

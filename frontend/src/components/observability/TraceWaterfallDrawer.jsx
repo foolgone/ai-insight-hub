@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LuChevronDown, LuChevronRight, LuLayers } from 'react-icons/lu'
+import { LuChevronDown, LuChevronRight, LuDatabase, LuLayers } from 'react-icons/lu'
 import { AsyncState } from '../common/AsyncState'
 import { Badge } from '../Badge'
+import { Button } from '../Button'
 import { Drawer } from '../Drawer'
 import { useObservabilityTraceDetailQuery } from '../../hooks/useObservability'
+import { usePermissions } from '../../hooks/usePermissions'
+import { PromoteTraceDatasetModal } from './PromoteTraceDatasetModal'
 import { formatDateTime } from '../../lib/format'
 import {
   buildSpanTree,
@@ -30,14 +33,17 @@ function prettyText(raw) {
  * - 展示脱敏后输入输出载荷、16KB 截断与采样标记及 OTel gen_ai.* 属性。
  */
 export function TraceWaterfallDrawer({ traceId, highlightRagTraceId = null, onClose }) {
+  const { canWrite } = usePermissions()
   const detailQuery = useObservabilityTraceDetailQuery(traceId)
   const detail = detailQuery.data
   const [expandedGroups, setExpandedGroups] = useState(() => new Set())
   const [selectedSpanId, setSelectedSpanId] = useState('')
+  const [promoteOpen, setPromoteOpen] = useState(false)
 
   useEffect(() => {
     setExpandedGroups(new Set())
     setSelectedSpanId('')
+    setPromoteOpen(false)
   }, [traceId])
 
   const tree = useMemo(() => buildSpanTree(detail?.spans || []), [detail?.spans])
@@ -65,6 +71,14 @@ export function TraceWaterfallDrawer({ traceId, highlightRagTraceId = null, onCl
     () => (detail?.spans || []).find(s => s.span_id === selectedSpanId) || null,
     [detail?.spans, selectedSpanId]
   )
+
+  const canPromoteRag = useMemo(() => {
+    if (!canWrite || !detail) return false
+    if (selectedSpan?.rag_trace_id || selectedSpan?.span_kind === 'retrieval') return true
+    return (detail.spans || []).some(
+      s => Boolean(s.rag_trace_id) || s.span_kind === 'retrieval' || s.agent_name === 'rag_query'
+    )
+  }, [canWrite, detail, selectedSpan])
 
   const toggleGroup = groupKey => {
     setExpandedGroups(prev => {
@@ -223,9 +237,21 @@ export function TraceWaterfallDrawer({ traceId, highlightRagTraceId = null, onCl
                           span {selectedSpan.span_id} · {formatDateTime(selectedSpan.started_at)}
                         </p>
                       </div>
-                      <Badge variant={spanStatusMeta(selectedSpan.status).variant} size="sm">
-                        {spanStatusMeta(selectedSpan.status).label}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={spanStatusMeta(selectedSpan.status).variant} size="sm">
+                          {spanStatusMeta(selectedSpan.status).label}
+                        </Badge>
+                        {canPromoteRag ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={<LuDatabase className="h-3.5 w-3.5" />}
+                            onClick={() => setPromoteOpen(true)}
+                          >
+                            加入 QA 评测集
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
 
                     <dl className="grid grid-cols-2 gap-2 text-xs">
@@ -317,6 +343,14 @@ export function TraceWaterfallDrawer({ traceId, highlightRagTraceId = null, onCl
           </div>
         ) : null}
       </AsyncState>
+      {detail ? (
+        <PromoteTraceDatasetModal
+          open={promoteOpen}
+          onClose={() => setPromoteOpen(false)}
+          traceDetail={detail}
+          selectedSpan={selectedSpan}
+        />
+      ) : null}
     </Drawer>
   )
 }

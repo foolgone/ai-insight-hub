@@ -12,11 +12,14 @@ import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CreateRagEvaluationModal } from '../../components/rag/CreateRagEvaluationModal'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
+import { RagCalibrationCard } from '../../components/rag/RagCalibrationCard'
 import { RagMetricsTrendCard } from '../../components/rag/RagMetricsTrendCard'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useQaDatasetsQuery } from '../../hooks/useQaDatasets'
 import {
   useCancelRagEvaluation,
+  useRagEvaluationCalibrationQuery,
+  useRagEvaluationTrendsQuery,
   useRagEvaluationsQuery,
   useRetryRagEvaluation,
 } from '../../hooks/useRagEvaluations'
@@ -56,6 +59,10 @@ export default function RagEvaluations() {
   const [status, setStatus] = useState('')
   const [datasetFilter, setDatasetFilter] = useState('')
   const [modeFilter, setModeFilter] = useState('')
+  const [trendDatasetId, setTrendDatasetId] = useState('')
+  const [includeSubsetRuns, setIncludeSubsetRuns] = useState(false)
+  const [calMetricName, setCalMetricName] = useState('')
+  const [calDays, setCalDays] = useState(30)
   const [createOpen, setCreateOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeRunId, setNoticeRunId] = useState('')
@@ -67,10 +74,29 @@ export default function RagEvaluations() {
   const cancelMutation = useCancelRagEvaluation()
 
   const datasetsQuery = useQaDatasetsQuery({ page: 1, limit: 100 })
-  const datasetOptions = useMemo(() => {
-    const list = datasetsQuery.data?.items || []
-    return [{ label: '全部数据集', value: '' }, ...list.map(d => ({ label: d.name, value: d.id }))]
-  }, [datasetsQuery.data])
+  const datasetsList = useMemo(() => datasetsQuery.data?.items || [], [datasetsQuery.data])
+  const datasetOptions = useMemo(
+    () => [
+      { label: '全部数据集', value: '' },
+      ...datasetsList.map(d => ({ label: d.name, value: d.id })),
+    ],
+    [datasetsList]
+  )
+
+  const activeTrendDatasetId = datasetFilter || trendDatasetId || datasetsList[0]?.id || ''
+  const trendsQuery = useRagEvaluationTrendsQuery(
+    {
+      dataset_id: activeTrendDatasetId,
+      include_subset_runs: includeSubsetRuns,
+      limit: 20,
+    },
+    { enabled: Boolean(activeTrendDatasetId) }
+  )
+  const calibrationQuery = useRagEvaluationCalibrationQuery({
+    ...(datasetFilter ? { dataset_id: datasetFilter } : {}),
+    ...(calMetricName ? { metric_name: calMetricName } : {}),
+    days: calDays,
+  })
 
   useEffect(() => {
     if (searchParams.get('action') === 'create') setCreateOpen(true)
@@ -155,7 +181,14 @@ export default function RagEvaluations() {
       dataIndex: 'dataset_name',
       render: (value, record) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-gray-900">{value || '—'}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="truncate font-medium text-gray-900">{value || '—'}</p>
+            {record.selection_mode === 'badcase_rerun' ? (
+              <Badge variant="info" size="sm">
+                Badcase 回归
+              </Badge>
+            ) : null}
+          </div>
           <p className="mt-0.5 text-[11px] text-gray-500">
             {record.execution_mode} · {record.adapter} · 版本 {shortId(record.dataset_version_id)}
           </p>
@@ -389,7 +422,34 @@ export default function RagEvaluations() {
         </p>
       </div>
 
-      <RagMetricsTrendCard runs={items} />
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <RagMetricsTrendCard
+            runs={items}
+            trendsItems={activeTrendDatasetId ? trendsQuery.data?.items || [] : null}
+            datasetId={activeTrendDatasetId}
+            datasets={datasetsList}
+            onSelectDataset={val => setTrendDatasetId(val)}
+            includeSubsetRuns={includeSubsetRuns}
+            onToggleIncludeSubset={val => setIncludeSubsetRuns(val)}
+            loading={Boolean(activeTrendDatasetId) && trendsQuery.isLoading}
+            error={trendsQuery.isError ? trendsQuery.error : null}
+            onRetry={() => trendsQuery.refetch()}
+          />
+        </div>
+        <div className="lg:col-span-5">
+          <RagCalibrationCard
+            calibration={calibrationQuery.data}
+            loading={calibrationQuery.isLoading}
+            error={calibrationQuery.isError ? calibrationQuery.error : null}
+            onRetry={() => calibrationQuery.refetch()}
+            metricName={calMetricName}
+            onChangeMetricName={val => setCalMetricName(val)}
+            days={calDays}
+            onChangeDays={val => setCalDays(val)}
+          />
+        </div>
+      </div>
 
       <AsyncState
         loading={query.isLoading}

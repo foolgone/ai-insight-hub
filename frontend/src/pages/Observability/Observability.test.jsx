@@ -1,19 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ObservabilityPage from './index'
+import { useAuthStore } from '../../stores/authStore'
 import {
   getObservabilityOverview,
   getObservabilityTraceDetail,
   listObservabilityTraces,
+  promoteTraceToDatasetItem,
 } from '../../api/observability'
+import { getRagTrace, listDatasetVersions, listDatasets } from '../../api/ragEvaluations'
 
 vi.mock('../../api/observability', () => ({
   getObservabilityOverview: vi.fn(),
   listObservabilityTraces: vi.fn(),
   getObservabilityTraceDetail: vi.fn(),
+  promoteTraceToDatasetItem: vi.fn(),
+}))
+vi.mock('../../api/ragEvaluations', () => ({
+  listDatasets: vi.fn(),
+  listDatasetVersions: vi.fn(),
+  getRagTrace: vi.fn(),
 }))
 
 const OVERVIEW = {
@@ -182,9 +191,35 @@ function renderPage(initialEntry = '/observability') {
 describe('ObservabilityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAuthStore.setState({ user: { id: 'u1', role: 'admin', name: 'T' } })
     getObservabilityOverview.mockResolvedValue(OVERVIEW)
     listObservabilityTraces.mockResolvedValue(TRACE_LIST)
     getObservabilityTraceDetail.mockResolvedValue(TRACE_DETAIL)
+    listDatasets.mockResolvedValue({
+      items: [{ id: 'ds-1', name: '售后飞轮测试集' }],
+      pagination: { total: 1 },
+    })
+    listDatasetVersions.mockResolvedValue([
+      { id: 'v-2', version: 2, status: 'draft', item_count: 5 },
+    ])
+    getRagTrace.mockResolvedValue({
+      id: 'rag-trace-1',
+      query: '退货运费谁承担？',
+      answer: '质量问题由商家承担运费',
+      retrieved_contexts: [
+        {
+          document_id: 'doc-1',
+          chunk_id: 'chunk-1',
+          title: '售后规范',
+          content: '商品存在质量问题退货运费由商家承担。',
+          score: 0.91,
+        },
+      ],
+    })
+  })
+
+  afterEach(() => {
+    useAuthStore.setState({ user: null })
   })
 
   it('展示 KPI、Agent 聚合与 Trace 列表，并支持打开瀑布图与展开折叠组', async () => {
@@ -265,5 +300,71 @@ describe('ObservabilityPage', () => {
         })
       )
     )
+  })
+
+  it('支持在瀑布图检查器点击「加入 QA 评测集」回流 Trace 并展示强幂等反馈', async () => {
+    const user = userEvent.setup()
+    promoteTraceToDatasetItem
+      .mockResolvedValueOnce({
+        dataset_id: 'ds-1',
+        version_id: 'v-2',
+        version: 2,
+        item_id: 'item-new',
+        item_key: 'TRACE-rag-trace-1',
+        created: true,
+        created_draft_version: false,
+        item_count: 6,
+      })
+      .mockResolvedValueOnce({
+        dataset_id: 'ds-1',
+        version_id: 'v-2',
+        version: 2,
+        item_id: 'item-new',
+        item_key: 'TRACE-rag-trace-1',
+        created: false,
+        created_draft_version: false,
+        item_count: 6,
+      })
+
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '查看瀑布图' }))
+    const promoteBtn = await screen.findByRole('button', { name: '加入 QA 评测集' })
+    await user.click(promoteBtn)
+
+    const modal = await screen.findByRole('dialog', { name: /加入 QA 评测集/ })
+    expect(modal).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('退货运费谁承担？')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: '选择数据集切片' }))
+    await user.click(await screen.findByRole('option', { name: /验证集/ }))
+    await user.type(screen.getByLabelText('问题分类'), '退换货')
+    await user.click(screen.getByRole('checkbox', { name: '选择上下文 1' }))
+    await user.click(screen.getByRole('checkbox', { name: '选择上下文 1' }))
+
+    await user.click(screen.getByRole('button', { name: '确认加入草稿' }))
+    await waitFor(() =>
+      expect(promoteTraceToDatasetItem).toHaveBeenCalledWith(
+        '11111111-1111-1111-1111-111111111111',
+        expect.objectContaining({
+          dataset_id: 'ds-1',
+          version_id: 'v-2',
+          rag_trace_id: 'rag-trace-1',
+          split: 'valid',
+          category: '退换货',
+          query: '退货运费谁承担？',
+          gold_evidence: [
+            expect.objectContaining({
+              evidence_text: '商品存在质量问题退货运费由商家承担。',
+            }),
+          ],
+        })
+      )
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('已回流写入草稿 v2')
+
+    await user.click(screen.getByRole('button', { name: '确认加入草稿' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('已幂等跳过重复写入')
+    const closeBtns = within(modal).getAllByRole('button', { name: '关闭' })
+    await user.click(closeBtns[closeBtns.length - 1])
   })
 })

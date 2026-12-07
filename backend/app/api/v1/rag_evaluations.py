@@ -18,6 +18,11 @@ from app.core.pagination import PaginationParams
 from app.models import RagEvaluationRun, Task, User
 from app.schemas.base import Page
 from app.schemas.rag_evaluation import (
+    CalibrationMetricName,
+    EvaluationSummaryGroup,
+    RagBadcaseRerunRequest,
+    RagCalibrationResponse,
+    RagCalibrationScoreAlignment,
     RagCaseReviewListResponse,
     RagCaseReviewRead,
     RagCaseReviewSummary,
@@ -27,8 +32,9 @@ from app.schemas.rag_evaluation import (
     RagEvaluationResultRead,
     RagEvaluationRunListItem,
     RagEvaluationRunRead,
-    EvaluationSummaryGroup,
     RagEvaluationSummary,
+    RagEvaluationTrendPoint,
+    RagEvaluationTrendsResponse,
     RagPromoteGapRequest,
     RagPromoteGapResponse,
 )
@@ -94,6 +100,7 @@ def _run_list_item(run: RagEvaluationRun, task: Task | None) -> RagEvaluationRun
         dataset_version_id=run.dataset_version_id,
         execution_mode=run.execution_mode,
         adapter=run.adapter,
+        selection_mode=str((run.item_selection or {}).get("mode") or "all"),
         total_items=run.total_items,
         completed_items=run.completed_items,
         skipped_items=run.skipped_items,
@@ -231,6 +238,69 @@ async def evaluation_summary(
 
 
 @router.get(
+    "/trends",
+    response_model=RagEvaluationTrendsResponse,
+    response_model_by_alias=False,
+    summary="按数据集查看多轮迭代趋势（默认隔离 Badcase 子集）",
+)
+async def evaluation_trends(
+    dataset_id: uuid.UUID = Query(...),
+    dataset_version_id: uuid.UUID | None = Query(default=None),
+    adapter: str | None = Query(default=None, max_length=50),
+    include_subset_runs: bool = Query(default=False),
+    limit: int = Query(default=20, ge=1, le=50),
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagEvaluationTrendsResponse:
+    points = await service.get_trends(
+        session,
+        user=user,
+        dataset_id=dataset_id,
+        dataset_version_id=dataset_version_id,
+        adapter=adapter,
+        include_subset_runs=include_subset_runs,
+        limit=limit,
+    )
+    return RagEvaluationTrendsResponse(
+        dataset_id=dataset_id,
+        include_subset_runs=include_subset_runs,
+        items=[RagEvaluationTrendPoint.model_validate(item) for item in points],
+    )
+
+
+@router.get(
+    "/calibration",
+    response_model=RagCalibrationResponse,
+    response_model_by_alias=False,
+    summary="Judge 人工校准与 Badcase 根因分布看板",
+)
+async def evaluation_calibration(
+    dataset_id: uuid.UUID | None = Query(default=None),
+    metric_name: CalibrationMetricName | None = Query(default=None),
+    days: int = Query(default=30, ge=1, le=365),
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagCalibrationResponse:
+    data = await service.get_calibration(
+        session,
+        user=user,
+        dataset_id=dataset_id,
+        metric_name=metric_name,
+        days=days,
+    )
+    return RagCalibrationResponse(
+        dataset_id=data["dataset_id"],
+        days=data["days"],
+        total_reviews=data["total_reviews"],
+        confirmed_reviews=data["confirmed_reviews"],
+        verdict_counts=data["verdict_counts"],
+        root_cause_counts=data["root_cause_counts"],
+        judge_error_rate=data["judge_error_rate"],
+        score_alignment=RagCalibrationScoreAlignment.model_validate(data["score_alignment"]),
+    )
+
+
+@router.get(
     "/{run_id}",
     response_model=RagEvaluationRunRead,
     response_model_by_alias=False,
@@ -317,6 +387,33 @@ async def retry_evaluation(
     run, task = await service.retry_run(session, user=user, run_id=run_id)
     await session.commit()
     await _dispatch(session, run, task)
+    return RagEvaluationCreated(run_id=run.id, task_id=task.id, status=run.status)
+
+
+@router.post(
+    "/{run_id}/rerun-badcases",
+    response_model=RagEvaluationCreated,
+    response_model_by_alias=False,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="针对 Badcase 发起调参专项回归（202）",
+)
+async def rerun_evaluation_badcases(
+    run_id: uuid.UUID,
+    payload: RagBadcaseRerunRequest = Body(default_factory=RagBadcaseRerunRequest),
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagEvaluationCreated:
+    parent = await service.get_run(session, user=user, run_id=run_id)
+    if parent.execution_mode == "query":
+        await require_llm_credential(user=user, session=session)
+    run, task = await service.rerun_badcases(session, user=user, run_id=run_id, payload=payload)
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_rag_evaluation,
+        dispatch_id=str(run.id),
+        extra_targets=(run,),
+    )
     return RagEvaluationCreated(run_id=run.id, task_id=task.id, status=run.status)
 
 

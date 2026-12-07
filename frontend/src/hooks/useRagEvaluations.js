@@ -5,6 +5,8 @@ import { pollIntervalWithRateLimit } from '../lib/polling'
 export const ragEvaluationKeys = {
   all: ['rag-evaluations'],
   list: (params = {}) => ['rag-evaluations', 'list', params],
+  trends: (params = {}) => ['rag-evaluations', 'trends', params],
+  calibration: (params = {}) => ['rag-evaluations', 'calibration', params],
   detail: runId => ['rag-evaluations', 'detail', runId],
   results: (runId, params = {}) => ['rag-evaluations', 'results', runId, params],
   failures: (runId, params = {}) => ['rag-evaluations', 'failures', runId, params],
@@ -210,5 +212,68 @@ export function usePromoteRagCaseToGap(runId) {
       queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.reviews(runId) })
       queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.detail(runId) })
     },
+  })
+}
+
+/** 针对 Badcase 发起调参专项回归。 */
+export function useRerunRagBadcases() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ runId, payload }) => ragApi.rerunRagBadcases(runId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all })
+    },
+  })
+}
+
+const EMPTY_CALIBRATION = {
+  dataset_id: null,
+  days: 30,
+  total_reviews: 0,
+  confirmed_reviews: 0,
+  verdict_counts: { pass: 0, fail: 0, pending: 0 },
+  root_cause_counts: {
+    retrieval_miss: 0,
+    ranking_low: 0,
+    hallucination: 0,
+    kb_gap: 0,
+    judge_error: 0,
+    other: 0,
+  },
+  judge_error_rate: null,
+  score_alignment: {
+    paired_count: 0,
+    aligned_metric: 'answer_correctness',
+    mae: null,
+    mean_bias: null,
+  },
+}
+
+/** 查询按数据集聚合的多轮趋势（默认隔离 Badcase 子集 Run）。 */
+export function useRagEvaluationTrendsQuery(params = {}, options = {}) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.trends(params),
+    queryFn: () =>
+      typeof ragApi.getRagEvaluationTrends === 'function'
+        ? ragApi.getRagEvaluationTrends(params)
+        : Promise.resolve({
+            dataset_id: params.dataset_id || null,
+            include_subset_runs: Boolean(params.include_subset_runs),
+            items: [],
+          }),
+    enabled: Boolean(params?.dataset_id),
+    ...options,
+  })
+}
+
+/** 查询 Judge 人工校准与根因分布看板。 */
+export function useRagEvaluationCalibrationQuery(params = {}, options = {}) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.calibration(params),
+    queryFn: () =>
+      typeof ragApi.getRagEvaluationCalibration === 'function'
+        ? ragApi.getRagEvaluationCalibration(params)
+        : Promise.resolve(EMPTY_CALIBRATION),
+    ...options,
   })
 }

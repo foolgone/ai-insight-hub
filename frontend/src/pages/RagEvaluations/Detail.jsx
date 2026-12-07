@@ -5,6 +5,7 @@ import {
   LuArrowLeftRight,
   LuClipboardCheck,
   LuFileText,
+  LuFlaskConical,
   LuRefreshCw,
   LuRotateCcw,
   LuSquare,
@@ -17,6 +18,7 @@ import { Empty } from '../../components/Empty'
 import { Popconfirm } from '../../components/Popconfirm'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
+import { BadcaseRerunModal } from '../../components/rag/BadcaseRerunModal'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCaseQuickReviewModal } from '../../components/rag/RagCaseQuickReviewModal'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -111,11 +113,13 @@ export default function RagEvaluationDetail() {
   const { canWrite } = usePermissions()
   const [actionNotice, setActionNotice] = useState('')
   const [retryRunId, setRetryRunId] = useState('')
+  const [rerunCompareTargetId, setRerunCompareTargetId] = useState('')
   const [actionError, setActionError] = useState('')
   const [gateFilter, setGateFilter] = useState('all')
   const [verdictFilter, setVerdictFilter] = useState('all')
   const [rootCauseFilter, setRootCauseFilter] = useState('all')
   const [quickReviewOpen, setQuickReviewOpen] = useState(false)
+  const [badcaseRerunOpen, setBadcaseRerunOpen] = useState(false)
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
   const retryMutation = useRetryRagEvaluation()
@@ -211,10 +215,22 @@ export default function RagEvaluationDetail() {
   const failures = failuresQuery.data?.items || []
   const statusMeta = runStatusMeta(run?.status)
 
+  const isTerminalRun = ['completed', 'partial_failed', 'failed', 'cancelled'].includes(
+    run?.status || ''
+  )
+  const badcaseCount = useMemo(
+    () =>
+      enrichedCases.filter(
+        c => c.review?.verdict === 'fail' || (c.gate?.isBadcase && c.review?.verdict !== 'pass')
+      ).length,
+    [enrichedCases]
+  )
+
   const handleCancel = async () => {
     setActionError('')
     setActionNotice('')
     setRetryRunId('')
+    setRerunCompareTargetId('')
     try {
       await cancelMutation.mutateAsync(run.id)
       setActionNotice(`评测 Run ${shortId(run.id)} 已取消。`)
@@ -228,6 +244,7 @@ export default function RagEvaluationDetail() {
     setActionError('')
     setActionNotice('')
     setRetryRunId('')
+    setRerunCompareTargetId('')
     try {
       const created = await retryMutation.mutateAsync(run.id)
       setActionNotice(`已创建重试 Run ${shortId(created?.run_id)}，任务已入队。`)
@@ -487,20 +504,30 @@ export default function RagEvaluationDetail() {
       <RagBetaNotice issues={issues} />
 
       {actionNotice ? (
-        <p
+        <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded border border-success-500/30 bg-success-50 p-3 text-sm text-success-700"
         >
           <span>{actionNotice}</span>
-          {retryRunId ? (
-            <Link
-              to={`/rag-evaluations/${retryRunId}`}
-              className="font-medium text-primary-600 underline hover:text-primary-700"
-            >
-              查看新 Run
-            </Link>
-          ) : null}
-        </p>
+          <div className="flex flex-wrap items-center gap-3">
+            {retryRunId ? (
+              <Link
+                to={`/rag-evaluations/${retryRunId}`}
+                className="font-medium text-primary-600 underline hover:text-primary-700"
+              >
+                查看新 Run
+              </Link>
+            ) : null}
+            {rerunCompareTargetId ? (
+              <Link
+                to={`/rag-evaluations/compare?base=${run.id}&target=${rerunCompareTargetId}`}
+                className="font-medium text-primary-600 underline hover:text-primary-700"
+              >
+                对比修复率
+              </Link>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       {actionError ? (
@@ -572,15 +599,28 @@ export default function RagEvaluationDetail() {
               （确认 Badcase {reviewSummary.failed} / 人工通过 {reviewSummary.passed}）
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={quickReviewCases.length === 0}
-            icon={<LuClipboardCheck className="h-4 w-4" />}
-            onClick={() => setQuickReviewOpen(true)}
-          >
-            Badcase 连续快筛
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && isTerminalRun ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={badcaseCount === 0}
+                icon={<LuFlaskConical className="h-4 w-4" />}
+                onClick={() => setBadcaseRerunOpen(true)}
+              >
+                Badcase 专项回归
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={quickReviewCases.length === 0}
+              icon={<LuClipboardCheck className="h-4 w-4" />}
+              onClick={() => setQuickReviewOpen(true)}
+            >
+              Badcase 连续快筛
+            </Button>
+          </div>
         </div>
         {Object.keys(reviewSummary.by_root_cause || {}).length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -736,6 +776,20 @@ export default function RagEvaluationDetail() {
         submitting={upsertReviewMutation.isPending}
         onSubmitReview={async (itemId, payload) => {
           await upsertReviewMutation.mutateAsync({ itemId, payload })
+        }}
+      />
+
+      <BadcaseRerunModal
+        open={badcaseRerunOpen}
+        onClose={() => setBadcaseRerunOpen(false)}
+        run={run}
+        enrichedCases={enrichedCases}
+        onCreated={created => {
+          setBadcaseRerunOpen(false)
+          setActionError('')
+          setActionNotice(`已创建 Badcase 专项回归 Run ${shortId(created?.run_id)}，任务已入队。`)
+          setRetryRunId(created?.run_id || '')
+          setRerunCompareTargetId(created?.run_id || '')
         }}
       />
     </section>

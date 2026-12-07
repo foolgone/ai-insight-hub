@@ -9,6 +9,8 @@ import {
   cancelRagEvaluation,
   createRagEvaluation,
   getDatasetVersionPreflight,
+  getRagEvaluationCalibration,
+  getRagEvaluationTrends,
   listDatasetVersions,
   listDatasets,
   listRagEvaluations,
@@ -19,6 +21,8 @@ vi.mock('../../api/ragEvaluations', () => ({
   listRagEvaluations: vi.fn(),
   listRagEvaluationResults: vi.fn(),
   listRagEvaluationFailures: vi.fn(),
+  getRagEvaluationTrends: vi.fn(),
+  getRagEvaluationCalibration: vi.fn(),
   createRagEvaluation: vi.fn(),
   retryRagEvaluation: vi.fn(),
   cancelRagEvaluation: vi.fn(),
@@ -75,6 +79,33 @@ describe('RagEvaluationsPage', () => {
     listRagEvaluations.mockResolvedValue({
       items: [RUN],
       pagination: { page: 1, limit: 10, total: 1, pages: 1 },
+    })
+    getRagEvaluationTrends.mockResolvedValue({
+      dataset_id: 'ds-1',
+      include_subset_runs: false,
+      items: [],
+    })
+    getRagEvaluationCalibration.mockResolvedValue({
+      dataset_id: null,
+      days: 30,
+      total_reviews: 0,
+      confirmed_reviews: 0,
+      verdict_counts: { pass: 0, fail: 0, pending: 0 },
+      root_cause_counts: {
+        retrieval_miss: 0,
+        ranking_low: 0,
+        hallucination: 0,
+        kb_gap: 0,
+        judge_error: 0,
+        other: 0,
+      },
+      judge_error_rate: null,
+      score_alignment: {
+        paired_count: 0,
+        aligned_metric: 'answer_correctness',
+        mae: null,
+        mean_bias: null,
+      },
     })
     listDatasets.mockResolvedValue({ items: [], pagination: { total: 0 } })
     listDatasetVersions.mockResolvedValue([])
@@ -267,5 +298,95 @@ describe('RagEvaluationsPage', () => {
 
     await user.click(screen.getByRole('button', { name: '重置筛选' }))
     await waitFor(() => expect(listRagEvaluations).toHaveBeenLastCalledWith({ page: 1, limit: 10 }))
+  })
+
+  it('展示 Judge 校准空态与真实数据、Badcase 回归徽章及趋势子集隔离切换', async () => {
+    const user = userEvent.setup()
+    const { listQaDatasets } = await import('../../api/qaDatasets')
+    listQaDatasets.mockResolvedValue({
+      items: [{ id: 'ds-1', name: '售后政策评测集' }],
+      pagination: { total: 1 },
+    })
+    listRagEvaluations.mockResolvedValue({
+      items: [{ ...RUN, selection_mode: 'badcase_rerun' }],
+      pagination: { page: 1, limit: 10, total: 1, pages: 1 },
+    })
+    getRagEvaluationTrends.mockResolvedValue({
+      dataset_id: 'ds-1',
+      include_subset_runs: false,
+      items: [
+        {
+          run_id: 'run-a',
+          created_at: '2026-12-06T10:00:00Z',
+          selection_mode: 'all',
+          faithfulness: 0.72,
+          answer_correctness: 0.78,
+          answer_relevancy: 0.81,
+          hit_rate: 0.85,
+          gate_pass_rate: 0.7,
+        },
+        {
+          run_id: 'run-b',
+          created_at: '2026-12-07T10:00:00Z',
+          selection_mode: 'all',
+          faithfulness: 0.86,
+          answer_correctness: 0.89,
+          answer_relevancy: 0.88,
+          hit_rate: 0.92,
+          gate_pass_rate: 0.85,
+        },
+      ],
+    })
+    getRagEvaluationCalibration.mockResolvedValue({
+      dataset_id: null,
+      days: 30,
+      total_reviews: 4,
+      confirmed_reviews: 4,
+      verdict_counts: { pass: 2, fail: 2, pending: 0 },
+      root_cause_counts: {
+        kb_gap: 2,
+        retrieval_miss: 1,
+        ranking_low: 0,
+        hallucination: 0,
+        judge_error: 1,
+        other: 0,
+      },
+      judge_error_rate: 0.25,
+      score_alignment: {
+        paired_count: 3,
+        aligned_metric: 'answer_correctness',
+        mae: 0.12,
+        mean_bias: 0.08,
+      },
+    })
+
+    renderPage()
+    expect(await screen.findByText('Badcase 回归')).toBeInTheDocument()
+    expect(await screen.findByText('25.0%')).toBeInTheDocument()
+    expect(screen.getByText('0.120')).toBeInTheDocument()
+    expect(screen.getByText(/裁判偏宽/)).toBeInTheDocument()
+
+    await waitFor(() =>
+      expect(getRagEvaluationTrends).toHaveBeenCalledWith(
+        expect.objectContaining({ dataset_id: 'ds-1', include_subset_runs: false })
+      )
+    )
+
+    await user.click(screen.getByRole('checkbox', { name: '包含 Badcase 子集 Run' }))
+    await waitFor(() =>
+      expect(getRagEvaluationTrends).toHaveBeenLastCalledWith(
+        expect.objectContaining({ dataset_id: 'ds-1', include_subset_runs: true })
+      )
+    )
+
+    await user.click(screen.getByRole('combobox', { name: '校准对齐指标' }))
+    await user.click(await screen.findByRole('option', { name: 'Faithfulness (F)' }))
+    await user.click(screen.getByRole('combobox', { name: '校准统计窗口' }))
+    await user.click(await screen.findByRole('option', { name: '近 7 天' }))
+    await waitFor(() =>
+      expect(getRagEvaluationCalibration).toHaveBeenLastCalledWith(
+        expect.objectContaining({ metric_name: 'faithfulness', days: 7 })
+      )
+    )
   })
 })

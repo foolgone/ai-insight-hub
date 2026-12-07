@@ -121,6 +121,34 @@ export async function promoteRagCaseToGap(runId, itemId, payload = {}) {
   return data
 }
 
+/**
+ * 针对已完成 Run 的 Badcase 发起调参专项回归（Phase 3B）。
+ * @param {string} runId
+ * @param {Object} [payload]
+ */
+export async function rerunRagBadcases(runId, payload = {}) {
+  const { data } = await apiClient.post(endpoints.ragEvaluations.rerunBadcases(runId), payload)
+  return data
+}
+
+/**
+ * 按数据集查询多轮迭代趋势（Phase 3B，默认过滤 badcase_rerun 子集）。
+ * @param {{ dataset_id: string, dataset_version_id?: string, adapter?: string, include_subset_runs?: boolean, limit?: number }} params
+ */
+export async function getRagEvaluationTrends(params) {
+  const { data } = await apiClient.get(endpoints.ragEvaluations.trends, { params })
+  return data
+}
+
+/**
+ * 获取 Judge 人工校准与 Badcase 根因分布看板数据（Phase 3B）。
+ * @param {{ dataset_id?: string, metric_name?: string, days?: number }} [params]
+ */
+export async function getRagEvaluationCalibration(params = {}) {
+  const { data } = await apiClient.get(endpoints.ragEvaluations.calibration, { params })
+  return data
+}
+
 /** @param {string} traceId */
 export async function getRagTrace(traceId) {
   const { data } = await apiClient.get(endpoints.rag.trace(traceId))
