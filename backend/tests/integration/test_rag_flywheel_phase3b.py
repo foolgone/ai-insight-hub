@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 
 
 def _auth_headers(user_id: uuid.UUID, role: str) -> dict[str, str]:
-    token = create_access_token({"sub": str(user_id), "role": role})
+    token, _, _ = create_access_token(str(user_id), role)
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -379,45 +379,42 @@ async def test_badcase_rerun_trends_and_calibration_apis(
         lambda rid: dispatched.append(rid) or f"celery-{len(dispatched)}",
     )
 
-    # 1. retrieve 模式不触发 BYOK 守门（即使开启 LLM_CREDENTIAL_REQUIRED）
-    prev_required = settings.LLM_CREDENTIAL_REQUIRED
-    monkeypatch.setattr(settings, "LLM_CREDENTIAL_REQUIRED", True)
-    try:
-        ret_rerun = await client.post(
-            f"/api/v1/rag/evaluations/{run_retrieve.id}/rerun-badcases",
-            headers=headers_a,
-            json={"scope": "gate_failed", "top_k": 8},
-        )
-        assert ret_rerun.status_code == 202, ret_rerun.text
-        ret_child_id = uuid.UUID(ret_rerun.json()["run_id"])
-        assert str(ret_child_id) in dispatched
+    # 1. retrieve 模式不触发 BYOK 守门（即使关闭 ALLOW_SERVER_KEY_FALLBACK 强制要求凭据）
+    monkeypatch.setattr(settings, "BYOK_ENABLED", True)
+    monkeypatch.setattr(settings, "ALLOW_SERVER_KEY_FALLBACK", False)
+    ret_rerun = await client.post(
+        f"/api/v1/rag/evaluations/{run_retrieve.id}/rerun-badcases",
+        headers=headers_a,
+        json={"scope": "gate_failed", "top_k": 8},
+    )
+    assert ret_rerun.status_code == 202, ret_rerun.text
+    ret_child_id = uuid.UUID(ret_rerun.json()["run_id"])
+    assert str(ret_child_id) in dispatched
 
-        # query 模式在无凭证时必须触发 428 BYOK 守门
-        blocked = await client.post(
-            f"/api/v1/rag/evaluations/{run_full_1.id}/rerun-badcases",
-            headers=headers_a,
-            json={"scope": "both"},
-        )
-        assert blocked.status_code == 428, blocked.text
+    # query 模式在无凭证时必须触发 428 BYOK 守门
+    blocked = await client.post(
+        f"/api/v1/rag/evaluations/{run_full_1.id}/rerun-badcases",
+        headers=headers_a,
+        json={"scope": "both"},
+    )
+    assert blocked.status_code == 428, blocked.text
 
-        # 允许同一 retrieve Run 继续创建第二次不同参数 badcase rerun，且不阻塞原有 failed_only retry_run
-        ret_rerun_2 = await client.post(
-            f"/api/v1/rag/evaluations/{run_retrieve.id}/rerun-badcases",
-            headers=headers_a,
-            json={"scope": "gate_failed", "top_k": 10},
-        )
-        assert ret_rerun_2.status_code == 202, ret_rerun_2.text
+    # 允许同一 retrieve Run 继续创建第二次不同参数 badcase rerun，且不阻塞原有 failed_only retry_run
+    ret_rerun_2 = await client.post(
+        f"/api/v1/rag/evaluations/{run_retrieve.id}/rerun-badcases",
+        headers=headers_a,
+        json={"scope": "gate_failed", "top_k": 10},
+    )
+    assert ret_rerun_2.status_code == 202, ret_rerun_2.text
 
-        retry_orig = await client.post(
-            f"/api/v1/rag/evaluations/{run_retrieve.id}/retry",
-            headers=headers_a,
-        )
-        assert retry_orig.status_code == 202, retry_orig.text
-    finally:
-        monkeypatch.setattr(settings, "LLM_CREDENTIAL_REQUIRED", prev_required)
+    retry_orig = await client.post(
+        f"/api/v1/rag/evaluations/{run_retrieve.id}/retry",
+        headers=headers_a,
+    )
+    assert retry_orig.status_code == 202, retry_orig.text
 
-    # 2. 关闭 BYOK 强制校验后，对 query Run 连续发起可调参 rerun-badcases
-    monkeypatch.setattr(settings, "LLM_CREDENTIAL_REQUIRED", False)
+    # 2. 开启 fallback 后，对 query Run 发起可调参 rerun-badcases
+    monkeypatch.setattr(settings, "ALLOW_SERVER_KEY_FALLBACK", True)
     q_rerun = await client.post(
         f"/api/v1/rag/evaluations/{run_full_1.id}/rerun-badcases",
         headers=headers_a,
