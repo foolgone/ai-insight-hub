@@ -88,6 +88,7 @@ def _to_list_item(target: RagTarget) -> RagTargetListItem:
 @router.get(
     "/presets",
     response_model=list[RagTargetPreset],
+    response_model_by_alias=False,
     summary="获取预设接入模板列表",
 )
 async def get_target_presets(
@@ -99,6 +100,7 @@ async def get_target_presets(
 @router.post(
     "/test-draft",
     response_model=RagTargetTestResponse,
+    response_model_by_alias=False,
     summary="保存前试跑探测（黑盒/灰盒定性）",
 )
 async def test_target_draft(
@@ -111,6 +113,7 @@ async def test_target_draft(
 @router.get(
     "",
     response_model=Page[RagTargetListItem],
+    response_model_by_alias=False,
     summary="查询被测目标列表",
 )
 async def list_rag_targets(
@@ -131,6 +134,7 @@ async def list_rag_targets(
 @router.post(
     "",
     response_model=RagTargetRead,
+    response_model_by_alias=False,
     status_code=status.HTTP_201_CREATED,
     summary="创建第三方 RAG 被测目标",
 )
@@ -147,6 +151,7 @@ async def create_rag_target(
 @router.get(
     "/{target_id}",
     response_model=RagTargetRead,
+    response_model_by_alias=False,
     summary="获取被测目标详情",
 )
 async def get_rag_target(
@@ -161,6 +166,7 @@ async def get_rag_target(
 @router.put(
     "/{target_id}",
     response_model=RagTargetRead,
+    response_model_by_alias=False,
     summary="更新被测目标配置",
 )
 async def update_rag_target(
@@ -194,6 +200,7 @@ async def delete_rag_target(
 @router.post(
     "/{target_id}/test",
     response_model=RagTargetTestResponse,
+    response_model_by_alias=False,
     summary="试跑已保存目标并刷新黑盒/灰盒探测状态",
 )
 async def test_rag_target(

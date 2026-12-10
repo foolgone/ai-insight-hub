@@ -241,3 +241,16 @@ async def test_http_generic_adapter_blackbox_graybox_sse_and_errors(
     with pytest.raises(HttpTargetError, match="HTTP 500"):
         await err_adapter.query("hi")
     await err_adapter.aclose()
+
+
+def test_rag_targets_routes_serialize_snake_case() -> None:
+    from fastapi.routing import APIRoute
+
+    from app.api.v1.rag_targets import router
+
+    checked = 0
+    for route in router.routes:
+        if isinstance(route, APIRoute) and route.response_model is not None:
+            assert route.response_model_by_alias is False, f"{route.path} 未设置 snake_case 序列化"
+            checked += 1
+    assert checked == 7
