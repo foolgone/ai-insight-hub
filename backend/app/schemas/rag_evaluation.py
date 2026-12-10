@@ -24,6 +24,15 @@ CaseRootCause = Literal[
     "judge_error",
     "other",
 ]
+CaseSymptomTag = Literal[
+    "fact_error_or_fabrication",
+    "missing_condition",
+    "missed_abstention",
+    "false_abstention",
+    "off_topic",
+    "self_contradiction",
+    "policy_violation",
+]
 BadcaseScope = Literal["gate_failed", "review_failed", "both"]
 CalibrationMetricName = Literal["answer_correctness", "faithfulness", "answer_relevancy"]
 
@@ -39,11 +48,15 @@ JUDGE_METRICS: tuple[str, ...] = (
     "answer_correctness",
     "answer_relevancy",
 )
-ALL_METRICS: frozenset[str] = frozenset((*RETRIEVAL_METRICS, *JUDGE_METRICS))
+DETERMINISTIC_METRICS: tuple[str, ...] = ("assertion_pass",)
+ALL_METRICS: frozenset[str] = frozenset(
+    (*RETRIEVAL_METRICS, *JUDGE_METRICS, *DETERMINISTIC_METRICS)
+)
 DEFAULT_THRESHOLDS: dict[str, float] = {
     "faithfulness": 0.85,
     "answer_correctness": 0.80,
     "answer_relevancy": 0.80,
+    "assertion_pass": 1.0,
     "hit_rate": 0.85,
     "mrr": 0.70,
     "context_recall": 0.80,
@@ -274,6 +287,7 @@ class RagCaseReviewUpsert(BaseSchema):
 
     verdict: CaseVerdict
     root_cause: CaseRootCause | None = None
+    symptom_tag: CaseSymptomTag | None = None
     human_score: float | None = Field(default=None, ge=0.0, le=1.0)
     note: str | None = Field(default=None, max_length=2000)
 
@@ -284,6 +298,7 @@ class RagCaseReviewRead(BaseSchema):
     dataset_item_id: uuid.UUID
     verdict: CaseVerdict
     root_cause: CaseRootCause | None = None
+    symptom_tag: CaseSymptomTag | None = None
     human_score: float | None = None
     note: str | None = None
     promoted_gap_id: uuid.UUID | None = None
@@ -299,6 +314,7 @@ class RagCaseReviewSummary(BaseSchema):
     failed: int = 0
     pending: int = 0
     by_root_cause: dict[str, int] = Field(default_factory=dict)
+    by_symptom_tag: dict[str, int] = Field(default_factory=dict)
 
 
 class RagCaseReviewListResponse(BaseSchema):
@@ -394,25 +410,118 @@ class RagCalibrationResponse(BaseSchema):
     score_alignment: RagCalibrationScoreAlignment
 
 
+class ByoTraceItemInput(BaseSchema):
+    """BYO-Traces 离线导入单条外部日志。"""
+
+    item_key: str | None = Field(default=None, max_length=80)
+    query: str | None = Field(default=None, max_length=10000)
+    answer: str = Field(min_length=1, max_length=20000)
+    retrieved_contexts: list[Any] = Field(default_factory=list, max_length=50)
+    latency_ms: int | None = Field(default=None, ge=0, le=600000)
+    model: str | None = Field(default=None, max_length=100)
+
+
+class RagByoImportRequest(BaseSchema):
+    """BYO-Traces 离线导入评测请求（支持黑盒无上下文或灰盒含上下文日志）。"""
+
+    dataset_version_id: uuid.UUID
+    traces: list[ByoTraceItemInput] = Field(min_length=1, max_length=MAX_ITEMS)
+    include_retrieval_metrics: bool = False
+    precision_mode: PrecisionMode = "at_k"
+    top_k: int = Field(default=5, ge=1, le=50)
+    metrics: list[str] | None = None
+    judge_metrics: list[str] | None = None
+    judge_prompt_version: str | None = Field(default=None, max_length=20)
+    thresholds: dict[str, float] | None = None
+    source_label: str | None = Field(default=None, max_length=80)
+
+    @model_validator(mode="after")
+    def _validate_byo(self) -> RagByoImportRequest:
+        if self.thresholds is not None:
+            cleaned: dict[str, float] = {}
+            for key, value in self.thresholds.items():
+                if key not in ALL_METRICS:
+                    raise ValueError(f"未知门禁指标: {key}")
+                score = float(value)
+                if not 0.0 <= score <= 1.0:
+                    raise ValueError(f"门禁阈值需在 0.0–1.0 之间: {key}={score}")
+                cleaned[key] = round(score, 4)
+            self.thresholds = cleaned
+
+        if self.metrics and not self.include_retrieval_metrics:
+            raise ValueError("未启用 include_retrieval_metrics 时不能包含检索指标")
+        if self.include_retrieval_metrics:
+            self.metrics = _normalize_retrieval_metrics(
+                self.metrics, precision_mode=self.precision_mode
+            )
+
+        if self.judge_metrics is not None:
+            unknown = [m for m in self.judge_metrics if m not in JUDGE_METRICS]
+            if unknown:
+                raise ValueError(f"未知 Judge 指标: {unknown}")
+        else:
+            self.judge_metrics = list(JUDGE_METRICS)
+        return self
+
+
+class RagByoImportResponse(BaseSchema):
+    run_id: uuid.UUID
+    task_id: uuid.UUID
+    status: str
+    matched_items: int
+    unmatched_count: int
+    with_contexts_count: int
+    detected_mode: Literal["blackbox", "graybox", "partial_graybox"]
+
+
+class RagRemediationPlanResponse(BaseSchema):
+    run_id: str
+    dataset_name: str
+    epistemic_boundary: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    kb_content_fixes: list[dict[str, Any]] = Field(default_factory=list)
+    prompt_and_abstention_fixes: list[dict[str, Any]] = Field(default_factory=list)
+    retrieval_and_chunking_fixes: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RagCompareResponse(BaseSchema):
+    baseline_run_id: str
+    candidate_run_id: str
+    dataset_id: str
+    summary: dict[str, Any] = Field(default_factory=dict)
+    metric_deltas: dict[str, Any] = Field(default_factory=dict)
+    probe_deltas: dict[str, Any] = Field(default_factory=dict)
+    fixed: list[dict[str, Any]] = Field(default_factory=list)
+    regressed: list[dict[str, Any]] = Field(default_factory=list)
+    persistent_fail: list[dict[str, Any]] = Field(default_factory=list)
+    stable_pass: list[dict[str, Any]] = Field(default_factory=list)
+
+
 __all__ = [
     "ALL_METRICS",
     "BadcaseScope",
+    "ByoTraceItemInput",
     "CalibrationMetricName",
     "CaseRootCause",
+    "CaseSymptomTag",
     "CaseVerdict",
     "DEFAULT_RETRIEVAL_METRICS",
     "DEFAULT_THRESHOLDS",
+    "DETERMINISTIC_METRICS",
     "JUDGE_METRICS",
     "MAX_ITEMS",
     "RETRIEVAL_METRICS",
     "EvaluationSummaryGroup",
     "RagBadcaseRerunRequest",
+    "RagByoImportRequest",
+    "RagByoImportResponse",
     "RagCalibrationResponse",
     "RagCalibrationScoreAlignment",
     "RagCaseReviewListResponse",
     "RagCaseReviewRead",
     "RagCaseReviewSummary",
     "RagCaseReviewUpsert",
+    "RagCompareResponse",
     "RagEvaluationCreated",
     "RagEvaluationTrendPoint",
     "RagEvaluationTrendsResponse",
@@ -424,4 +533,5 @@ __all__ = [
     "RagEvaluationSummary",
     "RagPromoteGapRequest",
     "RagPromoteGapResponse",
+    "RagRemediationPlanResponse",
 ]

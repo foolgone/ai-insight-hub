@@ -14,6 +14,7 @@ from typing import Any
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.blackbox_rules import METRIC_ASSERTION_PASS, evaluate_assertions
 from app.application.metrics import (
     MetricResult,
     EvidenceRef,
@@ -45,6 +46,26 @@ from app.services.rag_judge_service import judge_trace
 from app.application import task_control
 
 STOP_TIME_BUDGET = service.STOP_TIME_BUDGET
+
+
+class _ByoNoopAdapter:
+    """BYO-Traces 离线导入只读占位适配器（不发起外部请求）。"""
+
+    name = "byo_trace"
+
+    async def query(self, query: str, *, config: Mapping[str, Any] | None = None) -> Any:
+        del query, config
+        raise RuntimeError("byo_trace 适配器禁止发起在线请求")
+
+    async def retrieve(self, query: str, *, config: Mapping[str, Any] | None = None) -> Any:
+        del query, config
+        raise RuntimeError("byo_trace 适配器禁止发起在线请求")
+
+    async def health_check(self) -> bool:
+        return True
+
+    async def aclose(self) -> None:
+        return None
 
 
 def _trace_contexts(trace: RagTrace) -> list[str]:
@@ -130,6 +151,8 @@ async def _resolve_trace(
         _stamp_request_config(existing, run)
         await session.flush()
         return existing, False
+    if run.adapter == "byo_trace":
+        raise ValueError(f"byo_trace_missing: {key}")
 
     trace = await rag_execute.execute_query(
         session,
@@ -337,43 +360,69 @@ async def _evaluate_trace(
     trace: RagTrace,
     metrics: Sequence[str],
     judge_metrics: Sequence[str],
+    deterministic_metrics: Sequence[str] = (),
     trace_reused: bool,
 ) -> list[RagEvaluationResult]:
     rows: list[RagEvaluationResult] = []
 
     if metrics:
-        retrieved = _retrieved_items(trace)
-        gold = _gold_evidence(item)
-        outcome = evaluate_retrieval(
-            retrieved,
-            gold,
-            k=service.top_k_of(run),
-            precision_mode=service.precision_mode_of(run),  # type: ignore[arg-type]
+        contexts_missing = (
+            run.adapter in {"http_target", "byo_trace"}
+            and trace.context_source == "none"
+            and not trace.retrieved_contexts
         )
-        for metric in metrics:
-            result = outcome.get(metric)
-            if result is None:
+        if contexts_missing:
+            for metric in metrics:
                 rows.append(
-                    _failed_row(
-                        run=run,
-                        item=item,
-                        metric=metric,
-                        error="metric_not_computed",
+                    RagEvaluationResult(
+                        run_id=run.id,
+                        dataset_item_id=item.id,
                         trace_id=trace.id,
-                        trace_reused=trace_reused,
+                        metric_name=metric,
+                        metric_version=service.metric_version_for(metric),
+                        status="skipped",
+                        score=None,
+                        skipped_reason="blackbox_no_contexts",
+                        details={
+                            "trace_reused": trace_reused,
+                            "reason": "blackbox_no_contexts",
+                        },
+                        judge_config={},
                     )
                 )
-            else:
-                rows.append(
-                    _row_from_metric(
-                        run=run,
-                        item=item,
-                        trace=trace,
-                        metric=metric,
-                        result=result,
-                        trace_reused=trace_reused,
+        else:
+            retrieved = _retrieved_items(trace)
+            gold = _gold_evidence(item)
+            outcome = evaluate_retrieval(
+                retrieved,
+                gold,
+                k=service.top_k_of(run),
+                precision_mode=service.precision_mode_of(run),  # type: ignore[arg-type]
+            )
+            for metric in metrics:
+                result = outcome.get(metric)
+                if result is None:
+                    rows.append(
+                        _failed_row(
+                            run=run,
+                            item=item,
+                            metric=metric,
+                            error="metric_not_computed",
+                            trace_id=trace.id,
+                            trace_reused=trace_reused,
+                        )
                     )
-                )
+                else:
+                    rows.append(
+                        _row_from_metric(
+                            run=run,
+                            item=item,
+                            trace=trace,
+                            metric=metric,
+                            result=result,
+                            trace_reused=trace_reused,
+                        )
+                    )
 
     if judge_metrics:
         outcomes = await judge_trace(
@@ -434,6 +483,27 @@ async def _evaluate_trace(
                     error_message=judge.error_message,
                 )
             )
+    if METRIC_ASSERTION_PASS in deterministic_metrics:
+        assertion = evaluate_assertions(trace.answer, (item.item_metadata or {}).get("assertions"))
+        det_details = dict(assertion.details or {})
+        det_details["trace_reused"] = trace_reused
+        if trace_reused:
+            det_details["source_trace_id"] = str(trace.id)
+        rows.append(
+            RagEvaluationResult(
+                run_id=run.id,
+                dataset_item_id=item.id,
+                trace_id=trace.id,
+                metric_name=METRIC_ASSERTION_PASS,
+                metric_version="v1",
+                status=assertion.status,
+                score=assertion.score,
+                skipped_reason=assertion.skipped_reason,
+                details=det_details,
+                judge_config={},
+                latency_ms=0,
+            )
+        )
     return rows
 
 
@@ -482,10 +552,11 @@ async def _process_item(
     user: User,
     metrics: Sequence[str],
     judge_metrics: Sequence[str],
+    deterministic_metrics: Sequence[str] = (),
 ) -> None:
     started = time.monotonic()
     expected = service.expected_metrics(run)
-    base_expected = [*metrics, *judge_metrics]
+    base_expected = [*metrics, *judge_metrics, *deterministic_metrics]
     derived_metrics = [metric for metric in expected if metric not in base_expected]
 
     parent_results: dict[str, RagEvaluationResult] = {}
@@ -531,6 +602,9 @@ async def _process_item(
                                 trace=trace,
                                 metrics=[m for m in to_execute if m in metrics],
                                 judge_metrics=[m for m in to_execute if m in judge_metrics],
+                                deterministic_metrics=[
+                                    m for m in to_execute if m in deterministic_metrics
+                                ],
                                 trace_reused=reused,
                             )
                         )
@@ -633,6 +707,8 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
             if target is None:
                 raise ValueError(f"target_missing: {run.target_id}")
             adapter = rag_target_service.build_adapter_for_target(target)
+        elif run.adapter == "byo_trace":
+            adapter = _ByoNoopAdapter()
         else:
             adapter = build_adapter(run.adapter)
     except Exception as exc:  # noqa: BLE001 - 配置错误要落到 Run 上
@@ -649,6 +725,7 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
     snapshot = run.config_snapshot or {}
     metrics = list(snapshot.get("metrics") or [])
     judge_metrics = list(snapshot.get("judge_metrics") or [])
+    deterministic_metrics = list(snapshot.get("deterministic_metrics") or [])
     items = await service.select_items(session, run)
     total = len(items)
     started = time.monotonic()
@@ -706,6 +783,7 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
                     user=user,
                     metrics=metrics,
                     judge_metrics=judge_metrics,
+                    deterministic_metrics=deterministic_metrics,
                 )
                 # 单条执行期间可能被 stale 回收/取消：未提交的结果直接回滚，禁止落库
                 await session.refresh(run)

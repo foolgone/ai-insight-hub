@@ -3,7 +3,8 @@
 - ``mock``：确定性适配器（默认，无外部依赖）；
 - ``knowledge_base``：平台内置 PostgreSQL pgvector + pg_trgm 知识库混合检索；
 - ``weknora``：外部服务（需要 ``WEKNORA_*`` 环境变量）；
-- ``http_target``：通用第三方 RAG HTTP 适配器（按 ``target_id`` 从 ``rag_targets`` 构造）。
+- ``http_target``：通用第三方 RAG HTTP 适配器（按 ``target_id`` 从 ``rag_targets`` 构造）；
+- ``byo_trace``：BYO-Traces 离线导入只读占位（通过 ``/rag/evaluations/import-traces`` 预写入 Trace）。
 
 新增适配器只在这里登记，业务 service 不感知具体实现。
 """
@@ -17,7 +18,7 @@ from app.services.rag.knowledge_base import KnowledgeBaseRAGAdapter
 from app.services.rag.mock import MockRAGAdapter
 from app.services.rag.weknora import WeKnoraAdapter
 
-SUPPORTED_ADAPTERS = ("mock", "knowledge_base", "weknora", "http_target")
+SUPPORTED_ADAPTERS = ("mock", "knowledge_base", "weknora", "http_target", "byo_trace")
 
 
 def build_adapter(name: str | None = None, *, require_configured: bool = True) -> RAGPort:
@@ -43,6 +44,13 @@ def build_adapter(name: str | None = None, *, require_configured: bool = True) -
             code=FrameworkErrorCode.BAD_REQUEST,
             status_code=400,
             details={"adapter": "http_target"},
+        )
+    if resolved == "byo_trace":
+        raise AIInsightHubException(
+            "byo_trace 适配器仅用于 BYO-Traces 离线导入评测，请调用 /rag/evaluations/import-traces",
+            code=FrameworkErrorCode.BAD_REQUEST,
+            status_code=400,
+            details={"adapter": "byo_trace"},
         )
     raise AIInsightHubException(
         f"不支持的 RAG 适配器：{resolved}",

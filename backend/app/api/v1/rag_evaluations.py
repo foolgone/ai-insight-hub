@@ -7,11 +7,17 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, Literal
 
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import pagination_params, require_llm_credential, require_roles
+from app.application.blackbox_rules import (
+    render_remediation_csv,
+    render_remediation_markdown,
+)
 from app.composition import enqueue
 from app.core.database import get_db
 from app.core.pagination import PaginationParams
@@ -21,12 +27,15 @@ from app.schemas.rag_evaluation import (
     CalibrationMetricName,
     EvaluationSummaryGroup,
     RagBadcaseRerunRequest,
+    RagByoImportRequest,
+    RagByoImportResponse,
     RagCalibrationResponse,
     RagCalibrationScoreAlignment,
     RagCaseReviewListResponse,
     RagCaseReviewRead,
     RagCaseReviewSummary,
     RagCaseReviewUpsert,
+    RagCompareResponse,
     RagEvaluationCreate,
     RagEvaluationCreated,
     RagEvaluationResultRead,
@@ -37,6 +46,7 @@ from app.schemas.rag_evaluation import (
     RagEvaluationTrendsResponse,
     RagPromoteGapRequest,
     RagPromoteGapResponse,
+    RagRemediationPlanResponse,
 )
 from app.services import rag_evaluation_service as service
 from app.services import task_service
@@ -302,6 +312,60 @@ async def evaluation_calibration(
     )
 
 
+@router.post(
+    "/import-traces",
+    response_model=RagByoImportResponse,
+    response_model_by_alias=False,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="BYO-Traces 离线日志导入评测（202）",
+)
+async def import_byo_traces(
+    payload: RagByoImportRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagByoImportResponse:
+    if payload.judge_metrics:
+        await require_llm_credential(user=user, session=session)
+    run, task, meta = await service.import_byo_traces(session, user=user, payload=payload)
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_rag_evaluation,
+        dispatch_id=str(run.id),
+        extra_targets=(run,),
+    )
+    return RagByoImportResponse(
+        run_id=run.id,
+        task_id=task.id,
+        status=run.status,
+        matched_items=meta["matched_items"],
+        unmatched_count=meta["unmatched_count"],
+        with_contexts_count=meta["with_contexts_count"],
+        detected_mode=meta["detected_mode"],
+    )
+
+
+@router.get(
+    "/compare",
+    response_model=RagCompareResponse,
+    response_model_by_alias=False,
+    summary="纵向复测对比（基线 Run vs 整改后 Run 四态迁移）",
+)
+async def compare_evaluations(
+    baseline_run_id: uuid.UUID = Query(...),
+    candidate_run_id: uuid.UUID = Query(...),
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagCompareResponse:
+    data = await service.compare_runs(
+        session,
+        user=user,
+        baseline_run_id=baseline_run_id,
+        candidate_run_id=candidate_run_id,
+    )
+    return RagCompareResponse.model_validate(data)
+
+
 @router.get(
     "/{run_id}",
     response_model=RagEvaluationRunRead,
@@ -493,4 +557,35 @@ async def promote_case_to_gap(
         datasource_id=gap.datasource_id,
         question=gap.question,
         review=RagCaseReviewRead.model_validate(review, from_attributes=True),
+    )
+
+
+@router.get(
+    "/{run_id}/remediation-plan",
+    response_model=None,
+    summary="导出《RAG 知识库优化整改清单》（JSON / Markdown / CSV）",
+)
+async def get_remediation_plan(
+    run_id: uuid.UUID,
+    export_format: Literal["json", "markdown", "csv"] = Query(default="json", alias="format"),
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> Any:
+    plan = await service.get_remediation_plan(session, user=user, run_id=run_id)
+    if export_format == "markdown":
+        return Response(
+            content=render_remediation_markdown(plan),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="remediation-{run_id}.md"'},
+        )
+    if export_format == "csv":
+        return Response(
+            content=render_remediation_csv(plan),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="remediation-{run_id}.csv"'},
+        )
+    return JSONResponse(
+        content=RagRemediationPlanResponse.model_validate(plan).model_dump(
+            mode="json", by_alias=False
+        )
     )

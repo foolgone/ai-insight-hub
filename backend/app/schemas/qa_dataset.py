@@ -8,7 +8,9 @@
 """
 from __future__ import annotations
 
+import re
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
 
@@ -19,6 +21,89 @@ from app.schemas.base import BaseSchema
 DatasetSourceType = Literal["doc", "conv", "mixed"]
 ItemSplit = Literal["train", "valid", "test"]
 DraftGenerateSource = Literal["knowledge", "dialogues", "both"]
+
+PROBE_TYPES: tuple[str, ...] = (
+    "single_fact",
+    "paraphrase_colloquial",
+    "multi_hop",
+    "conditional_ambiguous",
+    "unanswerable_abstention",
+    "compliance_redline",
+)
+EXPECTED_BEHAVIORS: tuple[str, ...] = ("answer", "abstain")
+SOURCE_ORIGINS: tuple[str, ...] = (
+    "real_dialogue_cleaned",
+    "kb_synthetic",
+    "adversarial_abstention",
+)
+_ASSERTION_LIST_KEYS: tuple[str, ...] = (
+    "must_contain_all",
+    "must_contain_any",
+    "must_not_contain",
+    "regex_match",
+)
+
+
+def validate_item_metadata(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """校验并规范化考题探针元信息（保持其余自定义键向后兼容）。"""
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ValueError("metadata 必须为 JSON 对象")
+    cleaned = dict(raw)
+
+    if "probe_type" in cleaned and cleaned["probe_type"] is not None:
+        val = str(cleaned["probe_type"]).strip()
+        if not val:
+            cleaned.pop("probe_type")
+        elif val not in PROBE_TYPES:
+            raise ValueError(f"probe_type 非法: {val!r}，可选 {PROBE_TYPES}")
+        else:
+            cleaned["probe_type"] = val
+
+    if "expected_behavior" in cleaned and cleaned["expected_behavior"] is not None:
+        val = str(cleaned["expected_behavior"]).strip()
+        if not val:
+            cleaned.pop("expected_behavior")
+        elif val not in EXPECTED_BEHAVIORS:
+            raise ValueError(f"expected_behavior 非法: {val!r}，可选 {EXPECTED_BEHAVIORS}")
+        else:
+            cleaned["expected_behavior"] = val
+
+    if "source_origin" in cleaned and cleaned["source_origin"] is not None:
+        val = str(cleaned["source_origin"]).strip()
+        if not val:
+            cleaned.pop("source_origin")
+        elif val not in SOURCE_ORIGINS:
+            raise ValueError(f"source_origin 非法: {val!r}，可选 {SOURCE_ORIGINS}")
+        else:
+            cleaned["source_origin"] = val
+
+    if "assertions" in cleaned and cleaned["assertions"] is not None:
+        assertions = cleaned["assertions"]
+        if not isinstance(assertions, Mapping):
+            raise ValueError("assertions 必须为 JSON 对象")
+        normalized_assertions: dict[str, list[str]] = {}
+        for key, value in assertions.items():
+            if key not in _ASSERTION_LIST_KEYS:
+                raise ValueError(f"未知断言字段: {key!r}，可选 {_ASSERTION_LIST_KEYS}")
+            if value is None:
+                continue
+            if not isinstance(value, list):
+                raise ValueError(f"assertions.{key} 必须为字符串数组")
+            items = [str(item).strip() for item in value if str(item).strip()]
+            if key == "regex_match":
+                for pattern in items:
+                    try:
+                        re.compile(pattern)
+                    except re.error as exc:
+                        raise ValueError(f"assertions.regex_match 正则非法 {pattern!r}: {exc}")
+            if items:
+                normalized_assertions[key] = items
+        cleaned["assertions"] = normalized_assertions
+
+    return cleaned
+
 
 MAX_IMPORT_ITEMS = 2000
 MAX_GENERATE_DRAFT_ITEMS = 200
@@ -73,6 +158,11 @@ class QaDatasetItemCreate(BaseSchema):
     split: ItemSplit = "test"
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("metadata")
+    @classmethod
+    def _validate_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return validate_item_metadata(value)
+
 
 class QaDatasetItemUpdate(BaseSchema):
     """草稿版本的条目更新（发布后由 service 拒绝）。"""
@@ -85,6 +175,13 @@ class QaDatasetItemUpdate(BaseSchema):
     source: str | None = Field(default=None, max_length=50)
     split: ItemSplit | None = None
     metadata: dict[str, Any] | None = None
+
+    @field_validator("metadata")
+    @classmethod
+    def _validate_optional_metadata(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_item_metadata(value)
 
 
 class QaDatasetItemRead(BaseSchema):
