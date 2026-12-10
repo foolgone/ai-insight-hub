@@ -11,10 +11,17 @@ from typing import Any
 import pytest
 
 from app.agents.base import AgentResult
+from app.core.config import settings
 from app.models import QaDatasetItem, RagTrace
 from app.services.rag_judge_service import MAX_RAW_CHARS, judge_trace
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _force_v1_prompt_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """本文件专测 v1 Judge 编排与契约，显式锁定 v1.0.0。"""
+    monkeypatch.setattr(settings, "RAG_JUDGE_PROMPT_VERSION", "v1.0.0")
 
 
 def _trace(**overrides: Any) -> RagTrace:

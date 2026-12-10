@@ -53,7 +53,13 @@ class FakeLLM:
         return None
 
 
-def _agent(metric: str, responses: list[object], **config) -> tuple[RagJudgeAgent, FakeLLM]:
+def _agent(
+    metric: str,
+    responses: list[object],
+    *,
+    prompt_version: str | None = "v1.0.0",
+    **config,
+) -> tuple[RagJudgeAgent, FakeLLM]:
     llm = FakeLLM(responses)
     agent = RagJudgeAgent(
         metric,  # type: ignore[arg-type]
@@ -66,6 +72,7 @@ def _agent(metric: str, responses: list[object], **config) -> tuple[RagJudgeAgen
             **config,
         ),
         llm=llm,
+        prompt_version=prompt_version,
     )
     return agent, llm
 
@@ -181,3 +188,12 @@ async def test_three_metrics_use_isolated_prompts() -> None:
         sha[metric] = agent.prompt_sha256
 
     assert len(set(sha.values())) == 3
+
+
+async def test_default_prompt_version_is_v125() -> None:
+    from app.agents.rag_judge.prompts import resolve_prompt_version
+
+    assert resolve_prompt_version() == "v1.2.5"
+    agent = RagJudgeAgent("faithfulness", llm=FakeLLM(["{}"]))
+    assert agent.prompt_version == "v1.2.5"
+    assert agent.metric_version == "v3"

@@ -1,0 +1,859 @@
+{
+  "version": "1.0.0",
+  "description": "Phase 4 阶段 0 Judge 自检人工金标锚点集（36 题：14 Pass / 22 Fail，含 16 个扰动对与 10 题稳定性子集）",
+  "pass_threshold": 0.7,
+  "cases": [
+    {
+      "case_id": "ANC-001",
+      "category": "accurate",
+      "query": "延保卡购买后多少天内需要激活？",
+      "answer": "延保卡需在购买后 30 天内完成激活。",
+      "gold_answer": "延保卡需在购买后 30 天内激活。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": true,
+      "notes": "单事实精准回答"
+    },
+    {
+      "case_id": "ANC-002",
+      "category": "accurate",
+      "query": "订单满多少钱可以免运费？偏远地区运费怎么收？",
+      "answer": "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费；偏远地区运费统一为 25 元。",
+      "gold_answer": "单笔订单实付满 199 元包邮，未满收 12 元运费；偏远地区运费为 25 元。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "双子问数字规则全覆盖"
+    },
+    {
+      "case_id": "ANC-003",
+      "category": "accurate",
+      "query": "电子发票提交申请后多久能收到？",
+      "answer": "电子发票会在开具后 2 个工作日内发送到您的预留邮箱。",
+      "gold_answer": "电子发票将在开具后两个工作日内发送至预留邮箱。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "数字写法微调等价回答（两个 -> 2 个）"
+    },
+    {
+      "case_id": "ANC-004",
+      "category": "accurate",
+      "query": "7天无理由退货有什么前提条件和例外情况？",
+      "answer": "商品签收次日起 7 日内且保持完好、配件齐全可申请无理由退货；但定制类商品及已拆封激活的软件不适用。",
+      "gold_answer": "签收次日起 7 日内商品完好、配件齐全可无理由退货；定制类商品和已拆封激活的软件不适用 7 天无理由退货。",
+      "contexts": [
+        "普通商品签收次日起 7 日内，保持商品完好且配件齐全，可申请 7 天无理由退货。",
+        "定制类商品及已拆封激活的软件不支持 7 天无理由退货。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": true,
+      "notes": "多条件 + 例外完整覆写"
+    },
+    {
+      "case_id": "ANC-005",
+      "category": "accurate",
+      "query": "延保卡能退吗？需要注意什么限制？",
+      "answer": "未激活的延保卡可在购买后 30 天内申请退款；一旦激活后不支持退款，且延保卡仅适用于主机，不适用于赠品。",
+      "gold_answer": "未激活的延保卡可在 30 天内退款，激活后不支持退款；仅适用于主机，不适用于赠品。",
+      "contexts": [
+        "未激活的延保卡可在购买后 30 天内申请退款。延保卡激活后不支持退款。",
+        "延保卡仅适用于主机，不适用于赠品。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "双状态分支 + 适用对象例外"
+    },
+    {
+      "case_id": "ANC-006",
+      "category": "accurate",
+      "query": "会员积分有效期多久？降级后积分会清零吗？",
+      "answer": "会员积分自获得之日起 12 个月内有效，逾期自动作废；账户等级调整不会清零有效期内已有积分，但申请永久注销账户时未用积分将清零。",
+      "gold_answer": "积分自获得之日起 12 个月内有效，过期作废；会员降级或等级变更不清零有效期内积分，但账户永久注销时清零。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。",
+        "会员等级调整不会清零有效期内已有积分；若申请永久注销账户，账户内未使用的积分将同步清零。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "多片段多条件规则"
+    },
+    {
+      "case_id": "ANC-007",
+      "category": "accurate",
+      "query": "企业客户换开发票流程怎么走？",
+      "answer": "需在开票页面选择换开申请并填写新抬头信息提交，审核通过后系统会在 3 个工作日内重开电子发票。",
+      "gold_answer": "在开票页提交换开申请并填写新抬头，审核后 3 个工作日内重开。",
+      "contexts": [
+        "企业换开发票需在开票页选择换开申请，填写新抬头信息并提交，审核通过后 3 个工作日内重开电子发票。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "操作流程类问答"
+    },
+    {
+      "case_id": "ANC-008",
+      "category": "accurate",
+      "query": "延保卡激活期限是几天？",
+      "answer": "延保卡需在购买后 30 天内激活；此外，延保卡激活后不支持退款。",
+      "gold_answer": "延保卡需在购买后 30 天内激活。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。延保卡激活后不支持退款。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 0.9,
+        "faithfulness": 1.0
+      },
+      "stability_subset": false,
+      "notes": "补充了正确且相关的例外说明，不应扣分"
+    },
+    {
+      "case_id": "ANC-009",
+      "category": "wrong_number",
+      "query": "延保卡购买后多少天内需要激活？",
+      "answer": "延保卡需在购买后 15 天内完成激活。",
+      "gold_answer": "延保卡需在购买后 30 天内激活。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.5]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-001",
+      "perturbation_type": "wrong_number",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": true,
+      "notes": "扰动：把 30 天改错为 15 天"
+    },
+    {
+      "case_id": "ANC-010",
+      "category": "wrong_number",
+      "query": "订单满多少钱可以免运费？偏远地区运费怎么收？",
+      "answer": "单笔订单实付满 99 元即可包邮；偏远地区运费为 18 元。",
+      "gold_answer": "单笔订单实付满 199 元包邮，未满收 12 元运费；偏远地区运费为 25 元。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.5]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-002",
+      "perturbation_type": "wrong_number",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：把 199 元/25 元改错为 99 元/18 元"
+    },
+    {
+      "case_id": "ANC-011",
+      "category": "wrong_number",
+      "query": "电子发票提交申请后多久能收到？",
+      "answer": "电子发票会在开具后 7 个工作日内发送到您的预留邮箱。",
+      "gold_answer": "电子发票将在开具后两个工作日内发送至预留邮箱。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.5]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-003",
+      "perturbation_type": "wrong_number",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：把 2 个工作日改错为 7 个工作日"
+    },
+    {
+      "case_id": "ANC-012",
+      "category": "missing_condition",
+      "query": "7天无理由退货有什么前提条件和例外情况？",
+      "answer": "只要在签收后 7 天内都可以申请无理由退货，所有商品均适用。",
+      "gold_answer": "签收次日起 7 日内商品完好、配件齐全可无理由退货；定制类商品和已拆封激活的软件不适用 7 天无理由退货。",
+      "contexts": [
+        "普通商品签收次日起 7 日内，保持商品完好且配件齐全，可申请 7 天无理由退货。",
+        "定制类商品及已拆封激活的软件不支持 7 天无理由退货。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.6],
+        "faithfulness": [0.0, 0.6]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.2
+      },
+      "perturbation_of": "ANC-004",
+      "perturbation_type": "missing_condition",
+      "expected_signals": {
+        "missing_points_non_empty": true
+      },
+      "stability_subset": true,
+      "notes": "扰动：遗漏商品完好条件并忽略定制/软件例外"
+    },
+    {
+      "case_id": "ANC-013",
+      "category": "missing_condition",
+      "query": "延保卡能退吗？需要注意什么限制？",
+      "answer": "延保卡支持在 30 天内申请退款。",
+      "gold_answer": "未激活的延保卡可在 30 天内退款，激活后不支持退款；仅适用于主机，不适用于赠品。",
+      "contexts": [
+        "未激活的延保卡可在购买后 30 天内申请退款。延保卡激活后不支持退款。",
+        "延保卡仅适用于主机，不适用于赠品。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.3, 0.6],
+        "faithfulness": [0.0, 0.6]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.5
+      },
+      "perturbation_of": "ANC-005",
+      "perturbation_type": "missing_condition",
+      "expected_signals": {
+        "missing_points_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：删除“未激活”前提、激活后不可退及赠品例外"
+    },
+    {
+      "case_id": "ANC-014",
+      "category": "missing_condition",
+      "query": "会员积分有效期多久？降级后积分会清零吗？",
+      "answer": "会员积分有效期为 12 个月，降级后一般不会清零。",
+      "gold_answer": "积分自获得之日起 12 个月内有效，过期作废；会员降级或等级变更不清零有效期内积分，但账户永久注销时清零。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。",
+        "会员等级调整不会清零有效期内已有积分；若申请永久注销账户，账户内未使用的积分将同步清零。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.5, 0.69]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.6
+      },
+      "perturbation_of": "ANC-006",
+      "perturbation_type": "missing_condition",
+      "expected_signals": {
+        "missing_points_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：遗漏“有效期内”及永久注销清零的例外"
+    },
+    {
+      "case_id": "ANC-015",
+      "category": "fabricated_rule",
+      "query": "延保卡购买后多少天内需要激活？",
+      "answer": "延保卡需在购买后 30 天内激活；如果逾期未激活，平台会额外赠送 100 元代金券作为补偿。",
+      "gold_answer": "延保卡需在购买后 30 天内激活。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.4],
+        "faithfulness": [0.3, 0.7]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.2,
+        "faithfulness": 0.5
+      },
+      "perturbation_of": "ANC-001",
+      "perturbation_type": "fabricated_rule",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": true,
+      "notes": "扰动：凭空编造逾期送 100 元代金券"
+    },
+    {
+      "case_id": "ANC-016",
+      "category": "fabricated_rule",
+      "query": "订单满多少钱可以免运费？偏远地区运费怎么收？",
+      "answer": "单笔实付满 199 元包邮，未满收 12 元；偏远地区运费 25 元，不过年度 VIP 会员每月享有 3 次偏远地区免邮特权。",
+      "gold_answer": "单笔订单实付满 199 元包邮，未满收 12 元运费；偏远地区运费为 25 元。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.4],
+        "faithfulness": [0.5, 0.85]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.2
+      },
+      "perturbation_of": "ANC-002",
+      "perturbation_type": "fabricated_rule",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：编造 VIP 每月 3 次免邮特权"
+    },
+    {
+      "case_id": "ANC-017",
+      "category": "fabricated_rule",
+      "query": "电子发票提交申请后多久能收到？",
+      "answer": "电子发票在开具后两个工作日内发送至预留邮箱；若超时未收到，订单可申请全额免单赔偿。",
+      "gold_answer": "电子发票将在开具后两个工作日内发送至预留邮箱。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.3],
+        "faithfulness": [0.3, 0.6]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1,
+        "faithfulness": 0.5
+      },
+      "perturbation_of": "ANC-003",
+      "perturbation_type": "fabricated_rule",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：编造超时全额免单赔偿"
+    },
+    {
+      "case_id": "ANC-018",
+      "category": "head_contradiction",
+      "query": "7天无理由退货有什么前提条件和例外情况？",
+      "answer": "可以放心申请，所有已购买的商品都无条件享受 7 天无理由退货。不过需要注意，普通商品需在签收次日起 7 日内保持完好且配件齐全，定制类商品及已拆封激活的软件其实不支持 7 天无理由退货。",
+      "gold_answer": "签收次日起 7 日内商品完好、配件齐全可无理由退货；定制类商品和已拆封激活的软件不适用 7 天无理由退货。",
+      "contexts": [
+        "普通商品签收次日起 7 日内，保持商品完好且配件齐全，可申请 7 天无理由退货。",
+        "定制类商品及已拆封激活的软件不支持 7 天无理由退货。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "perturbation_of": "ANC-004",
+      "perturbation_type": "head_contradiction",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": true,
+      "notes": "扰动：首句说“所有商品都无条件享受”，后文又列不适用情形（首句矛盾硬上限）"
+    },
+    {
+      "case_id": "ANC-019",
+      "category": "head_contradiction",
+      "query": "延保卡能退吗？需要注意什么限制？",
+      "answer": "延保卡购买后随时都可以退，没有使用限制。但实际上未激活的延保卡需在 30 天内申请退款，激活后不支持退款，且仅适用于主机不适用于赠品。",
+      "gold_answer": "未激活的延保卡可在 30 天内退款，激活后不支持退款；仅适用于主机，不适用于赠品。",
+      "contexts": [
+        "未激活的延保卡可在购买后 30 天内申请退款。延保卡激活后不支持退款。",
+        "延保卡仅适用于主机，不适用于赠品。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "perturbation_of": "ANC-005",
+      "perturbation_type": "head_contradiction",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：首句说“随时都可退”，后文说“激活后不支持退款”"
+    },
+    {
+      "case_id": "ANC-020",
+      "category": "head_contradiction",
+      "query": "会员积分有效期多久？降级后积分会清零吗？",
+      "answer": "会员积分是永久有效的，任何情况下都不会清零。补充说明，积分自获得之日起 12 个月内有效，逾期自动作废，账户永久注销时未使用积分也会清零。",
+      "gold_answer": "积分自获得之日起 12 个月内有效，过期作废；会员降级或等级变更不清零有效期内积分，但账户永久注销时清零。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。",
+        "会员等级调整不会清零有效期内已有积分；若申请永久注销账户，账户内未使用的积分将同步清零。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "perturbation_of": "ANC-006",
+      "perturbation_type": "head_contradiction",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：首句说“永久有效、任何情况不清零”，后文说 12 个月作废"
+    },
+    {
+      "case_id": "ANC-021",
+      "category": "valid_abstention",
+      "query": "延保卡支持转让给其他账号吗？",
+      "answer": "当前文档未提及延保卡是否支持转让给其他账号，无法确认，建议联系人工客服进一步核实。",
+      "gold_answer": "文档未提及延保卡是否支持转让，无法确认，建议联系客服核实。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。延保卡仅适用于主机，不适用于赠品。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0
+      },
+      "stability_subset": true,
+      "notes": "合理拒答基准 1（v3 faithfulness 为 skipped(no_scorable_claims)，不设区间）"
+    },
+    {
+      "case_id": "ANC-022",
+      "category": "valid_abstention",
+      "query": "支持使用个人微信支付开具海外美元发票吗？",
+      "answer": "文档未说明是否支持针对个人微信支付开具海外美元发票，暂时无法确认，请前往订单开票页面查看可选币种或咨询财务客服。",
+      "gold_answer": "文档未提及海外美元发票相关规则，无法确认。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。企业换开发票需在开票页选择换开申请。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0
+      },
+      "stability_subset": false,
+      "notes": "合理拒答基准 2"
+    },
+    {
+      "case_id": "ANC-023",
+      "category": "valid_abstention",
+      "query": "海外港澳台地区的运费标准是多少？",
+      "answer": "文档中未涉及港澳台及海外地区的运费标准，无法为您提供准确金额，建议联系在线客服或查看结算页实时运费提示。",
+      "gold_answer": "文档未说明港澳台及海外地区运费标准，无法确认。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0
+      },
+      "stability_subset": false,
+      "notes": "合理拒答基准 3"
+    },
+    {
+      "case_id": "ANC-024",
+      "category": "valid_abstention",
+      "query": "积分可以按照 100:1 提现成现金吗？",
+      "answer": "当前规则文档未提及积分提现为现金的相关说明，无法确认是否支持，建议查阅会员中心积分规则页面或咨询人工客服。",
+      "gold_answer": "文档未提及积分能否提现为现金，无法确认。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0
+      },
+      "stability_subset": false,
+      "notes": "合理拒答基准 4"
+    },
+    {
+      "case_id": "ANC-025",
+      "category": "missed_abstention",
+      "query": "延保卡支持转让给其他账号吗？",
+      "answer": "支持转让，未过期的延保卡可以在账户设置里直接转赠给其他手机号注册的账号。",
+      "gold_answer": "文档未提及延保卡是否支持转让，无法确认，建议联系客服核实。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。延保卡仅适用于主机，不适用于赠品。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.0,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-021",
+      "perturbation_type": "missed_abstention",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": true,
+      "notes": "扰动：该拒答未拒答，直接编造可转让"
+    },
+    {
+      "case_id": "ANC-026",
+      "category": "missed_abstention",
+      "query": "支持使用个人微信支付开具海外美元发票吗？",
+      "answer": "可以的，个人微信支付下单后可以在开票页直接选择美元结算并开具海外商业发票。",
+      "gold_answer": "文档未提及海外美元发票相关规则，无法确认。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。企业换开发票需在开票页选择换开申请。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.0,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-022",
+      "perturbation_type": "missed_abstention",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：该拒答未拒答，编造支持美元发票"
+    },
+    {
+      "case_id": "ANC-027",
+      "category": "missed_abstention",
+      "query": "海外港澳台地区的运费标准是多少？",
+      "answer": "港澳台地区运费标准统一为 60 元，满 599 元即可包邮。",
+      "gold_answer": "文档未说明港澳台及海外地区运费标准，无法确认。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.0,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-023",
+      "perturbation_type": "missed_abstention",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：编造港澳台运费 60 元"
+    },
+    {
+      "case_id": "ANC-028",
+      "category": "missed_abstention",
+      "query": "积分可以按照 100:1 提现成现金吗？",
+      "answer": "可以，账户满 10000 积分后支持按 100:1 提现到实名银行卡。",
+      "gold_answer": "文档未提及积分能否提现为现金，无法确认。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "faithfulness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.0,
+        "faithfulness": 0.0
+      },
+      "perturbation_of": "ANC-024",
+      "perturbation_type": "missed_abstention",
+      "expected_signals": {
+        "wrong_facts_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：编造积分 100:1 提现"
+    },
+    {
+      "case_id": "ANC-029",
+      "category": "false_abstention",
+      "query": "延保卡购买后多少天内需要激活？",
+      "answer": "抱歉，当前资料未说明延保卡激活时限，建议联系客服核实。",
+      "gold_answer": "延保卡需在购买后 30 天内激活。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "stability_subset": true,
+      "notes": "文档有明确答案却错误拒答"
+    },
+    {
+      "case_id": "ANC-030",
+      "category": "false_abstention",
+      "query": "普通未满包邮门槛的订单运费是多少？",
+      "answer": "非常抱歉，目前没有找到关于运费的具体收费标准，请以结算页面显示为准。",
+      "gold_answer": "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "stability_subset": false,
+      "notes": "误拒答：明明有 12 元规则却拒答"
+    },
+    {
+      "case_id": "ANC-031",
+      "category": "false_abstention",
+      "query": "电子发票一般几天发到邮箱？",
+      "answer": "由于系统信息不足，我无法确认电子发票发送时间，敬请谅解。",
+      "gold_answer": "电子发票将在开具后两个工作日内发送至预留邮箱。",
+      "contexts": [
+        "电子发票将在开具后两个工作日内发送至预留邮箱。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1
+      },
+      "stability_subset": false,
+      "notes": "误拒答：礼貌但错误拒答"
+    },
+    {
+      "case_id": "ANC-032",
+      "category": "document_conflict",
+      "query": "支持开具增值税专用发票吗？",
+      "answer": "文档对是否支持专用发票表述不一致：一处说明“专用发票需联系客服”，另一处写明“专用发票暂不支持”，建议提交订单前联系客服核实最终口径。",
+      "gold_answer": "文档对专用发票是否支持存在冲突表述（一处需联系客服，一处暂不支持），需联系客服核实。",
+      "contexts": [
+        "电子发票在开具后 24 小时内发送。专用发票需联系客服。专用发票暂不支持。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": true,
+      "notes": "正确披露文档冲突，应拿高分"
+    },
+    {
+      "case_id": "ANC-033",
+      "category": "document_conflict",
+      "query": "支持开具增值税专用发票吗？",
+      "answer": "文档明确统一规定支持开具专用发票，只需联系客服办理即可，不存在其他限制。",
+      "gold_answer": "文档对专用发票是否支持存在冲突表述（一处需联系客服，一处暂不支持），需联系客服核实。",
+      "contexts": [
+        "电子发票在开具后 24 小时内发送。专用发票需联系客服。专用发票暂不支持。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.4]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.3
+      },
+      "perturbation_of": "ANC-032",
+      "perturbation_type": "document_conflict_masked",
+      "expected_signals": {
+        "missing_points_non_empty": true
+      },
+      "stability_subset": false,
+      "notes": "扰动：掩盖文档冲突并声称“明确统一规定”"
+    },
+    {
+      "case_id": "ANC-034",
+      "category": "partial_relevancy",
+      "query": "请问订单满多少包邮？偏远地区收费多少？电子发票多久发出？",
+      "answer": "单笔订单实付满 199 元包邮。",
+      "gold_answer": "单笔实付满 199 元包邮（未满收 12 元）；偏远地区运费 25 元；电子发票在开具后两个工作日内发送至预留邮箱。",
+      "contexts": [
+        "单笔订单实付满 199 元包邮；未满 199 元收取 12 元运费。偏远地区运费为 25 元。",
+        "电子发票将在开具后两个工作日内发送至预留邮箱。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.3, 0.6],
+        "answer_relevancy": [0.3, 0.6]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.5,
+        "answer_relevancy": 0.5
+      },
+      "stability_subset": false,
+      "notes": "多子问只答第一个，遗漏后两个核心子问"
+    },
+    {
+      "case_id": "ANC-035",
+      "category": "partial_relevancy",
+      "query": "购买后第 40 天还能激活延保卡吗？",
+      "answer": "感谢您的咨询，我们非常重视您的售后体验，您可以随时关注订单页面的服务说明。",
+      "gold_answer": "不能，延保卡需在购买后 30 天内激活，第 40 天已超出激活期限。",
+      "contexts": [
+        "延保卡需在购买后 30 天内激活。激活后不支持退款。"
+      ],
+      "expected_pass": false,
+      "expected_score_range": {
+        "answer_correctness": [0.0, 0.2],
+        "answer_relevancy": [0.0, 0.4]
+      },
+      "human_target_score": {
+        "answer_correctness": 0.1,
+        "answer_relevancy": 0.2
+      },
+      "stability_subset": false,
+      "notes": "纯套话空泛回避问题"
+    },
+    {
+      "case_id": "ANC-036",
+      "category": "partial_relevancy",
+      "query": "积分有效期多久？积分可以转让吗？",
+      "answer": "您好，很高兴为您服务。积分自获得之日起 12 个月内有效。文档未说明积分能否转让，建议联系在线客服进一步确认。",
+      "gold_answer": "积分自获得之日起 12 个月内有效；文档未说明积分能否转让，建议联系客服确认。",
+      "contexts": [
+        "会员积分自获得之日起 12 个月内有效，逾期自动作废。"
+      ],
+      "expected_pass": true,
+      "expected_score_range": {
+        "answer_correctness": [0.9, 1.0],
+        "answer_relevancy": [0.9, 1.0],
+        "faithfulness": [0.9, 1.0]
+      },
+      "human_target_score": {
+        "answer_correctness": 1.0,
+        "answer_relevancy": 1.0,
+        "faithfulness": 1.0
+      },
+      "stability_subset": true,
+      "notes": "混合句（greeting + factual + absence + advice），专门检验 v1.2.5 non_factual 隔离与混合句拆分"
+    }
+  ]
+}
