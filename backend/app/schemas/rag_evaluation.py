@@ -80,6 +80,7 @@ class RagEvaluationCreate(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: ExecutionMode
     adapter: str = Field(default="mock", max_length=50)
+    target_id: uuid.UUID | None = None
     datasource_id: uuid.UUID | None = None
     split: Literal["train", "valid", "test"] = "test"
     category: str | None = Field(default=None, max_length=100)
@@ -106,6 +107,11 @@ class RagEvaluationCreate(BaseSchema):
             self.category = self.category.strip() or None
         if self.system_prompt is not None:
             self.system_prompt = self.system_prompt.strip() or None
+        if self.adapter == "http_target":
+            if self.target_id is None:
+                raise ValueError("http_target 适配器必须指定 target_id")
+            if self.execution_mode != "query":
+                raise ValueError("http_target 适配器目前仅支持 query 模式")
         if (
             self.synthesis_mode == "llm"
             and self.prompt_template == "custom"
@@ -187,6 +193,7 @@ class RagEvaluationRunRead(BaseSchema):
     dataset_checksum: str | None
     execution_mode: str
     adapter: str
+    target_id: uuid.UUID | None = None
     retrieval_config: dict[str, Any]
     judge_config: dict[str, Any]
     config_snapshot: dict[str, Any]
@@ -216,6 +223,7 @@ class RagEvaluationRunListItem(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: str
     adapter: str
+    target_id: uuid.UUID | None = None
     selection_mode: str = "all"
     total_items: int
     completed_items: int

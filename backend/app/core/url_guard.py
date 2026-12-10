@@ -25,6 +25,8 @@ __all__ = [
     "allowed_hosts",
     "assert_safe_base_url",
     "assert_safe_base_url_async",
+    "assert_safe_rag_target_url",
+    "assert_safe_rag_target_url_async",
 ]
 
 # ipaddress 未覆盖、但同样不该被访问的网段
@@ -42,12 +44,16 @@ class UnsafeUrlError(ValueError):
     """地址不满足安全要求。"""
 
 
+def _parse_hosts(raw: str | None) -> set[str]:
+    return {item.strip().lower() for item in (raw or "").split(",") if item.strip()}
+
+
 def allowed_hosts() -> set[str]:
-    return {
-        item.strip().lower()
-        for item in (settings.ASR_ALLOWED_HOSTS or "").split(",")
-        if item.strip()
-    }
+    return _parse_hosts(settings.ASR_ALLOWED_HOSTS)
+
+
+def rag_target_allowed_hosts() -> set[str]:
+    return _parse_hosts(settings.RAG_TARGET_ALLOWED_HOSTS)
 
 
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -93,32 +99,78 @@ def _assert_host_safe(host: str) -> None:
             raise UnsafeUrlError("域名解析到内网/回环地址，已拒绝")
 
 
-def assert_safe_base_url(url: str) -> str:
+def assert_safe_base_url(
+    url: str,
+    *,
+    allow_http: bool | None = None,
+    extra_allowed_hosts: set[str] | None = None,
+    allow_query: bool = False,
+) -> str:
     """校验并返回规范化（去尾斜杠）的 base_url；不安全抛 ``UnsafeUrlError``。"""
     raw = (url or "").strip()
     if not raw:
         raise UnsafeUrlError("服务地址不能为空")
 
+    http_allowed = settings.ASR_ALLOW_HTTP if allow_http is None else allow_http
+    whitelist = allowed_hosts() if extra_allowed_hosts is None else set(extra_allowed_hosts)
+
     parts = urlsplit(raw)
     if parts.scheme not in {"http", "https"}:
         raise UnsafeUrlError("服务地址必须以 http:// 或 https:// 开头")
-    if parts.scheme == "http" and not settings.ASR_ALLOW_HTTP:
+    if parts.scheme == "http" and not http_allowed:
         raise UnsafeUrlError("服务地址必须使用 https")
     if parts.username or parts.password:
         raise UnsafeUrlError("服务地址不能包含账号密码")
     if not parts.hostname:
         raise UnsafeUrlError("服务地址缺少主机名")
-    if parts.query or parts.fragment:
+    if parts.fragment:
+        raise UnsafeUrlError("服务地址不能包含锚点")
+    if parts.query and not allow_query:
         raise UnsafeUrlError("服务地址不能包含查询参数或锚点")
 
     host = parts.hostname.lower()
-    if host not in allowed_hosts():
+    if host not in whitelist:
         _assert_host_safe(host)
 
     path = parts.path.rstrip("/")
-    return f"{parts.scheme}://{parts.netloc}{path}"
+    base = f"{parts.scheme}://{parts.netloc}{path}"
+    if allow_query and parts.query:
+        return f"{base}?{parts.query}"
+    return base
 
 
-async def assert_safe_base_url_async(url: str) -> str:
+async def assert_safe_base_url_async(
+    url: str,
+    *,
+    allow_http: bool | None = None,
+    extra_allowed_hosts: set[str] | None = None,
+    allow_query: bool = False,
+) -> str:
     """异步版 ``assert_safe_base_url``：将阻塞的 ``socket.getaddrinfo`` 卸载到线程池。"""
-    return await asyncio.to_thread(assert_safe_base_url, url)
+    return await asyncio.to_thread(
+        assert_safe_base_url,
+        url,
+        allow_http=allow_http,
+        extra_allowed_hosts=extra_allowed_hosts,
+        allow_query=allow_query,
+    )
+
+
+def assert_safe_rag_target_url(url: str) -> str:
+    """校验第三方 RAG HTTP Target URL（允许携带 query 参数，走 RAG_TARGET_* 白名单）。"""
+    return assert_safe_base_url(
+        url,
+        allow_http=settings.RAG_TARGET_ALLOW_HTTP,
+        extra_allowed_hosts=rag_target_allowed_hosts(),
+        allow_query=True,
+    )
+
+
+async def assert_safe_rag_target_url_async(url: str) -> str:
+    """异步版 ``assert_safe_rag_target_url``。"""
+    return await assert_safe_base_url_async(
+        url,
+        allow_http=settings.RAG_TARGET_ALLOW_HTTP,
+        extra_allowed_hosts=rag_target_allowed_hosts(),
+        allow_query=True,
+    )

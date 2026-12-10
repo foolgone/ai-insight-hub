@@ -32,10 +32,13 @@ from app.core.tracing import (
     trace_scope,
 )
 from app.models import QaDatasetItem, RagEvaluationResult, RagEvaluationRun, RagTrace, Task, User
+from app.ports.rag import RAGPort
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
+from app.repositories import rag_target as target_repo
 from app.repositories import rag_trace as trace_repo
 from app.services import rag_evaluation_service as service
+from app.services import rag_target_service
 from app.services.rag import build_adapter
 from app.services.rag import execute as rag_execute
 from app.services.rag_judge_service import judge_trace
@@ -621,8 +624,17 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
         await session.commit()
         return {"status": run.status, "run_id": str(run_id)}
 
+    adapter: RAGPort
     try:
-        adapter = build_adapter(run.adapter)
+        if run.adapter == "http_target":
+            if run.target_id is None:
+                raise ValueError("http_target 评测缺少 target_id")
+            target = await target_repo.get_target(session, run.target_id)
+            if target is None:
+                raise ValueError(f"target_missing: {run.target_id}")
+            adapter = rag_target_service.build_adapter_for_target(target)
+        else:
+            adapter = build_adapter(run.adapter)
     except Exception as exc:  # noqa: BLE001 - 配置错误要落到 Run 上
         run.status = service.RUN_FAILED
         run.error_message = f"adapter_unavailable: {exc}"[:1000]

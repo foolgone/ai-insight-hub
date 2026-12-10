@@ -244,6 +244,9 @@ class Settings(BaseSettings):
     WEKNORA_AGENT_ID: str = ""
     WEKNORA_KB_ID: str = ""
     WEKNORA_TENANT_ID: str = ""
+    # 通用外部 HTTP Target 安全放行（Phase 4 1A）
+    RAG_TARGET_ALLOW_HTTP: bool = False
+    RAG_TARGET_ALLOWED_HOSTS: str = ""
 
     # ---------------- Agent 可观测与链路追踪（Phase 3A） ----------------
     OBSERVABILITY_ENABLED: bool = True
