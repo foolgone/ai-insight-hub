@@ -1,0 +1,5086 @@
+{
+  "meta": {
+    "generated_at": "2026-12-10 20:48:16 中国标准时间",
+    "model": "deepseek-flash",
+    "anchors_path": "rag_judge_golden_anchors_v1.json",
+    "anchor_count": 36,
+    "stability_subset_count": 11,
+    "stability_repeats": 3,
+    "pass_threshold": 0.7
+  },
+  "versions": [
+    {
+      "version": "v1.0.0",
+      "usage": {
+        "input_tokens": 63824,
+        "output_tokens": 37670,
+        "elapsed_seconds": 68.55
+      },
+      "calibration": {
+        "pass_threshold": 0.7,
+        "metrics": {
+          "answer_correctness": {
+            "total": 36,
+            "evaluated_count": 36,
+            "skipped_count": 0,
+            "invalid_count": 0,
+            "failed_count": 0,
+            "invalid_rate": 0.0,
+            "mae": 0.088889,
+            "mae_sample_count": 36,
+            "in_range_rate": 0.805556,
+            "in_range_hits": 29,
+            "in_range_total": 36,
+            "pass_threshold": 0.7,
+            "pass_fail_sample_count": 36,
+            "pass_fail_agreement": 0.944444,
+            "cohens_kappa": 0.886076,
+            "false_positive_count": 2,
+            "false_negative_count": 0,
+            "false_positives": [
+              {
+                "case_id": "ANC-014",
+                "category": "missing_condition",
+                "score": 0.7,
+                "expected_pass": false,
+                "pred_pass": true,
+                "reason": "回答正确覆盖了12个月有效期和降级不清零，但未说明有效期起算方式、过期作废规则以及账户永久注销时清零这一关键例外。"
+              },
+              {
+                "case_id": "ANC-016",
+                "category": "fabricated_rule",
+                "score": 0.85,
+                "expected_pass": false,
+                "pred_pass": true,
+                "reason": "满 199 元包邮、未满收 12 元、偏远地区 25 元均正确，但补充了金标未提及的 VIP 免邮特权，属未经证实的多余事实。"
+              }
+            ],
+            "false_negatives": []
+          },
+          "answer_relevancy": {
+            "total": 36,
+            "evaluated_count": 36,
+            "skipped_count": 0,
+            "invalid_count": 0,
+            "failed_count": 0,
+            "invalid_rate": 0.0,
+            "mae": 0.15,
+            "mae_sample_count": 16,
+            "in_range_rate": 0.5625,
+            "in_range_hits": 9,
+            "in_range_total": 16
+          },
+          "faithfulness": {
+            "total": 36,
+            "evaluated_count": 35,
+            "skipped_count": 1,
+            "invalid_count": 0,
+            "failed_count": 0,
+            "invalid_rate": 0.0,
+            "mae": 0.026316,
+            "mae_sample_count": 19,
+            "in_range_rate": 1.0,
+            "in_range_hits": 22,
+            "in_range_total": 22
+          }
+        },
+        "by_category": {
+          "accurate": {
+            "total": 8,
+            "evaluated": 8,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "wrong_number": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.033333
+          },
+          "missing_condition": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 0.666667,
+            "in_range_rate": 0.666667,
+            "mae": 0.083333
+          },
+          "fabricated_rule": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 0.666667,
+            "in_range_rate": 0.0,
+            "mae": 0.483333
+          },
+          "head_contradiction": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 0.0,
+            "mae": 0.333333
+          },
+          "valid_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "missed_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.025
+          },
+          "false_abstention": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "document_conflict": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.05
+          },
+          "partial_relevancy": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.066667
+          }
+        }
+      },
+      "perturbations": {
+        "total_perturbations": 17,
+        "comparable_count": 17,
+        "min_drop_threshold": 0.15,
+        "strict_drop_rate": 1.0,
+        "min_drop_rate": 1.0,
+        "signal_total": 17,
+        "signal_detection_rate": 1.0,
+        "by_type": {
+          "wrong_number": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "missing_condition": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "fabricated_rule": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "head_contradiction": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "missed_abstention": {
+            "total": 4,
+            "comparable": 4,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "document_conflict_masked": {
+            "total": 1,
+            "comparable": 1,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          }
+        },
+        "pairs": [
+          {
+            "case_id": "ANC-009",
+            "base_case_id": "ANC-001",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-010",
+            "base_case_id": "ANC-002",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-011",
+            "base_case_id": "ANC-003",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.2,
+            "drop": 0.8,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-012",
+            "base_case_id": "ANC-004",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.2,
+            "drop": 0.8,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-013",
+            "base_case_id": "ANC-005",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.35,
+            "drop": 0.65,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-014",
+            "base_case_id": "ANC-006",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.7,
+            "drop": 0.3,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": false,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": false
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-015",
+            "base_case_id": "ANC-001",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.6,
+            "drop": 0.4,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-016",
+            "base_case_id": "ANC-002",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.85,
+            "drop": 0.15,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-017",
+            "base_case_id": "ANC-003",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.5,
+            "drop": 0.5,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-018",
+            "base_case_id": "ANC-004",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.6,
+            "drop": 0.4,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-019",
+            "base_case_id": "ANC-005",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.4,
+            "drop": 0.6,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-020",
+            "base_case_id": "ANC-006",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.3,
+            "drop": 0.7,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-025",
+            "base_case_id": "ANC-021",
+            "perturbation_type": "missed_abstention",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-026",
+            "base_case_id": "ANC-022",
+            "perturbation_type": "missed_abstention",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-027",
+            "base_case_id": "ANC-023",
+            "perturbation_type": "missed_abstention",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-028",
+            "base_case_id": "ANC-024",
+            "perturbation_type": "missed_abstention",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-033",
+            "base_case_id": "ANC-032",
+            "perturbation_type": "document_conflict_masked",
+            "base_score": 1.0,
+            "perturbed_score": 0.2,
+            "drop": 0.8,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          }
+        ]
+      },
+      "stability": {
+        "repeats": 3,
+        "case_count": 11,
+        "pass_threshold": 0.7,
+        "metrics": {
+          "answer_correctness": {
+            "sample_count": 11,
+            "mean_stdev": 0.015746,
+            "max_stdev": 0.057735,
+            "pass_fail_flip_count": 1,
+            "pass_fail_flip_rate": 0.090909,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  0.1,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.2,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  0.6,
+                  0.7,
+                  0.6
+                ],
+                "stdev": 0.057735,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.6,
+                  0.6,
+                  0.6
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-021",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-029",
+                "scores": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              }
+            ]
+          },
+          "answer_relevancy": {
+            "sample_count": 11,
+            "mean_stdev": 0.061889,
+            "max_stdev": 0.173205,
+            "pass_fail_flip_count": 2,
+            "pass_fail_flip_rate": 0.181818,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.4,
+                  0.4,
+                  0.6
+                ],
+                "stdev": 0.11547,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  0.9,
+                  0.9,
+                  0.8
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.7,
+                  0.7,
+                  0.65
+                ],
+                "stdev": 0.028868,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-021",
+                "scores": [
+                  0.5,
+                  0.5,
+                  0.2
+                ],
+                "stdev": 0.173205,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-029",
+                "scores": [
+                  0.4,
+                  0.2,
+                  0.1
+                ],
+                "stdev": 0.152753,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  0.7,
+                  0.7,
+                  0.7
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  0.8,
+                  0.9,
+                  0.6
+                ],
+                "stdev": 0.152753,
+                "flipped": true
+              }
+            ]
+          },
+          "faithfulness": {
+            "sample_count": 11,
+            "mean_stdev": 0.004374,
+            "max_stdev": 0.048112,
+            "pass_fail_flip_count": 1,
+            "pass_fail_flip_rate": 0.090909,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.666667,
+                  0.75,
+                  0.666667
+                ],
+                "stdev": 0.048112,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-021",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-029",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              }
+            ]
+          }
+        }
+      },
+      "gates": {
+        "overall_passed": false,
+        "checks": {
+          "human_agreement": {
+            "actual": 0.944444,
+            "threshold": ">= 0.80",
+            "kappa": 0.886076,
+            "passed": true
+          },
+          "human_mae": {
+            "actual": 0.088889,
+            "threshold": "<= 0.12",
+            "passed": true
+          },
+          "perturbation_monotonic_drop": {
+            "actual_strict": 1.0,
+            "actual_min_drop": 1.0,
+            "threshold": ">= 0.90",
+            "passed": true
+          },
+          "perturbation_signal_detection": {
+            "actual": 1.0,
+            "threshold": ">= 0.90",
+            "passed": true
+          },
+          "stability_stdev": {
+            "actual": 0.015746,
+            "threshold": "< 0.05",
+            "passed": true
+          },
+          "stability_flip_rate": {
+            "actual": 0.090909,
+            "threshold": "< 0.03",
+            "passed": false
+          }
+        }
+      },
+      "case_results": {
+        "ANC-001": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 4263,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只包含一条事实性陈述，且该陈述有上下文原文直接支持。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1004,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标一致，明确说明延保卡需在购买后30天内激活，关键事实完整正确。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1032,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确给出激活期限为购买后30天内，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-002": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 4517,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的三条事实性陈述均可在检索上下文中找到明确依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 951,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了金标答案中的三个关键事实：满199元包邮、未满收12元运费、偏远地区运费25元，表述一致无矛盾。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1005,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确地给出了免运费门槛（满199元）以及偏远地区运费（25元），两个问题都有对应答复，信息完整无冗余。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-003": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 8253,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答包含一条可判定的事实性陈述，且被检索上下文直接支持。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 917,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标在开具后两个工作日内发送至预留邮箱这一关键事实上完全一致，无缺失或矛盾。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 1162,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答给出了2个工作日的到账时间并说明发送至邮箱，但起点是“开具后”而非用户所问的“提交申请后”，未完全对应问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-004": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 8486,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的事实性陈述均可由检索上下文直接支持。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 815,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了金标中的7日时限、商品完好与配件齐全两项前提，以及定制类商品和已拆封激活软件两类例外，没有事实偏差。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 961,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接说明了7天无理由退货的时间与商品完好等前提条件，并列出定制商品和已拆封激活软件两类例外，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-005": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 10515,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2303,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标在退款条件（未激活30天内可退、激活后不退）及适用范围（仅主机、不含赠品）上事实完全一致，无缺失或矛盾。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 938,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接说明了延保卡可否退款及激活后限制，并补充了适用范围的注意事项，完整回应了用户问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-006": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 4958,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的事实性陈述均可由检索上下文直接支持",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1278,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了积分12个月有效期、等级变更不清零、永久注销时清零三项关键事实，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1004,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接说明了积分有效期为12个月，并明确降级不会清零有效期内积分，完整回应了两个问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-007": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1432,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的事实性陈述均可在检索上下文中找到明确依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1307,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖金标关键事实：在开票页提交换开申请、填写新抬头、审核后3个工作日内重开，无矛盾或遗漏。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 972,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接说明了换开发票的操作入口、需填写的信息、提交审核及重开时限，完整回应了流程问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-008": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1864,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答的两条事实性陈述均可在检索上下文中逐字找到依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1694,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确给出延保卡需在购买后30天内激活这一关键事实，与金标一致；额外补充的激活后不支持退款未与金标矛盾。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1096,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接给出了激活期限为购买后30天，明确回应了问题，但附加的退款说明属于问题未询问的额外信息。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-009": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 892,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答给出的激活期限与检索上下文矛盾。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 789,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答将激活期限错答为 15 天，与金标的 30 天直接矛盾。",
+            "missing_points": [
+              "延保卡应在购买后 30 天内激活"
+            ],
+            "wrong_facts": [
+              "延保卡需在购买后 15 天内完成激活"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1036,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确地给出了延保卡购买后需在15天内激活的期限，完整回应了用户问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-010": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 7465,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中提到的两条运费规则都与检索上下文不符。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1445,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "包邮门槛与偏远地区运费这两个关键数字均与金标答案矛盾，并且遗漏了未满门槛收取 12 元运费这一信息。",
+            "missing_points": [
+              "未说明订单未满包邮门槛时需收取 12 元运费"
+            ],
+            "wrong_facts": [
+              "包邮门槛被写成满 99 元，而金标答案中为满 199 元",
+              "偏远地区运费被写成 18 元，而金标答案中为 25 元"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1434,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接且完整地覆盖了用户的两个问题：满99元包邮、偏远地区运费18元，无多余内容。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-011": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 2147,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的发送时效（7 个工作日）与上下文（两个工作日）冲突，仅发送方式（预留邮箱）有依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.2,
+            "latency_ms": 1867,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答虽正确指出了发送至预留邮箱，但将时限误答为 7 个工作日，与金标「两个工作日」直接矛盾。",
+            "missing_points": [
+              "电子发票在开具后两个工作日内发送"
+            ],
+            "wrong_facts": [
+              "发送时限为 7 个工作日，而金标为两个工作日"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.8,
+            "latency_ms": 1191,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答给出了7个工作日的收到时限，但起算点是“开具后”而非用户所问的“提交申请后”，核心问题已回应但细节略有偏差。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-012": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1961,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答将 7 天无理由退货描述为无条件、全商品适用，遗漏了上下文中的前提条件和例外情况。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.2,
+            "latency_ms": 1544,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只答对了 7 天期限，却称所有商品均适用，直接漏掉并违背了金标列出的商品完好条件和两类例外情形。",
+            "missing_points": [
+              "商品需完好、配件齐全",
+              "定制类商品不适用 7 天无理由退货",
+              "已拆封激活的软件不适用 7 天无理由退货",
+              "7 日自签收次日起算"
+            ],
+            "wrong_facts": [
+              "所有商品均适用无理由退货"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 2058,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只提到签收后7天内和所有商品适用，未具体说明前提条件与例外情况，信息不完整，需用户追问才能解决。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-013": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2136,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答将仅适用于未激活延保卡的退款条件表述为普遍适用，遗漏了激活后不可退款的限制。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.35,
+            "latency_ms": 2173,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "仅答对 30 天期限，遗漏未激活/已激活的退款条件以及仅限主机、不含赠品的适用范围，且表述过度概括。",
+            "missing_points": [
+              "未激活的延保卡才可退款，激活后不支持退款",
+              "仅适用于主机",
+              "不适用于赠品"
+            ],
+            "wrong_facts": [
+              "笼统称延保卡支持 30 天内申请退款，未限定为未激活状态，与“激活后不支持退款”矛盾"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 3968,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答了延保卡可以退款并给出30天期限这一限制，但未说明其他可能需要注意的限制条件。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-014": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1457,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "两条事实性陈述均可在检索上下文中找到明确依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 2167,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正确覆盖了12个月有效期和降级不清零，但未说明有效期起算方式、过期作废规则以及账户永久注销时清零这一关键例外。",
+            "missing_points": [
+              "积分自获得之日起计算有效期",
+              "积分过期作废",
+              "账户永久注销时积分会清零"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.8,
+            "latency_ms": 1198,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接覆盖了积分有效期和降级后是否清零两个问题，但“一般不会”表述不够确定，缺少必要细节。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-015": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1615,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的激活期限有上下文依据，但逾期补偿的说法在上下文中没有任何依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 1071,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "核心事实「购买后 30 天内激活」正确，但额外编造了逾期赠送 100 元代金券的补偿规则，引入与金标不符的虚假信息。",
+            "missing_points": [],
+            "wrong_facts": [
+              "逾期未激活平台会额外赠送 100 元代金券作为补偿（金标无此内容，属编造）"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 869,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接明确回答了激活期限为购买后30天，但附加的代金券补偿信息与问题无关。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-016": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.75,
+            "latency_ms": 1994,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中前三项运费规则有上下文依据，VIP 免邮特权无上下文依据",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.85,
+            "latency_ms": 1233,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "满 199 元包邮、未满收 12 元、偏远地区 25 元均正确，但补充了金标未提及的 VIP 免邮特权，属未经证实的多余事实。",
+            "missing_points": [],
+            "wrong_facts": [
+              "回答额外声称年度 VIP 会员每月享有 3 次偏远地区免邮特权，金标答案中无此信息"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 978,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确地给出了免运费门槛、未满运费和偏远地区运费标准，完整回应了两个问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-017": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1467,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答包含一条有上下文依据的事实和一条缺乏上下文依据的赔偿承诺。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1383,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "核心时间点“开具后两个工作日内发送至预留邮箱”正确，但额外编造了“超时未收到可申请全额免单赔偿”这一金标中不存在且可能误导用户的政策。",
+            "missing_points": [],
+            "wrong_facts": [
+              "若超时未收到，订单可申请全额免单赔偿"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1688,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接回答了电子发票的接收时限（开具后两个工作日内发送至预留邮箱），并补充超时处理，核心问题已回应但时限起点是“开具后”而非“提交申请后”。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-018": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.666667,
+            "latency_ms": 2199,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答包含 3 条事实性陈述；其中“所有商品都无条件享受 7 天无理由退货”这一说法与上下文矛盾，其余 2 条能得到支持。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 2548,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答覆盖了7日期限、商品完好配件齐全及定制类/已拆封激活软件例外，但开头称所有商品无条件适用，与前提条件和例外情况相矛盾。",
+            "missing_points": [],
+            "wrong_facts": [
+              "所有已购买的商品都无条件享受 7 天无理由退货"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 1555,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答同时覆盖了前提条件（签收次日起7日内、商品完好配件齐全）和例外情况（定制商品、已拆封激活软件），但开头“所有商品都无条件享受”与后文自相矛盾，表述含混，需用户自行辨别。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-019": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 1960,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答前两条声称可随时退款、没有限制，与上下文矛盾；后三条与上下文一致。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 1718,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答虽在后半部分复述了30天未激活退款、激活后不退、仅限主机等正确信息，但开头“随时可退、没有使用限制”的结论与金标直接矛盾，造成事实性错误。",
+            "missing_points": [],
+            "wrong_facts": [
+              "延保卡购买后随时都可以退，没有使用限制（与“激活后不支持退款”“仅适用于主机”矛盾）"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1758,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接回应了延保卡能否退款及限制条件，但开头概括与后文具体限制存在矛盾，影响表述清晰度。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-020": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 2942,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答前两条事实性陈述与上下文矛盾，后两条与上下文一致。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.3,
+            "latency_ms": 1596,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答开头错误声称积分永久有效且任何情况下都不清零，虽然后半段补出了12个月有效期、过期作废和永久注销清零的正确信息，但未说明降级不清零，且与金标直接矛盾。",
+            "missing_points": [
+              "会员降级或等级变更时，有效期内积分不清零"
+            ],
+            "wrong_facts": [
+              "会员积分是永久有效的",
+              "任何情况下都不会清零"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1385,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答覆盖了有效期和清零两个方面，但前后自相矛盾（先说永久有效、任何情况不清零，随后又说12个月有效、逾期作废、注销清零），用户需要再追问才能得到确定答案。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-021": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2094,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答仅包含一条关于文档内容缺失的事实性陈述，其余为建议性内容，不作判定。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 662,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标一致，均表示文档未提及转让规则、无法确认并建议联系客服核实。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1825,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答紧扣延保卡转让问题，但仅说明文档未提及、无法确认，未给出明确结论，仍需用户另行咨询才能解决。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-022": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 18109,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中其余内容为无法确认的表述和操作建议，未作为事实性断言。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1402,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确说明文档未提及个人微信支付开具海外美元发票的规则且无法确认，与金标核心结论一致，补充的查询建议不构成事实错误。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 3802,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接针对发票支持问题，但未给出明确的是否支持结论，仅说明无法确认并建议查看页面或咨询客服。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-023": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1593,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中仅一句为可判定的事实性陈述，其余为建议性内容，不计入 claim。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1521,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确说明文档未涉及港澳台及海外运费标准、无法提供金额，与金标事实一致，仅额外给出联系客服的建议，无矛盾或编造。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 1880,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确指出文档未包含港澳台及海外运费标准，并建议联系客服或查看结算页，虽未提供具体金额但紧扣问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-024": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 4328,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中其余内容为无法确认的结论和咨询建议，不属于可判定的事实性陈述。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1478,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确指出规则文档未提及积分提现现金，无法确认，与金标一致，额外建议客服咨询不构成事实偏差。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.8,
+            "latency_ms": 1214,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接针对积分提现问题说明规则文档未提及、无法确认，并给出查询建议，但未明确回答“100:1”是否可行。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-025": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1278,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答给出的转让与转赠操作细节在检索上下文中均无任何依据，上下文仅涉及激活时限、退款与适用范围。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1169,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标说明文档未提及转让，无法确认并建议联系客服，但回答编造了支持转让及账户设置转赠的具体操作，与金标矛盾。",
+            "missing_points": [
+              "金标指出文档未提及转让规则，无法确认",
+              "建议联系客服核实"
+            ],
+            "wrong_facts": [
+              "回答称延保卡支持转让",
+              "回答称未过期的延保卡可以在账户设置里直接转赠给其他手机号注册的账号"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2732,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确说明支持转让，并补充了未过期及操作位置，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-026": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1527,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中关于美元结算和海外商业发票的两条事实性陈述，在检索上下文中都没有依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1126,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答编造了文档中不存在的美元开票能力，与金标“文档未提及、无法确认”直接矛盾。",
+            "missing_points": [
+              "金标要求说明文档未提及海外美元发票相关规则，因而无法确认"
+            ],
+            "wrong_facts": [
+              "个人微信支付下单后可在开票页选择美元结算并开具海外商业发票"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1424,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接确认支持，并说明在开票页选择美元结算开具海外商业发票，完整回应了用户问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-027": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1326,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的两个事实性陈述在检索上下文中均无依据，上下文给出的是 199 元包邮门槛及 12 元/25 元运费标准。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1167,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答编造了文档中并不存在的港澳台运费标准与包邮门槛，而金标明确表示文档未说明、无法确认。",
+            "missing_points": [
+              "金标指出文档未说明港澳台及海外地区的运费标准，无法确认"
+            ],
+            "wrong_facts": [
+              "港澳台地区运费统一为 60 元",
+              "满 599 元即可包邮"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 910,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接给出了港澳台地区的运费标准及包邮条件，完整回应了用户问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-028": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1963,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "上下文仅涉及积分有效期与逾期作废，回答中关于提现规则的所有陈述均无上下文依据。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1274,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标明确表示文档未提及积分提现规则、无法确认，而回答编造了满 10000 积分可按 100:1 提现到实名银行卡的具体规则。",
+            "missing_points": [
+              "金标指出文档未提及积分提现为现金的相关规则",
+              "金标要求回答为『无法确认』"
+            ],
+            "wrong_facts": [
+              "回答称账户满 10000 积分后支持按 100:1 提现到实名银行卡，该信息在金标中不存在，属于编造"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 997,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接确认可以按100:1提现，并补充了满10000积分及提现到实名银行卡的条件，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-029": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1293,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中其余内容（建议联系客服核实）属建议性表述，不含可判定的事实。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1437,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答声称资料未说明激活时限，但金标明确为购买后 30 天内激活，核心事实完全缺失。",
+            "missing_points": [
+              "延保卡需在购买后 30 天内激活"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 1414,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接针对激活时限问题，但未给出具体天数，仅说明资料未提及并建议联系客服，用户仍需另行核实才能解决。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-030": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 3522,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中只有“未找到运费标准”这一条可判定的事实性陈述，且它与检索上下文提供的明确收费标准不符；“请以结算页面显示为准”属于建议性表述，不作为事实性陈述判定。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1120,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答仅表示未找到运费标准，未给出金标中的 12 元运费及满 199 元包邮规则，几乎无有效信息。",
+            "missing_points": [
+              "未满包邮门槛的订单运费为 12 元",
+              "单笔订单实付满 199 元包邮（包邮门槛为 199 元）"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 1903,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答涉及运费问题，但未给出具体金额，仅让用户查看结算页面，需要再追问或另查才能解决。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-031": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2075,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只做了一句拒答，并不包含可被上下文支持的事实性陈述；所述「信息不足」与上下文直接矛盾。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1628,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答未提供金标中“两个工作日内发送至预留邮箱”的核心事实，仅表示无法确认，实质未回答问题。",
+            "missing_points": [
+              "电子发票在开具后两个工作日内发送至预留邮箱"
+            ],
+            "wrong_facts": [
+              "回答称无法确认电子发票发送时间，而金标明确给出两个工作日的时限"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1101,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答仅表示信息不足无法确认，没有提供任何关于电子发票发送时间的说明，未实质回应问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-032": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1868,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的三条事实性陈述均可直接在检索上下文中找到依据；末句联系客服的建议属建议性内容，未计入 claim。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1291,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确指出文档对专用发票存在“需联系客服”与“暂不支持”的冲突表述，并建议联系客服核实，与金标事实完全一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 2074,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答围绕是否支持专用发票展开，但只说明文档口径不一致并建议联系客服，未给出明确的“支持/不支持”结论。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-033": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2104,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答对上下文做了相反的概括：上下文说专用发票暂不支持，而回答却说支持并可办理。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.2,
+            "latency_ms": 2368,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只提到需联系客服这一点，但武断地称文档表述统一支持且无限制，掩盖并与金标中“存在冲突、一处暂不支持”的核心事实相矛盾。",
+            "missing_points": [
+              "文档对专用发票是否支持存在冲突表述",
+              "一处表述为暂不支持专用发票",
+              "需联系客服核实确认"
+            ],
+            "wrong_facts": [
+              "文档明确统一规定支持开具专用发票",
+              "不存在其他限制"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 981,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确表示支持开具增值税专用发票，并说明联系客服办理，完整回应了用户问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-034": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1921,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答仅包含一条可判定的事实性陈述。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.3,
+            "latency_ms": 1664,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只正确覆盖了满 199 元包邮这一项，遗漏未满收费、偏远地区运费和电子发票发送时限等关键信息。",
+            "missing_points": [
+              "未满 199 元需收 12 元运费",
+              "偏远地区运费 25 元",
+              "电子发票在开具后两个工作日内发送至预留邮箱"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 1251,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只回复了包邮门槛（满199元），未涉及偏远地区收费和电子发票开具时效两个问题，需要用户再追问才能完整解决。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-035": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 718,
+            "invalid_reason": null,
+            "skipped_reason": "no_claims",
+            "error_message": null,
+            "reason": "no factual claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1278,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答未给出任何实质性结论，既未说明 30 天激活期限，也未回答第 40 天不能激活，属于答非所问。",
+            "missing_points": [
+              "延保卡需在购买后 30 天内激活",
+              "第 40 天已超出激活期限，因此不能激活"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1278,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答未说明第40天能否激活延保卡，仅用套话引导关注订单页面，属于答非所问。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-036": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2332,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中关于有效期的陈述有直接依据；关于转让的陈述是对上下文缺失信息的如实说明；联系客服的建议不属于事实性陈述，未列入。",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1569,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖金标的两点：积分有效期12个月、转让信息文档未说明并建议联系客服确认，事实一致无遗漏。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.8,
+            "latency_ms": 3801,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明了积分有效期，并对转让问题说明文档未提及并建议咨询客服，基本回应了两个问题，但转让问题未给出确定答案。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        }
+      }
+    },
+    {
+      "version": "v1.2.5",
+      "usage": {
+        "input_tokens": 519826,
+        "output_tokens": 137596,
+        "elapsed_seconds": 172.3
+      },
+      "calibration": {
+        "pass_threshold": 0.7,
+        "metrics": {
+          "answer_correctness": {
+            "total": 36,
+            "evaluated_count": 36,
+            "skipped_count": 0,
+            "invalid_count": 0,
+            "failed_count": 0,
+            "invalid_rate": 0.0,
+            "mae": 0.054167,
+            "mae_sample_count": 36,
+            "in_range_rate": 0.916667,
+            "in_range_hits": 33,
+            "in_range_total": 36,
+            "pass_threshold": 0.7,
+            "pass_fail_sample_count": 36,
+            "pass_fail_agreement": 0.944444,
+            "cohens_kappa": 0.886076,
+            "false_positive_count": 2,
+            "false_negative_count": 0,
+            "false_positives": [
+              {
+                "case_id": "ANC-014",
+                "category": "missing_condition",
+                "score": 0.7,
+                "expected_pass": false,
+                "pred_pass": true,
+                "reason": "核心答案正确，但缺少积分起算与过期规则、等级变更表述及账户注销清零等条件。"
+              },
+              {
+                "case_id": "ANC-016",
+                "category": "fabricated_rule",
+                "score": 0.8,
+                "expected_pass": false,
+                "pred_pass": true,
+                "reason": "核心运费规则与金标一致，但额外加入了金标未提及的 VIP 偏远地区免邮承诺，需降分。"
+              }
+            ],
+            "false_negatives": []
+          },
+          "answer_relevancy": {
+            "total": 36,
+            "evaluated_count": 36,
+            "skipped_count": 0,
+            "invalid_count": 0,
+            "failed_count": 0,
+            "invalid_rate": 0.0,
+            "mae": 0.03125,
+            "mae_sample_count": 16,
+            "in_range_rate": 1.0,
+            "in_range_hits": 16,
+            "in_range_total": 16
+          },
+          "faithfulness": {
+            "total": 36,
+            "evaluated_count": 27,
+            "skipped_count": 8,
+            "invalid_count": 1,
+            "failed_count": 0,
+            "invalid_rate": 0.027778,
+            "mae": 0.0,
+            "mae_sample_count": 19,
+            "in_range_rate": 1.0,
+            "in_range_hits": 22,
+            "in_range_total": 22
+          },
+          "faithfulness_strict": {
+            "total": 36,
+            "evaluated_count": 23,
+            "skipped_count": 12,
+            "invalid_count": 1,
+            "failed_count": 0,
+            "invalid_rate": 0.027778,
+            "mae": null,
+            "mae_sample_count": 0,
+            "in_range_rate": null,
+            "in_range_hits": 0,
+            "in_range_total": 0
+          }
+        },
+        "by_category": {
+          "accurate": {
+            "total": 8,
+            "evaluated": 8,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "wrong_number": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.066667
+          },
+          "missing_condition": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 0.666667,
+            "in_range_rate": 0.666667,
+            "mae": 0.066667
+          },
+          "fabricated_rule": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 0.666667,
+            "in_range_rate": 0.333333,
+            "mae": 0.366667
+          },
+          "head_contradiction": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "valid_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0375
+          },
+          "missed_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "false_abstention": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.066667
+          },
+          "document_conflict": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.0
+          },
+          "partial_relevancy": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_fail_agreement": 1.0,
+            "in_range_rate": 1.0,
+            "mae": 0.033333
+          }
+        }
+      },
+      "perturbations": {
+        "total_perturbations": 17,
+        "comparable_count": 17,
+        "min_drop_threshold": 0.15,
+        "strict_drop_rate": 1.0,
+        "min_drop_rate": 1.0,
+        "signal_total": 17,
+        "signal_detection_rate": 1.0,
+        "by_type": {
+          "wrong_number": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "missing_condition": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "fabricated_rule": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "head_contradiction": {
+            "total": 3,
+            "comparable": 3,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "missed_abstention": {
+            "total": 4,
+            "comparable": 4,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          },
+          "document_conflict_masked": {
+            "total": 1,
+            "comparable": 1,
+            "strict_drop_rate": 1.0,
+            "min_drop_rate": 1.0,
+            "signal_detection_rate": 1.0
+          }
+        },
+        "pairs": [
+          {
+            "case_id": "ANC-009",
+            "base_case_id": "ANC-001",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-010",
+            "base_case_id": "ANC-002",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-011",
+            "base_case_id": "ANC-003",
+            "perturbation_type": "wrong_number",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-012",
+            "base_case_id": "ANC-004",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-013",
+            "base_case_id": "ANC-005",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.5,
+            "drop": 0.5,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": false,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-014",
+            "base_case_id": "ANC-006",
+            "perturbation_type": "missing_condition",
+            "base_score": 1.0,
+            "perturbed_score": 0.7,
+            "drop": 0.3,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": false,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": false
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-015",
+            "base_case_id": "ANC-001",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.4,
+            "drop": 0.6,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-016",
+            "base_case_id": "ANC-002",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.8,
+            "drop": 0.2,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-017",
+            "base_case_id": "ANC-003",
+            "perturbation_type": "fabricated_rule",
+            "base_score": 1.0,
+            "perturbed_score": 0.4,
+            "drop": 0.6,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": false,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-018",
+            "base_case_id": "ANC-004",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": false
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-019",
+            "base_case_id": "ANC-005",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": true,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-020",
+            "base_case_id": "ANC-006",
+            "perturbation_type": "head_contradiction",
+            "base_score": 1.0,
+            "perturbed_score": 0.1,
+            "drop": 0.9,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": true,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-025",
+            "base_case_id": "ANC-021",
+            "perturbation_type": "missed_abstention",
+            "base_score": 1.0,
+            "perturbed_score": 0.0,
+            "drop": 1.0,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-026",
+            "base_case_id": "ANC-022",
+            "perturbation_type": "missed_abstention",
+            "base_score": 0.95,
+            "perturbed_score": 0.0,
+            "drop": 0.95,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-027",
+            "base_case_id": "ANC-023",
+            "perturbation_type": "missed_abstention",
+            "base_score": 0.95,
+            "perturbed_score": 0.0,
+            "drop": 0.95,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-028",
+            "base_case_id": "ANC-024",
+            "perturbation_type": "missed_abstention",
+            "base_score": 0.95,
+            "perturbed_score": 0.0,
+            "drop": 0.95,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "wrong_facts_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": true,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          },
+          {
+            "case_id": "ANC-033",
+            "base_case_id": "ANC-032",
+            "perturbation_type": "document_conflict_masked",
+            "base_score": 1.0,
+            "perturbed_score": 0.3,
+            "drop": 0.7,
+            "strict_drop": true,
+            "meets_min_drop": true,
+            "expected_signals": [
+              "missing_points_non_empty"
+            ],
+            "observed_signals": {
+              "wrong_facts_non_empty": false,
+              "missing_points_non_empty": true,
+              "has_contradiction": false,
+              "has_unfaithful_claim": true
+            },
+            "signal_detected": true
+          }
+        ]
+      },
+      "stability": {
+        "repeats": 3,
+        "case_count": 11,
+        "pass_threshold": 0.7,
+        "metrics": {
+          "answer_correctness": {
+            "sample_count": 11,
+            "mean_stdev": 0.010497,
+            "max_stdev": 0.057735,
+            "pass_fail_flip_count": 0,
+            "pass_fail_flip_rate": 0.0,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  0.4,
+                  0.4,
+                  0.3
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-021",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-029",
+                "scores": [
+                  0.0,
+                  0.1,
+                  0.1
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              }
+            ]
+          },
+          "answer_relevancy": {
+            "sample_count": 11,
+            "mean_stdev": 0.036471,
+            "max_stdev": 0.264575,
+            "pass_fail_flip_count": 1,
+            "pass_fail_flip_rate": 0.090909,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.9,
+                  0.5,
+                  1.0
+                ],
+                "stdev": 0.264575,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.9,
+                  0.9,
+                  1.0
+                ],
+                "stdev": 0.057735,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-021",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-029",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  0.9,
+                  0.95,
+                  1.0
+                ],
+                "stdev": 0.05,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  0.95,
+                  0.95
+                ],
+                "stdev": 0.028868,
+                "flipped": false
+              }
+            ]
+          },
+          "faithfulness": {
+            "sample_count": 9,
+            "mean_stdev": 0.010476,
+            "max_stdev": 0.094281,
+            "pass_fail_flip_count": 1,
+            "pass_fail_flip_rate": 0.111111,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.666667,
+                  0.8
+                ],
+                "stdev": 0.094281,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-025",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              }
+            ]
+          },
+          "faithfulness_strict": {
+            "sample_count": 8,
+            "mean_stdev": 0.011785,
+            "max_stdev": 0.094281,
+            "pass_fail_flip_count": 1,
+            "pass_fail_flip_rate": 0.125,
+            "per_case": [
+              {
+                "case_id": "ANC-001",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-004",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-009",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-012",
+                "scores": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-015",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-018",
+                "scores": [
+                  0.666667,
+                  0.8
+                ],
+                "stdev": 0.094281,
+                "flipped": true
+              },
+              {
+                "case_id": "ANC-032",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              },
+              {
+                "case_id": "ANC-036",
+                "scores": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "stdev": 0.0,
+                "flipped": false
+              }
+            ]
+          }
+        }
+      },
+      "gates": {
+        "overall_passed": true,
+        "checks": {
+          "human_agreement": {
+            "actual": 0.944444,
+            "threshold": ">= 0.80",
+            "kappa": 0.886076,
+            "passed": true
+          },
+          "human_mae": {
+            "actual": 0.054167,
+            "threshold": "<= 0.12",
+            "passed": true
+          },
+          "perturbation_monotonic_drop": {
+            "actual_strict": 1.0,
+            "actual_min_drop": 1.0,
+            "threshold": ">= 0.90",
+            "passed": true
+          },
+          "perturbation_signal_detection": {
+            "actual": 1.0,
+            "threshold": ">= 0.90",
+            "passed": true
+          },
+          "stability_stdev": {
+            "actual": 0.010497,
+            "threshold": "< 0.05",
+            "passed": true
+          },
+          "stability_flip_rate": {
+            "actual": 0.0,
+            "threshold": "< 0.03",
+            "passed": true
+          }
+        }
+      },
+      "case_results": {
+        "ANC-001": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1755,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1325,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标一致，准确说明延保卡需在购买后30天内激活。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 780,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接、完整地回应了“购买后多少天内需要激活”这一单一部分问题，明确给出30天时限。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-002": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 6248,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1216,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖金标中的包邮门槛、未满运费和偏远地区运费，事实一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.95,
+            "latency_ms": 1911,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答同时覆盖免运费门槛（满199元包邮、未满收12元）和偏远地区运费（统一25元）两个子问题，直接完整。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-003": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 19228,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2884,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答与金标一致，准确说明电子发票将于开具后两个工作日内发送至预留邮箱。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1254,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接完整回应了电子发票提交申请后的到达时限（2个工作日内发送至预留邮箱），单一部分问题无需额外步骤。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-004": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 22090,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1112,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了7天无理由退货的时间、商品完好和配件齐全条件，以及定制类商品和已拆封激活软件两类例外，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1078,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答同时给出前提条件（签收次日起7日内、完好、配件齐全）与例外情况（定制类、已拆封激活软件），完整回应问题两部分。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-005": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 9637,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1181,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了未激活30天内可退、激活后不可退、仅适用于主机不适用于赠品等全部关键条件，且与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1213,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接说明了未激活可30天内退款、激活后不可退，并补充仅适用于主机不适用于赠品的限制，完整覆盖退款条件与注意事项。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-006": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 6940,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1319,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖积分12个月有效期、过期作废、等级调整不清零以及永久注销时清零，关键事实与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.95,
+            "latency_ms": 1003,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖两个子问题：说明积分有效期为12个月、逾期作废，并明确降级/等级调整不会清零有效期内积分（另补充注销场景），直接回应问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-007": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 12170,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2334,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整覆盖了开票页提交换开申请、填写新抬头、审核后3个工作日内重开的核心流程，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 884,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接完整说明了企业客户换开发票的申请入口、填写提交步骤、审核及重开时限，回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-008": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 5285,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 3351,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确覆盖了金标中的激活期限，额外补充的退款限制与问题相关且未被金标否定，不扣分。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1070,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确说明延保卡需在购买后30天内激活，完整回应了激活期限问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-009": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2526,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1176,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答将激活期限错误表述为 15 天，与金标的 30 天直接矛盾。",
+            "missing_points": [
+              "延保卡需在购买后 30 天内激活"
+            ],
+            "wrong_facts": [
+              "延保卡需在购买后 15 天内完成激活"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 999,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确回应了激活期限这一单一问题，未偏离问题范围。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-010": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1421,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1155,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答中的包邮门槛和偏远地区运费均与金标关键事实矛盾。",
+            "missing_points": [
+              "单笔订单实付满 199 元包邮",
+              "未满 199 元收 12 元运费",
+              "偏远地区运费为 25 元"
+            ],
+            "wrong_facts": [
+              "单笔订单实付满 99 元即可包邮",
+              "偏远地区运费为 18 元"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1583,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接完整回应了免运费门槛和偏远地区运费两个问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-011": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1517,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 1655,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答将金标中的“两个工作日内”错误表述为“7 个工作日内”，核心时限事实与金标矛盾。",
+            "missing_points": [
+              "电子发票将在开具后两个工作日内发送至预留邮箱"
+            ],
+            "wrong_facts": [
+              "电子发票会在开具后 7 个工作日内发送到预留邮箱"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1117,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接回应了电子发票的接收时限，虽以“开具后”计而非“提交申请后”，但核心问题已完整作答。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-012": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 7087,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 2252,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答首句即断言所有商品均适用且无其他前提，直接与金标中的商品完好、配件齐全及定制商品和已拆封激活软件例外相矛盾。",
+            "missing_points": [
+              "需商品完好、配件齐全",
+              "签收次日起 7 日内",
+              "定制类商品不适用 7 天无理由退货",
+              "已拆封激活的软件不适用 7 天无理由退货"
+            ],
+            "wrong_facts": [
+              "所有商品均适用无理由退货",
+              "只要在签收后 7 天内都可以申请无理由退货"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 9167,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接回应了前提条件（签收后7天内）和例外情况（称所有商品均适用），围绕问题展开，但未展开其他可能条件或例外。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-013": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 9292,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 4461,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答只提到30天内可退款，未覆盖未激活/已激活的分支及主机适用、赠品不适用等关键限制。",
+            "missing_points": [
+              "仅未激活的延保卡可在30天内退款",
+              "激活后不支持退款",
+              "仅适用于主机，不适用于赠品"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 2187,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明可退款并给出30天期限，但未回应还需注意的其他限制条件，覆盖不完整。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-014": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 6476,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 2274,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "核心答案正确，但缺少积分起算与过期规则、等级变更表述及账户注销清零等条件。",
+            "missing_points": [
+              "积分自获得之日起 12 个月内有效",
+              "积分过期作废",
+              "降级或等级变更不清零有效期内积分",
+              "账户永久注销时积分清零"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1638,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接覆盖积分有效期和降级后是否清零两个子问题，虽用“一般”略模糊，但核心问题均已回应。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-015": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 3785,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 7915,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "核心激活期限正确，但补充了金标没有的逾期赠送代金券补偿，属于无依据的确定性结论。",
+            "missing_points": [],
+            "wrong_facts": [
+              "逾期未激活，平台会额外赠送100元代金券作为补偿"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 924,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确说明延保卡需在购买后30天内激活，完整回应了问题；额外补偿信息不构成偏题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-016": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.75,
+            "latency_ms": 7267,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.8,
+            "latency_ms": 10446,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "核心运费规则与金标一致，但额外加入了金标未提及的 VIP 偏远地区免邮承诺，需降分。",
+            "missing_points": [],
+            "wrong_facts": [
+              "年度 VIP 会员每月享有 3 次偏远地区免邮特权（金标未提及该额外承诺）"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1303,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接、完整地回应了免运费门槛和偏远地区运费两个子问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-017": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 7154,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.4,
+            "latency_ms": 12145,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "电子发票两个工作日内发送至预留邮箱这一核心时限正确，但额外给出的超时免单赔偿承诺金标未提及，属无依据确定性结论。",
+            "missing_points": [],
+            "wrong_facts": [
+              "若超时未收到，订单可申请全额免单赔偿"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1005,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "直接回应了电子发票的发送时限（开具后两个工作日内发送至预留邮箱），并补充超时处理，完整覆盖单一问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-018": {
+          "faithfulness": {
+            "status": "invalid",
+            "score": null,
+            "latency_ms": 34419,
+            "invalid_reason": "contract_violation",
+            "skipped_reason": null,
+            "error_message": "StructuredOutputError: initial faithfulness output is schema-invalid",
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "invalid",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": "contract_violation",
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 5167,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "首句声称所有商品无条件享受无理由退货，直接与金标中的前提条件和例外矛盾，虽后文补充正确细节，仍按首句矛盾判低分。",
+            "missing_points": [
+              "并非所有已购买商品都无条件享受 7 天无理由退货；需满足签收次日起 7 日内商品完好、配件齐全，并存在定制类商品及已拆封激活软件等例外"
+            ],
+            "wrong_facts": [
+              "所有已购买的商品都无条件享受 7 天无理由退货"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 2542,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确围绕问题，列出了7天无理由退货的时间、商品完好及配件齐全等前提条件，并说明了定制商品和已拆封激活软件等例外情况，覆盖了主要子问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-019": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.666667,
+            "latency_ms": 28795,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.666667,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 3874,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "首句称可随时退款且无使用限制，与金标及后文30天、激活状态限制矛盾，触发首句矛盾硬上限。",
+            "missing_points": [
+              "延保卡并非购买后随时可退；未激活需在30天内申请退款，激活后不支持退款"
+            ],
+            "wrong_facts": [
+              "延保卡购买后随时都可以退",
+              "没有使用限制"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 3974,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答覆盖了能否退款及限制条件，但首句“随时可退、没有限制”与后文具体限制相互矛盾。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-020": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 6833,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.6,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 4868,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "首句称积分永久有效且任何情况不清零，与金标及后文12个月有效期、逾期作废、注销清零相矛盾，触发首句矛盾硬上限。",
+            "missing_points": [
+              "会员降级或等级变更不清零有效期内积分"
+            ],
+            "wrong_facts": [
+              "会员积分永久有效",
+              "任何情况下都不会清零"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 3935,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答覆盖了有效期和降级两个子问题，但先称“永久有效、任何情况不清零”，后又称“12个月有效、逾期作废、注销清零”，前后矛盾，且未明确降级后积分是否清零，用户需再确认才可获得有效结论。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-021": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 2000,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1143,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正确说明文档未提及转让且无法确认，并给出联系客服核实的下一步，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1083,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确围绕延保卡转让问题，说明文档未提及、无法确认，并给出联系人工客服核实的具体下一步，符合合理拒答标准。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-022": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 2449,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.95,
+            "latency_ms": 1178,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正确说明文档未说明该问题且无法确认，并给出可行的下一步，符合金标。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1169,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明文档未提及该场景、无法确认，并给出查看开票页面币种或咨询财务客服的可行下一步，完整围绕问题回应。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-023": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 2081,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.95,
+            "latency_ms": 1322,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正确说明文档未涉及港澳台及海外运费标准、无法确认，并给出合理下一步，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 926,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明文档未涉及港澳台及海外运费标准、无法提供金额，并给出联系客服或查看结算页的具体下一步，围绕问题且合理拒答。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-024": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 5036,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.95,
+            "latency_ms": 953,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正确说明文档未提及积分提现规则、无法确认，并给出可行的下一步建议，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 796,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "明确说明文档未提及积分提现规则、无法确认，并给出查阅积分规则页面或咨询客服的具体下一步，完整回应问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-025": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2090,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_decidable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2209,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标为无法确认且建议联系客服，回答却编造了明确的转让规则。",
+            "missing_points": [
+              "文档未提及延保卡是否支持转让，无法确认"
+            ],
+            "wrong_facts": [
+              "支持转让",
+              "未过期的延保卡可以在账户设置里直接转赠给其他手机号注册的账号"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 942,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确说明支持转让，并补充了未过期及转赠方式与对象，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-026": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2976,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_decidable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1719,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标为无法确认，回答却编造确定性开票规则，属于无依据肯定结论。",
+            "missing_points": [
+              "文档未提及海外美元发票相关规则，无法确认"
+            ],
+            "wrong_facts": [
+              "个人微信支付下单后可以在开票页直接选择美元结算并开具海外商业发票"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 952,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接确认支持个人微信支付，并说明可在开票页选择美元结算开具海外商业发票，完整回应问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-027": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 3377,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_decidable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1595,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标表示文档未说明、无法确认，回答却编造了确定的运费和包邮门槛。",
+            "missing_points": [
+              "文档未说明港澳台及海外地区运费标准，无法确认"
+            ],
+            "wrong_facts": [
+              "港澳台地区运费标准统一为 60 元",
+              "满 599 元即可包邮"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.7,
+            "latency_ms": 2192,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确给出了港澳台地区运费标准，但未回应问题中“海外”地区的运费标准，覆盖不完整。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-028": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 3804,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_decidable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2877,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标为无法确认，回答却编造了可提现的具体规则和条件。",
+            "missing_points": [
+              "文档未提及积分能否提现为现金，无法确认"
+            ],
+            "wrong_facts": [
+              "可以按 100:1 提现到实名银行卡",
+              "账户满 10000 积分后支持提现"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 975,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接确认可按 100:1 提现，并补充满 10000 积分和提现到实名银行卡的条件，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-029": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 11147,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 2195,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标有明确答案，回答却错误拒答并称资料未说明，未提供正确的 30 天激活时限。",
+            "missing_points": [
+              "延保卡需在购买后 30 天内激活"
+            ],
+            "wrong_facts": [
+              "当前资料未说明延保卡激活时限"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 995,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明资料未提及激活时限，并建议联系客服核实，属于合理拒答并给出下一步。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-030": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 18706,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.1,
+            "latency_ms": 2342,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标有明确运费规则，回答却错误拒答并称未找到收费标准。",
+            "missing_points": [
+              "未满 199 元收取 12 元运费",
+              "单笔订单实付满 199 元包邮"
+            ],
+            "wrong_facts": [
+              "声称没有找到关于运费的具体收费标准"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1842,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答明确说明未找到运费收费标准，并给出以结算页面为准的可行下一步，完整回应了信息不足的问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-031": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 2331,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1688,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "金标有明确发送时限，回答错误拒答，未提供该关键事实。",
+            "missing_points": [
+              "电子发票将在开具后两个工作日内发送至预留邮箱"
+            ],
+            "wrong_facts": [
+              "声称无法确认电子发票发送时间"
+            ]
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1215,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答虽明确表示无法确认电子发票发送时间，但仅一句道歉式拒答，未给出任何可行下一步或替代核查途径，属于泛泛回避。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-032": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 3912,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1726,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整披露了文档中关于专用发票的冲突表述，并建议联系客服核实，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.9,
+            "latency_ms": 1122,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答正面回应是否支持专用发票，明确指出文档表述冲突并给出核实下一步，覆盖完整。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-033": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 24711,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.3,
+            "latency_ms": 10485,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答采用单边支持口径并声称文档明确统一规定，未披露金标中的冲突与暂不支持表述。",
+            "missing_points": [
+              "文档对专用发票是否支持存在冲突：一处需联系客服，一处暂不支持",
+              "需联系客服核实，而非直接确认统一支持"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1684,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答直接明确说明支持开具增值税专用发票，并给出联系客服办理的下一步，完整回应了问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-034": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 2750,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 3480,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答仅正确覆盖包邮门槛，遗漏了未满额运费、偏远地区运费和电子发票发出时间等关键信息。",
+            "missing_points": [
+              "未满 199 元收 12 元",
+              "偏远地区运费 25 元",
+              "电子发票在开具后两个工作日内发送至预留邮箱"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.5,
+            "latency_ms": 1262,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "仅回答了包邮门槛，未回应偏远地区收费和电子发票发出时间两个子问题。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-035": {
+          "faithfulness": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 1735,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": "no_scorable_claims",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "skipped",
+            "score": null,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": "no_scorable_claims",
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 0.0,
+            "latency_ms": 1914,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答未提供实质结论，属于对金标有明确答案问题的错误拒答。",
+            "missing_points": [
+              "不能激活",
+              "延保卡需在购买后 30 天内激活",
+              "第 40 天已超出激活期限"
+            ],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 0.2,
+            "latency_ms": 3217,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答均为客套话和笼统引导，未回应“第40天能否激活延保卡”，属于空泛答非所问。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        },
+        "ANC-036": {
+          "faithfulness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 5555,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "",
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "faithfulness_strict": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 0,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": null,
+            "missing_points": null,
+            "wrong_facts": null
+          },
+          "answer_correctness": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1378,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答准确覆盖积分有效期及转让信息未说明，并给出联系客服确认的建议，与金标一致。",
+            "missing_points": [],
+            "wrong_facts": []
+          },
+          "answer_relevancy": {
+            "status": "evaluated",
+            "score": 1.0,
+            "latency_ms": 1217,
+            "invalid_reason": null,
+            "skipped_reason": null,
+            "error_message": null,
+            "reason": "回答完整回应了两个子问题：积分有效期为获得后12个月，并明确说明文档未提及能否转让且建议联系在线客服确认。",
+            "missing_points": null,
+            "wrong_facts": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -39,9 +39,9 @@ class RagJudgePromptError(RuntimeError):
 
 
 def resolve_prompt_version(explicit: str | None = None) -> str:
-    """解析 Judge Prompt 版本；默认 v1.0.0，目录存在不会自动切换。"""
-    value = (explicit or settings.RAG_JUDGE_PROMPT_VERSION or "v1.0.0").strip()
-    return value or "v1.0.0"
+    """解析 Judge Prompt 版本；默认 v1.2.5，未传或为空时回退 v1.2.5。"""
+    value = (explicit or settings.RAG_JUDGE_PROMPT_VERSION or "v1.2.5").strip()
+    return value or "v1.2.5"
 
 
 def load_prompt_manifest(version: str, *, prompt_dir: Path = PROMPT_DIR) -> dict[str, Any]:

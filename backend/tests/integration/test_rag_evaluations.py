@@ -221,6 +221,7 @@ async def test_query_mode_copies_judge_outcomes(
     client, auth_headers, test_user, db_session, monkeypatch
 ) -> None:
     monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+    monkeypatch.setattr(settings, "RAG_JUDGE_PROMPT_VERSION", "v1.0.0")
 
     async def fake_judge_trace(
         session,
@@ -376,6 +377,7 @@ async def test_retry_reuses_evaluated_results_and_reruns_failed_metric(
     client, auth_headers, test_user, db_session, monkeypatch
 ) -> None:
     monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+    monkeypatch.setattr(settings, "RAG_JUDGE_PROMPT_VERSION", "v1.0.0")
     state = {"fail_relevancy": True}
 
     async def fake_judge_trace(
@@ -690,6 +692,7 @@ async def test_retry_copies_parent_snapshot_when_default_model_changes(
 ) -> None:
     """默认模型变了 → retry 仍复制父快照，不换口径。"""
     monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+    monkeypatch.setattr(settings, "RAG_JUDGE_PROMPT_VERSION", "v1.0.0")
     state = {"fail_relevancy": True}
 
     async def fake_judge_trace(
@@ -1125,6 +1128,7 @@ async def test_version_preflight_and_query_with_retrieval_metrics(
     client, auth_headers, test_user, db_session, monkeypatch
 ) -> None:
     monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", _fake_enqueue())
+    monkeypatch.setattr(settings, "RAG_JUDGE_PROMPT_VERSION", "v1.0.0")
 
     async def fake_judge_trace(
         session,
