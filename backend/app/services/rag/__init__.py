@@ -2,7 +2,8 @@
 
 - ``mock``：确定性适配器（默认，无外部依赖）；
 - ``knowledge_base``：平台内置 PostgreSQL pgvector + pg_trgm 知识库混合检索；
-- ``weknora``：外部服务（需要 ``WEKNORA_*`` 环境变量）。
+- ``weknora``：外部服务（需要 ``WEKNORA_*`` 环境变量）；
+- ``http_target``：通用第三方 RAG HTTP 适配器（按 ``target_id`` 从 ``rag_targets`` 构造）。
 
 新增适配器只在这里登记，业务 service 不感知具体实现。
 """
@@ -16,7 +17,7 @@ from app.services.rag.knowledge_base import KnowledgeBaseRAGAdapter
 from app.services.rag.mock import MockRAGAdapter
 from app.services.rag.weknora import WeKnoraAdapter
 
-SUPPORTED_ADAPTERS = ("mock", "knowledge_base", "weknora")
+SUPPORTED_ADAPTERS = ("mock", "knowledge_base", "weknora", "http_target")
 
 
 def build_adapter(name: str | None = None, *, require_configured: bool = True) -> RAGPort:
@@ -36,6 +37,13 @@ def build_adapter(name: str | None = None, *, require_configured: bool = True) -
                 details={"adapter": "weknora", "missing": adapter.missing_settings()},
             )
         return adapter
+    if resolved == "http_target":
+        raise AIInsightHubException(
+            "http_target 适配器必须通过 target_id 经 rag_target_service 构造",
+            code=FrameworkErrorCode.BAD_REQUEST,
+            status_code=400,
+            details={"adapter": "http_target"},
+        )
     raise AIInsightHubException(
         f"不支持的 RAG 适配器：{resolved}",
         code=FrameworkErrorCode.BAD_REQUEST,

@@ -24,6 +24,7 @@ from app.models.prompt import PromptUsageLog, PromptVersion, VersionRollbackLog
 from app.models.qa_dataset import QaDataset, QaDatasetItem, QaDatasetVersion
 from app.models.rag import RagTrace
 from app.models.rag_evaluation import RagCaseReview, RagEvaluationResult, RagEvaluationRun
+from app.models.rag_target import RagTarget
 from app.models.report import Report
 from app.models.security import ApiKey, AuditLog, AuditOutbox, Webhook
 from app.models.task import Task
@@ -51,6 +52,7 @@ __all__ = [
     "RagCaseReview",
     "RagEvaluationResult",
     "RagEvaluationRun",
+    "RagTarget",
     "RagTrace",
     "RawData",
     "Report",

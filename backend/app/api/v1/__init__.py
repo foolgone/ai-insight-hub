@@ -17,6 +17,7 @@ from app.api.v1 import (
     qa_datasets,
     rag,
     rag_evaluations,
+    rag_targets,
     reports,
     tasks,
     users,
@@ -35,6 +36,7 @@ router.include_router(reports.datasource_router, prefix="/datasources", tags=["�
 router.include_router(reports.router, prefix="/reports", tags=["报告"])
 router.include_router(qa_datasets.router, prefix="/qa-datasets", tags=["RAG 评测"])
 router.include_router(rag.router, prefix="/rag", tags=["RAG 评测"])
+router.include_router(rag_targets.router, prefix="/rag/targets", tags=["RAG 评测"])
 router.include_router(rag_evaluations.router, prefix="/rag/evaluations", tags=["RAG 评测"])
 router.include_router(observability.router, prefix="/observability", tags=["可观测与链路"])
 router.include_router(tasks.router, prefix="/tasks", tags=["任务"])

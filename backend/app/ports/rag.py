@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
 RAGMode = Literal["retrieve", "query"]
-ContextSource = Literal["hybrid_search", "agent_chat", "none"]
+ContextSource = Literal["hybrid_search", "agent_chat", "external_http", "byo_trace", "none"]
 
 
 @dataclass(frozen=True)

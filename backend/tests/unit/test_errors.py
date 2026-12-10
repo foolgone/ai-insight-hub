@@ -80,6 +80,10 @@ BUSINESS_CODES = {
     "RAG_EVALUATION_NOT_FOUND",
     "RAG_EVALUATION_INVALID",
     "RAG_EVALUATION_CONFLICT",
+    # 第三方 RAG 被测目标（迁移 033，Phase 4 1A）
+    "RAG_TARGET_NOT_FOUND",
+    "RAG_TARGET_INVALID",
+    "RAG_TARGET_NAME_EXISTS",
     "INTERNAL_ERROR",
 }
 
@@ -88,7 +92,8 @@ def test_business_codes_match_api_design_exactly() -> None:
     assert {code.value for code in ErrorCode} == BUSINESS_CODES
     # API §12.2 原定 28 条 + BYOK 扩展 5 条（LLM 3 + ASR 2）+ 类型字典 3 条 + 盲区台账 1 条
     # + RAG 评测数据集 4 条（迁移 019）+ RAG Trace 1 条（迁移 020）+ RAG 批量评测 3 条（迁移 021）
-    assert len(ErrorCode) == 49
+    # + RAG Target 3 条（迁移 033）
+    assert len(ErrorCode) == 52
 
 
 def test_error_status_covers_all_business_codes() -> None:

@@ -318,6 +318,27 @@ class QaDatasetNameExistsError(AIInsightHubException):
     default_message = "同名数据集已存在"
 
 
+class RagTargetNotFoundError(AIInsightHubException):
+    """外部被测目标不存在或无权访问（404）。"""
+
+    code = ErrorCode.RAG_TARGET_NOT_FOUND
+    default_message = "被测目标不存在"
+
+
+class RagTargetInvalidError(AIInsightHubException):
+    """外部被测目标配置非法或安全校验不通过（400）。"""
+
+    code = ErrorCode.RAG_TARGET_INVALID
+    default_message = "被测目标配置不合法"
+
+
+class RagTargetNameExistsError(AIInsightHubException):
+    """同一用户下被测目标重名（409）。"""
+
+    code = ErrorCode.RAG_TARGET_NAME_EXISTS
+    default_message = "同名被测目标已存在"
+
+
 # --------------------------------------------------------------------------- 内部错误
 class InternalError(AIInsightHubException):
     code = ErrorCode.INTERNAL_ERROR
@@ -362,6 +383,9 @@ __all__ = [
     "RagEvaluationConflictError",
     "RagEvaluationInvalidError",
     "RagEvaluationNotFoundError",
+    "RagTargetInvalidError",
+    "RagTargetNameExistsError",
+    "RagTargetNotFoundError",
     "RagTraceNotFoundError",
     "RateLimitExceededError",
     "RefreshTokenInvalidError",

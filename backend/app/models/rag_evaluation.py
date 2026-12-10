@@ -52,6 +52,7 @@ class RagEvaluationRun(Base):
         Index("idx_rag_evaluation_runs_dataset_version", "dataset_version_id"),
         Index("idx_rag_evaluation_runs_status", "status"),
         Index("idx_rag_evaluation_runs_parent", "parent_run_id"),
+        Index("idx_rag_evaluation_runs_target_id", "target_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -87,6 +88,10 @@ class RagEvaluationRun(Base):
     dataset_checksum: Mapped[str | None] = mapped_column(String(64))
     execution_mode: Mapped[str] = mapped_column(String(20), nullable=False)
     adapter: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("rag_targets.id", ondelete="SET NULL"),
+    )
     retrieval_config: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=_EMPTY_OBJECT
     )
@@ -214,6 +219,12 @@ class RagCaseReview(Base):
             "human_score IS NULL OR (human_score >= 0 AND human_score <= 1)",
             name="rag_case_review_score_range",
         ),
+        CheckConstraint(
+            "symptom_tag IS NULL OR symptom_tag IN "
+            "('fact_error_or_fabrication', 'missing_condition', 'missed_abstention', "
+            "'false_abstention', 'off_topic', 'self_contradiction', 'policy_violation')",
+            name="rag_case_review_symptom_tag_valid",
+        ),
         Index("uk_rag_case_reviews_run_item", "run_id", "dataset_item_id", unique=True),
         Index("idx_rag_case_reviews_run_verdict", "run_id", "verdict"),
     )
@@ -235,6 +246,7 @@ class RagCaseReview(Base):
         String(20), nullable=False, server_default=text("'pending'")
     )
     root_cause: Mapped[str | None] = mapped_column(String(32))
+    symptom_tag: Mapped[str | None] = mapped_column(String(40))
     human_score: Mapped[float | None] = mapped_column(Float)
     note: Mapped[str | None] = mapped_column(Text)
     promoted_gap_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True))

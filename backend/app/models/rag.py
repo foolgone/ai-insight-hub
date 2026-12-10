@@ -44,7 +44,8 @@ class RagTrace(Base):
         CheckConstraint("mode IN ('retrieve', 'query')", name="rag_trace_mode_valid"),
         CheckConstraint("status IN ('success', 'failed')", name="rag_trace_status_valid"),
         CheckConstraint(
-            "context_source IN ('hybrid_search', 'agent_chat', 'none')",
+            "context_source IN "
+            "('hybrid_search', 'agent_chat', 'external_http', 'byo_trace', 'none')",
             name="rag_trace_context_source_valid",
         ),
         # 评测批次幂等：Phase 3 会写 task:{task_id}:item:{item_id}；临时查询为 NULL（PG 允许多个 NULL）

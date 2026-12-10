@@ -19,6 +19,7 @@ from app.core.exceptions import (
     RagEvaluationConflictError,
     RagEvaluationInvalidError,
     RagEvaluationNotFoundError,
+    RagTargetNotFoundError,
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
@@ -36,6 +37,7 @@ from app.repositories import datasource as datasource_repo
 from app.repositories import knowledge_gaps as knowledge_gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
+from app.repositories import rag_target as target_repo
 from app.schemas.agents.rag_judge import (
     FAITHFULNESS_STRICT_METRIC,
     JUDGE_SCHEMA_V3,
@@ -159,6 +161,8 @@ def build_retrieval_config(
                 "tenant_id": settings.WEKNORA_TENANT_ID or None,
             }
         )
+    if adapter == "http_target":
+        config["target_id"] = None
     return config
 
 
@@ -297,6 +301,26 @@ async def create_run(
     )
     judge_metrics = list(payload.judge_metrics or []) if payload.execution_mode == "query" else []
 
+    target_snapshot: dict[str, Any] | None = None
+    target_id: uuid.UUID | None = None
+    if payload.adapter == "http_target":
+        if payload.target_id is None:
+            raise RagEvaluationInvalidError("http_target 适配器必须提供 target_id")
+        target = await target_repo.get_target(session, payload.target_id)
+        if target is None:
+            raise RagTargetNotFoundError(details={"target_id": str(payload.target_id)})
+        assert_owner(target.user_id, user)
+        target_id = target.id
+        target_snapshot = {
+            "target_id": str(target.id),
+            "target_name": target.name,
+            "env_tag": target.env_tag,
+            "preset_type": target.preset_type,
+            "detected_capability": target.detected_capability,
+            "endpoint_url": target.endpoint_url,
+            "response_format": target.response_format,
+        }
+
     retrieval_config = build_retrieval_config(
         adapter=payload.adapter,
         top_k=payload.top_k,
@@ -312,6 +336,9 @@ async def create_run(
         prompt_template=payload.prompt_template,
         system_prompt=payload.system_prompt,
     )
+    if target_id is not None and target_snapshot is not None:
+        retrieval_config["target_id"] = str(target_id)
+        retrieval_config["target_name"] = target_snapshot["target_name"]
     try:
         judge_config = build_judge_config(
             judge_metrics, prompt_version=payload.judge_prompt_version
@@ -376,6 +403,7 @@ async def create_run(
         },
         "judge_config": judge_config,
         "max_items": settings.RAG_EVAL_MAX_ITEMS,
+        **({"target_snapshot": target_snapshot} if target_snapshot is not None else {}),
     }
 
     run_id = uuid.uuid4()
@@ -402,6 +430,7 @@ async def create_run(
         dataset_checksum=version.checksum,
         execution_mode=payload.execution_mode,
         adapter=payload.adapter,
+        target_id=target_id,
         retrieval_config=retrieval_config,
         judge_config=judge_config,
         config_snapshot=config_snapshot,
@@ -634,6 +663,7 @@ async def retry_run(
         dataset_checksum=parent.dataset_checksum,
         execution_mode=parent.execution_mode,
         adapter=parent.adapter,
+        target_id=parent.target_id,
         retrieval_config=retry_retrieval,
         judge_config=retry_judge,
         config_snapshot=retry_snapshot,
@@ -854,6 +884,10 @@ async def rerun_badcases(
         prompt_template=prompt_template,
         system_prompt=system_prompt,
     )
+    if parent.adapter == "http_target" and parent.target_id is not None:
+        new_retrieval["target_id"] = str(parent.target_id)
+        if parent_ret.get("target_name"):
+            new_retrieval["target_name"] = parent_ret["target_name"]
 
     new_snapshot = dict(parent_snapshot)
     new_snapshot["retrieval_config"] = new_retrieval
@@ -896,6 +930,7 @@ async def rerun_badcases(
         dataset_checksum=parent.dataset_checksum,
         execution_mode=parent.execution_mode,
         adapter=parent.adapter,
+        target_id=parent.target_id,
         retrieval_config=new_retrieval,
         judge_config=dict(parent.judge_config or {}),
         config_snapshot=new_snapshot,
