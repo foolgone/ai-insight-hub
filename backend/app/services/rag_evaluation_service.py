@@ -13,6 +13,17 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.rag_judge_agent import RagJudgeAgent, RagJudgePromptError, resolve_prompt_version
+from app.application.blackbox_rules import (
+    METRIC_ASSERTION_PASS,
+    build_abstention_stats,
+    build_epistemic_boundary,
+    build_longitudinal_compare,
+    build_probe_breakdown,
+    build_remediation_plan,
+    classify_blackbox_symptom,
+)
+from app.application.http_target_parser import normalize_contexts
+from app.application.metrics import normalize_text
 from app.core.advisory_lock import AdvisoryLock
 from app.core.config import settings
 from app.core.exceptions import (
@@ -30,6 +41,7 @@ from app.models import (
     RagCaseReview,
     RagEvaluationResult,
     RagEvaluationRun,
+    RagTrace,
     Task,
     User,
 )
@@ -38,6 +50,7 @@ from app.repositories import knowledge_gaps as knowledge_gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
 from app.repositories import rag_target as target_repo
+from app.repositories import rag_trace as trace_repo
 from app.schemas.agents.rag_judge import (
     FAITHFULNESS_STRICT_METRIC,
     JUDGE_SCHEMA_V3,
@@ -48,6 +61,7 @@ from app.schemas.agents.rag_judge import (
 from app.schemas.rag_evaluation import (
     DEFAULT_THRESHOLDS,
     RagBadcaseRerunRequest,
+    RagByoImportRequest,
     RagCaseReviewUpsert,
     RagEvaluationCreate,
     RagPromoteGapRequest,
@@ -210,6 +224,9 @@ def expected_metrics(run: RagEvaluationRun) -> list[str]:
     snapshot = run.config_snapshot or {}
     metrics = list(snapshot.get("metrics") or [])
     metrics.extend(snapshot.get("judge_metrics") or [])
+    for det_metric in snapshot.get("deterministic_metrics") or []:
+        if det_metric not in metrics:
+            metrics.append(det_metric)
     derived = list(snapshot.get("derived_metrics") or [])
     if (
         not derived
@@ -358,6 +375,14 @@ async def create_run(
         and "faithfulness" in judge_metrics
     ):
         derived_metrics = [FAITHFULNESS_STRICT_METRIC]
+    deterministic_metrics: list[str] = (
+        [METRIC_ASSERTION_PASS]
+        if (
+            payload.execution_mode == "query"
+            and any((item.item_metadata or {}).get("assertions") for item in selected)
+        )
+        else []
+    )
 
     config_snapshot = {
         "dataset_id": str(dataset.id),
@@ -374,10 +399,11 @@ async def create_run(
         "include_retrieval_metrics": payload.include_retrieval_metrics,
         "metrics": metrics,
         "judge_metrics": judge_metrics,
+        "deterministic_metrics": deterministic_metrics,
         "derived_metrics": derived_metrics,
         "metric_versions": {
             metric: metric_version_for(metric, judge_prompt_version)
-            for metric in [*metrics, *judge_metrics, *derived_metrics]
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics, *derived_metrics]
         },
         "retrieval_config": retrieval_config,
         "thresholds": {
@@ -386,7 +412,7 @@ async def create_run(
                 if payload.thresholds and metric in payload.thresholds
                 else DEFAULT_THRESHOLDS[metric]
             )
-            for metric in [*metrics, *judge_metrics]
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics]
             if (payload.thresholds and metric in payload.thresholds)
             or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
         },
@@ -983,11 +1009,40 @@ async def update_task_progress(
 # --------------------------------------------------------------------------- 收尾 / 聚合
 
 
+def _rows_by_item_payload(
+    results: Sequence[RagEvaluationResult],
+) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in results:
+        grouped[str(row.dataset_item_id)].append(
+            {
+                "metric_name": row.metric_name,
+                "status": row.status,
+                "score": row.score,
+                "details": row.details,
+            }
+        )
+    return grouped
+
+
+def _item_payload(item: QaDatasetItem, *, actual_answer: str | None = None) -> dict[str, Any]:
+    return {
+        "id": str(item.id),
+        "item_key": item.item_key,
+        "query": item.query,
+        "gold_answer": item.gold_answer,
+        "item_metadata": dict(item.item_metadata or {}),
+        "actual_answer": actual_answer,
+    }
+
+
 def build_aggregate(
     run: RagEvaluationRun,
     results: Sequence[RagEvaluationResult],
     *,
     unprocessed_items: int,
+    items: Sequence[QaDatasetItem] | None = None,
+    traces: Mapping[uuid.UUID, RagTrace] | None = None,
 ) -> dict[str, Any]:
     total = run.total_items
     metrics = expected_metrics(run)
@@ -1119,6 +1174,72 @@ def build_aggregate(
     }
     if gate_payload is not None:
         aggregate["gate"] = gate_payload
+
+    if items is not None:
+        trace_map = traces or {}
+        trace_by_item: dict[str, RagTrace] = {}
+        for row in results:
+            if row.trace_id and row.trace_id in trace_map:
+                trace_by_item[str(row.dataset_item_id)] = trace_map[row.trace_id]
+
+        context_present_items = sum(
+            1
+            for item in items
+            if str(item.id) in trace_by_item
+            and bool(trace_by_item[str(item.id)].retrieved_contexts)
+        )
+        rows_by_item_dict = _rows_by_item_payload(results)
+        item_dicts = [
+            _item_payload(
+                item,
+                actual_answer=(
+                    trace_by_item[str(item.id)].answer if str(item.id) in trace_by_item else None
+                ),
+            )
+            for item in items
+        ]
+        symptom_counts: Counter[str] = Counter()
+        for item_dict in item_dicts:
+            metric_row_dicts: list[dict[str, Any]] = rows_by_item_dict.get(item_dict["id"], [])
+            by_metric_map: dict[str, dict[str, Any]] = {
+                str(r["metric_name"]): r for r in metric_row_dicts
+            }
+            corr: dict[str, Any] = by_metric_map.get("answer_correctness") or {}
+            rel: dict[str, Any] = by_metric_map.get("answer_relevancy") or {}
+            assertion: dict[str, Any] = by_metric_map.get(METRIC_ASSERTION_PASS) or {}
+            sym = classify_blackbox_symptom(
+                expected_behavior=(item_dict["item_metadata"] or {}).get("expected_behavior"),
+                assertion_details=assertion.get("details"),
+                correctness_score=(
+                    float(corr["score"])
+                    if corr.get("status") == "evaluated" and corr.get("score") is not None
+                    else None
+                ),
+                relevancy_score=(
+                    float(rel["score"])
+                    if rel.get("status") == "evaluated" and rel.get("score") is not None
+                    else None
+                ),
+                correctness_details=corr.get("details"),
+                answer=item_dict.get("actual_answer"),
+            )
+            if sym:
+                symptom_counts[sym] += 1
+
+        aggregate["epistemic_boundary"] = build_epistemic_boundary(
+            execution_mode=run.execution_mode,
+            adapter=run.adapter,
+            context_present_items=context_present_items,
+            total_items=len(items) or total,
+        )
+        aggregate["by_probe_type"] = build_probe_breakdown(
+            item_dicts, rows_by_item_dict, thresholds=thresholds
+        )
+        aggregate["abstention"] = build_abstention_stats(
+            item_dicts, rows_by_item_dict, thresholds=thresholds
+        )
+        aggregate["symptom_distribution"] = dict(symptom_counts)
+
     return aggregate
 
 
@@ -1177,7 +1298,17 @@ async def finalize_run(
         run.completed_at = _now_naive()
     elif run.completed_at is None:
         run.completed_at = _now_naive()
-    run.aggregate = build_aggregate(run, results, unprocessed_items=unprocessed)
+    selected_items = await select_items(session, run)
+    trace_map = await trace_repo.get_traces_by_ids(
+        session, [row.trace_id for row in results if row.trace_id is not None]
+    )
+    run.aggregate = build_aggregate(
+        run,
+        results,
+        unprocessed_items=unprocessed,
+        items=selected_items,
+        traces=trace_map,
+    )
     await session.flush()
     logger.info(
         "rag evaluation finalized run={} status={} items={} evaluated={} invalid={} "
@@ -1393,12 +1524,14 @@ async def list_case_reviews(
     failed = sum(1 for row in reviews if row.verdict == "fail")
     pending = sum(1 for row in reviews if row.verdict == "pending")
     by_root_cause: Counter[str] = Counter(row.root_cause for row in reviews if row.root_cause)
+    by_symptom_tag: Counter[str] = Counter(row.symptom_tag for row in reviews if row.symptom_tag)
     summary = {
         "total_reviewed": passed + failed,
         "passed": passed,
         "failed": failed,
         "pending": pending,
         "by_root_cause": dict(by_root_cause),
+        "by_symptom_tag": dict(by_symptom_tag),
     }
     return reviews, summary
 
@@ -1424,6 +1557,7 @@ async def upsert_case_review(
         dataset_item_id=item.id,
         verdict=payload.verdict,
         root_cause=payload.root_cause,
+        symptom_tag=payload.symptom_tag,
         human_score=payload.human_score,
         note=payload.note.strip() if payload.note else None,
         reviewed_by=user.id,
@@ -1671,6 +1805,322 @@ async def get_calibration(
     }
 
 
+async def import_byo_traces(
+    session: AsyncSession, *, user: User, payload: RagByoImportRequest
+) -> tuple[RagEvaluationRun, Task, dict[str, Any]]:
+    """导入外部离线日志并创建 BYO-Traces 评测 Run（自动适配黑盒 / 灰盒指标）。"""
+    dataset, version = await _dataset_bundle(
+        session, version_id=payload.dataset_version_id, user=user
+    )
+    if version.status != "published":
+        raise RagEvaluationConflictError(
+            "数据集版本未发布，不能导入外部日志评测",
+            details={"version_id": str(version.id), "status": version.status},
+        )
+    if len(payload.traces) > settings.RAG_EVAL_MAX_ITEMS:
+        raise RagEvaluationInvalidError(
+            "单次导入评测条目数超过上限",
+            details={"count": len(payload.traces), "max_items": settings.RAG_EVAL_MAX_ITEMS},
+        )
+
+    all_items = await qa_repo.list_all_items(session, version.id)
+    by_key = {ds_item.item_key: ds_item for ds_item in all_items}
+    by_norm_query: dict[str, QaDatasetItem] = {}
+    for ds_item in all_items:
+        norm = normalize_text(ds_item.query)
+        if norm and norm not in by_norm_query:
+            by_norm_query[norm] = ds_item
+
+    matched_entries: list[tuple[QaDatasetItem, Any, list[dict[str, Any]]]] = []
+    seen_item_ids: set[uuid.UUID] = set()
+    unmatched_count = 0
+    for entry in payload.traces:
+        matched_item: QaDatasetItem | None = None
+        if entry.item_key and entry.item_key.strip():
+            matched_item = by_key.get(entry.item_key.strip())
+        if matched_item is None and entry.query and entry.query.strip():
+            matched_item = by_norm_query.get(normalize_text(entry.query))
+        if matched_item is None or matched_item.id in seen_item_ids:
+            unmatched_count += 1
+            continue
+        seen_item_ids.add(matched_item.id)
+        ctxs = normalize_contexts(entry.retrieved_contexts)
+        matched_entries.append((matched_item, entry, ctxs))
+
+    if not matched_entries:
+        raise RagEvaluationInvalidError(
+            "未能匹配到数据集题目（请提供有效的 item_key 或 query）",
+            details={"dataset_version_id": str(version.id), "total_submitted": len(payload.traces)},
+        )
+
+    with_contexts_count = sum(1 for _, _, ctxs in matched_entries if ctxs)
+    if with_contexts_count == 0:
+        detected_mode = "blackbox"
+    elif with_contexts_count >= len(matched_entries):
+        detected_mode = "graybox"
+    else:
+        detected_mode = "partial_graybox"
+
+    metrics = list(payload.metrics or []) if payload.include_retrieval_metrics else []
+    judge_metrics = list(payload.judge_metrics or [])
+    selected_items = [item for item, _, _ in matched_entries]
+    deterministic_metrics = (
+        [METRIC_ASSERTION_PASS]
+        if any((item.item_metadata or {}).get("assertions") for item in selected_items)
+        else []
+    )
+    retrieval_config = build_retrieval_config(
+        adapter="byo_trace",
+        top_k=payload.top_k,
+        precision_mode=payload.precision_mode,
+        split="all",
+    )
+    if payload.source_label:
+        retrieval_config["source_label"] = payload.source_label
+
+    try:
+        judge_config = build_judge_config(
+            judge_metrics, prompt_version=payload.judge_prompt_version
+        )
+    except RagJudgePromptError as exc:
+        raise RagEvaluationInvalidError(
+            "指定的 Judge Prompt 不可用",
+            details={
+                "judge_prompt_version": payload.judge_prompt_version,
+                "error": str(exc)[:500],
+            },
+        ) from exc
+    judge_prompt_version = judge_config.get("prompt_version")
+    derived_metrics: list[str] = []
+    if (
+        judge_schema_version(judge_prompt_version) == JUDGE_SCHEMA_V3
+        and "faithfulness" in judge_metrics
+    ):
+        derived_metrics = [FAITHFULNESS_STRICT_METRIC]
+
+    run_id = uuid.uuid4()
+    config_snapshot = {
+        "dataset_id": str(dataset.id),
+        "dataset_name": dataset.name,
+        "dataset_source_type": dataset.source_type,
+        "dataset_version_id": str(version.id),
+        "dataset_version": version.version,
+        "dataset_checksum": version.checksum,
+        "execution_mode": "query",
+        "adapter": "byo_trace",
+        "split": "all",
+        "limit": len(matched_entries),
+        "include_retrieval_metrics": payload.include_retrieval_metrics,
+        "metrics": metrics,
+        "judge_metrics": judge_metrics,
+        "deterministic_metrics": deterministic_metrics,
+        "derived_metrics": derived_metrics,
+        "metric_versions": {
+            metric: metric_version_for(metric, judge_prompt_version)
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics, *derived_metrics]
+        },
+        "retrieval_config": retrieval_config,
+        "thresholds": {
+            metric: (
+                payload.thresholds[metric]
+                if payload.thresholds and metric in payload.thresholds
+                else DEFAULT_THRESHOLDS[metric]
+            )
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics]
+            if (payload.thresholds and metric in payload.thresholds)
+            or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
+        },
+        "judge_config": judge_config,
+        "byo_import": {
+            "source_label": payload.source_label,
+            "matched_items": len(matched_entries),
+            "unmatched_count": unmatched_count,
+            "with_contexts_count": with_contexts_count,
+            "detected_mode": detected_mode,
+        },
+        "max_items": settings.RAG_EVAL_MAX_ITEMS,
+    }
+
+    task = Task(
+        task_type="rag_eval",
+        task_name="BYO-Traces 离线评测",
+        user_id=user.id,
+        params={"run_id": str(run_id), "adapter": "byo_trace"},
+        status="pending",
+        progress=0,
+    )
+    session.add(task)
+    await session.flush()
+
+    traces = [
+        RagTrace(
+            user_id=user.id,
+            dataset_item_id=item.id,
+            task_id=task.id,
+            idempotency_key=f"rag_eval:{run_id}:{item.id}",
+            adapter="byo_trace",
+            mode="query",
+            context_source="byo_trace" if ctxs else "none",
+            query=item.query,
+            answer=entry.answer.strip(),
+            retrieved_contexts=ctxs,
+            retrieval_config=retrieval_config,
+            model_config={
+                k: v
+                for k, v in (
+                    ("model", entry.model),
+                    ("source_label", payload.source_label),
+                )
+                if v
+            },
+            latency_ms=entry.latency_ms,
+            missing=[] if ctxs else ["retrieved_contexts"],
+            status="success",
+        )
+        for item, entry, ctxs in matched_entries
+    ]
+    await trace_repo.add_traces(session, traces)
+
+    run = RagEvaluationRun(
+        id=run_id,
+        user_id=user.id,
+        task_id=task.id,
+        attempt=1,
+        retry_scope="all",
+        dataset_id=dataset.id,
+        dataset_name=dataset.name,
+        dataset_version_id=version.id,
+        dataset_checksum=version.checksum,
+        execution_mode="query",
+        adapter="byo_trace",
+        target_id=None,
+        retrieval_config=retrieval_config,
+        judge_config=judge_config,
+        config_snapshot=config_snapshot,
+        item_selection={
+            "mode": "byo_import",
+            "split": "all",
+            "item_ids": [str(item.id) for item in selected_items],
+        },
+        total_items=len(matched_entries),
+        status=RUN_PENDING,
+    )
+    await repo.add_run(session, run)
+    return (
+        run,
+        task,
+        {
+            "matched_items": len(matched_entries),
+            "unmatched_count": unmatched_count,
+            "with_contexts_count": with_contexts_count,
+            "detected_mode": detected_mode,
+        },
+    )
+
+
+async def get_remediation_plan(
+    session: AsyncSession, *, user: User, run_id: uuid.UUID
+) -> dict[str, Any]:
+    """生成可交付给第三方团队的《RAG 知识库优化整改清单》。"""
+    run = await get_run(session, user=user, run_id=run_id)
+    items = await select_items(session, run)
+    results = await repo.results_for_run(session, run.id)
+    reviews = await repo.list_case_reviews(session, run.id)
+    trace_map = await trace_repo.get_traces_by_ids(
+        session, [row.trace_id for row in results if row.trace_id is not None]
+    )
+
+    rows_by_item = _rows_by_item_payload(results)
+    reviews_by_item = {
+        str(rev.dataset_item_id): {
+            "verdict": rev.verdict,
+            "root_cause": rev.root_cause,
+            "symptom_tag": rev.symptom_tag,
+        }
+        for rev in reviews
+    }
+    trace_by_item_id: dict[str, RagTrace] = {}
+    for row in results:
+        if row.trace_id and row.trace_id in trace_map:
+            trace_by_item_id[str(row.dataset_item_id)] = trace_map[row.trace_id]
+
+    traces_by_item = {
+        item_id: {
+            "answer": trace.answer,
+            "retrieved_contexts": list(trace.retrieved_contexts or []),
+        }
+        for item_id, trace in trace_by_item_id.items()
+    }
+    item_dicts = [_item_payload(item) for item in items]
+    thresholds = {
+        str(k): float(v) for k, v in ((run.config_snapshot or {}).get("thresholds") or {}).items()
+    }
+    return build_remediation_plan(
+        run_id=str(run.id),
+        dataset_name=run.dataset_name,
+        execution_mode=run.execution_mode,
+        adapter=run.adapter,
+        items=item_dicts,
+        rows_by_item=rows_by_item,
+        reviews_by_item=reviews_by_item,
+        traces_by_item=traces_by_item,
+        thresholds=thresholds,
+    )
+
+
+async def compare_runs(
+    session: AsyncSession,
+    *,
+    user: User,
+    baseline_run_id: uuid.UUID,
+    candidate_run_id: uuid.UUID,
+) -> dict[str, Any]:
+    """纵向复测四态对比：比较同一数据集基线 Run 与整改后候选 Run 的逐题迁移。"""
+    baseline = await get_run(session, user=user, run_id=baseline_run_id)
+    candidate = await get_run(session, user=user, run_id=candidate_run_id)
+    if baseline.dataset_id != candidate.dataset_id:
+        raise RagEvaluationInvalidError(
+            "基线与候选 Run 必须属于同一评测数据集",
+            details={
+                "baseline_dataset_id": str(baseline.dataset_id),
+                "candidate_dataset_id": str(candidate.dataset_id),
+            },
+        )
+
+    base_items = await select_items(session, baseline)
+    cand_items = await select_items(session, candidate)
+    items_by_id: dict[str, dict[str, Any]] = {}
+    for item in [*base_items, *cand_items]:
+        items_by_id.setdefault(str(item.id), _item_payload(item))
+
+    base_results = await repo.results_for_run(session, baseline.id)
+    cand_results = await repo.results_for_run(session, candidate.id)
+    thresholds = {
+        str(k): float(v)
+        for k, v in (
+            (candidate.config_snapshot or {}).get("thresholds")
+            or (baseline.config_snapshot or {}).get("thresholds")
+            or {}
+        ).items()
+    }
+    return build_longitudinal_compare(
+        baseline_run={
+            "id": baseline.id,
+            "dataset_id": baseline.dataset_id,
+            "aggregate": baseline.aggregate,
+        },
+        candidate_run={
+            "id": candidate.id,
+            "dataset_id": candidate.dataset_id,
+            "aggregate": candidate.aggregate,
+        },
+        items_by_id=items_by_id,
+        baseline_rows_by_item=_rows_by_item_payload(base_results),
+        candidate_rows_by_item=_rows_by_item_payload(cand_results),
+        thresholds=thresholds,
+    )
+
+
 __all__ = [
     "RETRIEVAL_METRIC_VERSION",
     "RUN_CANCELLED",
@@ -1686,12 +2136,15 @@ __all__ = [
     "build_retrieval_config",
     "build_aggregate",
     "cancel_run",
+    "compare_runs",
     "create_run",
     "expected_metrics",
     "finalize_run",
     "get_calibration",
+    "get_remediation_plan",
     "get_run",
     "get_trends",
+    "import_byo_traces",
     "judge_prompt_version_of",
     "list_case_reviews",
     "list_results",

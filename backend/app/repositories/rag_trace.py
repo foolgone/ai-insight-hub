@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,8 +29,27 @@ async def add_trace(session: AsyncSession, trace: RagTrace) -> RagTrace:
     return trace
 
 
+async def add_traces(session: AsyncSession, traces: Sequence[RagTrace]) -> list[RagTrace]:
+    items = list(traces)
+    if not items:
+        return []
+    session.add_all(items)
+    await session.flush()
+    return items
+
+
 async def get_trace(session: AsyncSession, trace_id: uuid.UUID) -> RagTrace | None:
     return await session.get(RagTrace, trace_id)
+
+
+async def get_traces_by_ids(
+    session: AsyncSession, trace_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, RagTrace]:
+    ids = list({tid for tid in trace_ids if tid is not None})
+    if not ids:
+        return {}
+    rows = await session.execute(select(RagTrace).where(RagTrace.id.in_(ids)))
+    return {row.id: row for row in rows.scalars().all()}
 
 
 async def get_by_idempotency_key(session: AsyncSession, idempotency_key: str) -> RagTrace | None:
@@ -64,7 +83,9 @@ async def list_traces(
 __all__ = [
     "SORTABLE",
     "add_trace",
+    "add_traces",
     "get_by_idempotency_key",
     "get_trace",
+    "get_traces_by_ids",
     "list_traces",
 ]

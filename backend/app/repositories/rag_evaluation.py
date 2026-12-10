@@ -410,6 +410,7 @@ async def upsert_case_review(
     dataset_item_id: uuid.UUID,
     verdict: str,
     root_cause: str | None,
+    symptom_tag: str | None = None,
     human_score: float | None,
     note: str | None,
     reviewed_by: uuid.UUID,
@@ -423,6 +424,7 @@ async def upsert_case_review(
         "dataset_item_id": dataset_item_id,
         "verdict": verdict,
         "root_cause": root_cause,
+        "symptom_tag": symptom_tag,
         "human_score": human_score,
         "note": note,
         "reviewed_by": reviewed_by,
@@ -435,6 +437,7 @@ async def upsert_case_review(
     set_fields: dict[str, Any] = {
         "verdict": verdict,
         "root_cause": root_cause,
+        "symptom_tag": symptom_tag,
         "human_score": human_score,
         "note": note,
         "reviewed_by": reviewed_by,
