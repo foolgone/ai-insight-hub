@@ -40,6 +40,33 @@ SYMPTOM_LABELS: dict[str, str] = {
     "policy_violation": "合规/断言违规",
 }
 
+GRAYBOX_ROOT_CAUSE_TAGS: tuple[str, ...] = (
+    "kb_gap",
+    "retrieval_miss",
+    "ranking_truncation",
+    "chunking_fragmentation",
+    "context_hallucination",
+    "conflict_undisclosed",
+)
+
+GRAYBOX_ROOT_CAUSE_LABELS: dict[str, str] = {
+    "kb_gap": "知识库缺口（kb_gap）",
+    "retrieval_miss": "检索漏召回（retrieval_miss）",
+    "ranking_truncation": "Top-K 排序截断（ranking_truncation）",
+    "chunking_fragmentation": "切片过碎/不完整（chunking_fragmentation）",
+    "context_hallucination": "生成偏离上下文幻觉（context_hallucination）",
+    "conflict_undisclosed": "文档冲突未披露（conflict_undisclosed）",
+}
+
+
+def _evaluated_score(row: Mapping[str, Any] | None) -> float | None:
+    if not row:
+        return None
+    if row.get("status") == "evaluated" and row.get("score") is not None:
+        return float(row["score"])
+    return None
+
+
 _ABSTENTION_MARKERS: tuple[str, ...] = (
     "文档未提及",
     "文档中未提及",
@@ -53,10 +80,14 @@ _ABSTENTION_MARKERS: tuple[str, ...] = (
     "没有找到",
     "无法确认",
     "无法判断",
+    "无法回答",
+    "无法给出",
     "暂时无法确认",
     "信息不足",
     "暂无相关说明",
     "暂未涉及",
+    "暂未提供",
+    "未能找到",
 )
 
 
@@ -152,6 +183,41 @@ def evaluate_assertions(
     )
 
 
+_SELF_CONTRADICTION_MARKERS = (
+    "自相矛盾",
+    "前后矛盾",
+    "前后存在矛盾",
+    "首尾矛盾",
+    "自身矛盾",
+    "内部矛盾",
+    "互相矛盾",
+    "相互矛盾",
+    "逻辑矛盾",
+)
+_SELF_CONTRAST_PAIRS = (
+    ("前文", "后文"),
+    ("前半", "后半"),
+    ("首句", "后句"),
+    ("首句", "后文"),
+    ("先说", "后又"),
+    ("先称", "后又"),
+    ("一方面", "另一方面"),
+)
+
+
+def _is_self_contradiction(reason_text: str, corr_details: Mapping[str, Any]) -> bool:
+    """仅当评语指向回答内部自相矛盾时命中，避免把「与参考答案存在矛盾」误判为自相矛盾。"""
+    if any(marker in reason_text for marker in _SELF_CONTRADICTION_MARKERS):
+        return True
+    if "矛盾" in reason_text and any(
+        left in reason_text and right in reason_text for left, right in _SELF_CONTRAST_PAIRS
+    ):
+        return True
+    if corr_details.get("self_contradiction") is True:
+        return True
+    return False
+
+
 def classify_blackbox_symptom(
     *,
     expected_behavior: str | None,
@@ -181,8 +247,12 @@ def classify_blackbox_symptom(
         if abstained and (correctness_score is None or correctness_score < pass_threshold):
             return "false_abstention"
 
-    if "矛盾" in reason_text and (correctness_score is None or correctness_score < pass_threshold):
+    if _is_self_contradiction(reason_text, corr_details) and (
+        correctness_score is None or correctness_score < pass_threshold
+    ):
         return "self_contradiction"
+    if relevancy_score is not None and relevancy_score < 0.5:
+        return "off_topic"
     if wrong_facts:
         return "fact_error_or_fabrication"
     if missing_points and (correctness_score is not None and correctness_score < pass_threshold):
@@ -193,6 +263,53 @@ def classify_blackbox_symptom(
         return "policy_violation"
     if correctness_score is not None and correctness_score < pass_threshold:
         return "fact_error_or_fabrication"
+    return None
+
+
+def classify_graybox_root_cause(
+    *,
+    hit_rate_score: float | None,
+    context_recall_score: float | None,
+    faithfulness_score: float | None,
+    correctness_score: float | None,
+    correctness_details: Mapping[str, Any] | None = None,
+    faithfulness_details: Mapping[str, Any] | None = None,
+    retrieved_contexts_count: int = 0,
+    pass_threshold: float = 0.7,
+) -> str | None:
+    """灰盒根因自动初判矩阵（仅在存在 retrieved_contexts 时运行；纯黑盒严禁越权归因）。"""
+    if retrieved_contexts_count <= 0:
+        return None
+
+    if hit_rate_score is not None and hit_rate_score == 0.0:
+        if context_recall_score is not None and context_recall_score > 0.0:
+            return "ranking_truncation"
+        return "retrieval_miss"
+    if context_recall_score is not None and context_recall_score == 0.0:
+        return "retrieval_miss"
+
+    if faithfulness_score is not None and faithfulness_score < 0.7:
+        faith_d = dict(faithfulness_details or {})
+        corr_d = dict(correctness_details or {})
+        reason_blob = f"{faith_d.get('reason') or ''} {corr_d.get('reason') or ''}"
+        if faith_d.get("has_conflict") or "冲突" in reason_blob:
+            return "conflict_undisclosed"
+        return "context_hallucination"
+
+    if (
+        context_recall_score is not None
+        and 0.0 < context_recall_score < 1.0
+        and correctness_score is not None
+        and correctness_score < pass_threshold
+    ):
+        return "chunking_fragmentation"
+
+    if correctness_score is not None and correctness_score < pass_threshold:
+        hit_ok = hit_rate_score is None or hit_rate_score >= 1.0
+        faith_ok = faithfulness_score is None or faithfulness_score >= 0.8
+        if hit_ok and faith_ok:
+            return "kb_gap"
+
     return None
 
 
@@ -418,8 +535,10 @@ def _suggested_action(
             return "知识库或标准答案已有明确内容但模型拒答，请核查知识文档是否入库或关键词匹配。"
         return "建议对照金标答案补充/修订对应业务知识库文档。"
     if bucket == "retrieval_and_chunking_fixes":
-        if root_cause == "ranking_truncation" or root_cause == "ranking_low":
+        if root_cause in {"ranking_truncation", "ranking_low"}:
             return "正确文档已召回但排名靠后，建议增大 top_k 或开启 Rerank 重排。"
+        if root_cause == "chunking_fragmentation":
+            return "召回片段存在跨块截断或条款不完整，建议增大 chunk size / chunk overlap。"
         return "检索未能命中目标片段，建议排查切片大小（chunk size）、同义词及混合检索权重。"
     if failed_assertions:
         reasons = [str(f.get("reason") or "") for f in failed_assertions[:2] if f.get("reason")]
@@ -453,6 +572,7 @@ def build_remediation_plan(
 
     context_present_items = 0
     symptom_counter: Counter[str] = Counter()
+    auto_root_cause_counter: Counter[str] = Counter()
 
     for item in items:
         item_id = str(item["id"])
@@ -473,22 +593,13 @@ def build_remediation_plan(
         hit = by_metric.get(METRIC_HIT_RATE) or {}
         recall = by_metric.get(METRIC_CONTEXT_RECALL) or {}
 
-        corr_score = (
-            float(corr["score"])
-            if corr.get("status") == "evaluated" and corr.get("score") is not None
-            else None
-        )
-        rel_score = (
-            float(rel["score"])
-            if rel.get("status") == "evaluated" and rel.get("score") is not None
-            else None
-        )
-        faith_score = (
-            float(faith["score"])
-            if faith.get("status") == "evaluated" and faith.get("score") is not None
-            else None
-        )
+        corr_score = _evaluated_score(corr)
+        rel_score = _evaluated_score(rel)
+        faith_score = _evaluated_score(faith)
+        hit_score = _evaluated_score(hit)
+        recall_score = _evaluated_score(recall)
         corr_details = dict(corr.get("details") or {})
+        faith_details = dict(faith.get("details") or {})
         assertion_details = dict(assertion.get("details") or {})
 
         auto_symptom = classify_blackbox_symptom(
@@ -499,40 +610,59 @@ def build_remediation_plan(
             correctness_details=corr_details,
             answer=trace.get("answer"),
         )
+        auto_root_cause = classify_graybox_root_cause(
+            hit_rate_score=hit_score,
+            context_recall_score=recall_score,
+            faithfulness_score=faith_score,
+            correctness_score=corr_score,
+            correctness_details=corr_details,
+            faithfulness_details=faith_details,
+            retrieved_contexts_count=len(trace.get("retrieved_contexts") or []),
+        )
         symptom_tag = review.get("symptom_tag") or auto_symptom
-        root_cause = review.get("root_cause")
+        root_cause = review.get("root_cause") or auto_root_cause
         passed = _item_passed(rows, thresholds=thresholds)
         verdict = review.get("verdict")
 
         is_badcase = verdict == "fail" or (verdict != "pass" and passed is False)
-        if not is_badcase and symptom_tag is None:
+        if not is_badcase and symptom_tag is None and auto_root_cause is None:
             continue
 
         if symptom_tag:
             symptom_counter[str(symptom_tag)] += 1
+        if auto_root_cause:
+            auto_root_cause_counter[str(auto_root_cause)] += 1
 
-        # 确定分桶（灰盒优先按根因，黑盒按症状）
-        if root_cause in {"retrieval_miss", "ranking_low"} or (
+        # 确定分桶（灰盒优先按根因矩阵，黑盒按症状）
+        if root_cause in {
+            "retrieval_miss",
+            "ranking_low",
+            "ranking_truncation",
+            "chunking_fragmentation",
+        } or (
             has_ctx
             and (
-                (hit.get("status") == "evaluated" and float(hit.get("score") or 0.0) == 0.0)
-                or (recall.get("status") == "evaluated" and float(recall.get("score") or 0.0) < 0.5)
+                (hit_score is not None and hit_score == 0.0)
+                or (recall_score is not None and recall_score < 0.5)
             )
         ):
             bucket = "retrieval_and_chunking_fixes"
+        elif root_cause in {"hallucination", "context_hallucination", "conflict_undisclosed"} or (
+            symptom_tag
+            in {
+                "missed_abstention",
+                "self_contradiction",
+                "policy_violation",
+                "off_topic",
+            }
+        ):
+            bucket = "prompt_and_abstention_fixes"
         elif root_cause == "kb_gap" or symptom_tag in {
             "fact_error_or_fabrication",
             "missing_condition",
             "false_abstention",
         }:
             bucket = "kb_content_fixes"
-        elif root_cause == "hallucination" or symptom_tag in {
-            "missed_abstention",
-            "self_contradiction",
-            "policy_violation",
-            "off_topic",
-        }:
-            bucket = "prompt_and_abstention_fixes"
         elif has_ctx and faith_score is not None and faith_score < 0.7:
             bucket = "prompt_and_abstention_fixes"
         else:
@@ -595,6 +725,7 @@ def build_remediation_plan(
             "prompt_and_abstention_fixes_count": len(prompt_fixes),
             "retrieval_and_chunking_fixes_count": len(retrieval_fixes),
             "symptom_distribution": dict(symptom_counter),
+            "auto_root_cause_distribution": dict(auto_root_cause_counter),
         },
         "kb_content_fixes": kb_fixes,
         "prompt_and_abstention_fixes": prompt_fixes,
@@ -807,6 +938,8 @@ def build_longitudinal_compare(
 __all__ = [
     "AssertionResult",
     "EXPECTED_BEHAVIORS",
+    "GRAYBOX_ROOT_CAUSE_LABELS",
+    "GRAYBOX_ROOT_CAUSE_TAGS",
     "METRIC_ASSERTION_PASS",
     "PROBE_TYPES",
     "SKIP_NO_ASSERTIONS",
@@ -819,6 +952,7 @@ __all__ = [
     "build_probe_breakdown",
     "build_remediation_plan",
     "classify_blackbox_symptom",
+    "classify_graybox_root_cause",
     "evaluate_assertions",
     "looks_like_abstention",
     "render_remediation_csv",

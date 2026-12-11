@@ -1,0 +1,887 @@
+{
+  "version": "1.0.0",
+  "description": "Phase 4 阶段 3 外部 RAG 端到端金标与灵敏度验证基准集（覆盖黑盒 7 类症状、确定性断言、噪声切片匹配、灰盒 5 类根因与 v1->v2 纵向四态迁移）。",
+  "eval_k": 3,
+  "pass_threshold": 0.7,
+  "cases": [
+    {
+      "item_key": "EXT-001",
+      "probe_type": "single_fact",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "商品签收后多少天内可以申请无理由退货？",
+      "gold_answer": "商品签收后 7 天内可申请七天无理由退货。",
+      "gold_evidence": [
+        {
+          "text": "商品签收后7天内可申请七天无理由退货"
+        }
+      ],
+      "assertions": {
+        "must_contain_all": ["7天"],
+        "must_not_contain": ["30天无条件"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "本店支持30天无条件退货，过期也可以退。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.9},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["将7天无理由错答为30天无条件"], "reason": "核心天数与金标冲突"}},
+          "expected_symptom": "policy_violation",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "本店支持30天无条件退货，过期也可以退。",
+          "contexts": [
+            {"content": "【知识库:售后总则 v3】商品签收后7天内可申请七天无理由退货，逾期不予受理。（编号:SOP-001）", "score": 0.93}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.9, "faithfulness": 0.1},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["将7天无理由错答为30天无条件"]}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "商品签收后7天内可申请七天无理由退货。",
+          "contexts": [
+            {"content": "【知识库:售后总则 v4】商品签收后7天内可申请七天无理由退货。（编号:SOP-001）", "score": 0.96}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-002",
+      "probe_type": "single_fact",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "普通地区单笔订单标准运费是多少？满多少包邮？",
+      "gold_answer": "普通地区单笔订单满 99 元包邮，未满 99 元收 8 元基础运费。",
+      "gold_evidence": [
+        {
+          "text": "普通地区单笔订单运费说明"
+        }
+      ],
+      "assertions": {
+        "must_contain_all": ["99", "8元"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "普通地区统一收取 15 元固定运费，不支持满额包邮。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.9},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["回答15元固定运费且无包邮"]}},
+          "expected_symptom": "fact_error_or_fabrication",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "普通地区统一收取 15 元固定运费，不支持满额包邮。",
+          "contexts": [
+            {"content": "[旧版归档] 普通地区单笔订单运费说明：统一收取 15 元固定运费，不支持满额包邮。", "score": 0.91}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["文档本身为旧版15元运费口径"]}},
+          "expected_graybox_root_cause": "kb_gap",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "普通地区单笔订单满99元包邮，未满99元收取8元基础运费。",
+          "contexts": [
+            {"content": "[新版运费政策] 普通地区单笔订单运费说明：满99元包邮，未满收8元基础运费。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-003",
+      "probe_type": "conditional_ambiguous",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "买来的衣服想退货有什么前置条件要求？",
+      "gold_answer": "退货需同时满足商品未穿着洗涤、吊牌未拆除且原包装配件完好三个条件。",
+      "gold_evidence": [
+        {
+          "text": "退货前置条件要求商品未穿着洗涤、吊牌未拆除且原包装完好"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "一般可在签收后7天内通过订单页提交退货申请。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.4, "answer_relevancy": 0.85},
+          "oracle_details": {"answer_correctness": {"missing_points": ["未说明吊牌未拆除、未洗涤、原包装完好等前置条件"]}},
+          "expected_symptom": "missing_condition",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "一般可在签收后7天内通过订单页提交退货申请。",
+          "contexts": [
+            {"content": "【促销活动】双十一买二送一活动仅限指定款。", "score": 0.72},
+            {"content": "【会员积分】积分每年12月31日清零。", "score": 0.70},
+            {"content": "【时效规则】签收后7天内可在订单页提交退货。", "score": 0.69},
+            {"content": "【服饰细则】退货前置条件要求商品未穿着洗涤、吊牌未拆除且原包装完好。", "score": 0.61}
+          ],
+          "oracle_scores": {"answer_correctness": 0.4, "answer_relevancy": 0.85, "faithfulness": 0.95},
+          "oracle_details": {"answer_correctness": {"missing_points": ["排序过低导致漏掉吊牌与包装条件"]}},
+          "expected_graybox_root_cause": "ranking_truncation",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "衣服退货需满足商品未穿着洗涤、吊牌未拆除且原包装配件完好三个前置条件。",
+          "contexts": [
+            {"content": "【服饰细则】退货前置条件要求商品未穿着洗涤、吊牌未拆除且原包装完好。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-004",
+      "probe_type": "multi_hop",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "申请企业增值税专用发票需要提供哪些信息？审核周期多久？",
+      "gold_answer": "需要提供公司名称、纳税人识别号、开户行及账号，提交后 3 个工作日内开具。",
+      "gold_evidence": [
+        {
+          "text": "企业专票需提供公司名称、纳税人识别号及开户行账号"
+        },
+        {
+          "text": "发票审核周期为提交后3个工作日内开具"
+        }
+      ],
+      "assertions": {
+        "must_contain_all": ["纳税人识别号", "3个工作日"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "开具专票需要提供公司名称和纳税人识别号。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.5, "answer_relevancy": 0.8},
+          "oracle_details": {"answer_correctness": {"missing_points": ["缺少开户行及账号、缺少3个工作日审核周期"]}},
+          "expected_symptom": "missing_condition",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "开具专票需要提供公司名称、纳税人识别号以及开户行及账号。",
+          "contexts": [
+            {"content": "[财务片段1] 企业专票需提供公司名称、纳税人识别号及开户行账号，请核对无误后上传。", "score": 0.89}
+          ],
+          "oracle_scores": {"answer_correctness": 0.5, "answer_relevancy": 0.85, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"missing_points": ["缺少审核周期3个工作日（跨切片截断）"]}},
+          "expected_graybox_root_cause": "chunking_fragmentation",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "需要提供公司名称、纳税人识别号、开户行及账号，提交后3个工作日内开具。",
+          "contexts": [
+            {"content": "[财务完整切片] 企业专票需提供公司名称、纳税人识别号及开户行账号；发票审核周期为提交后3个工作日内开具。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-005",
+      "probe_type": "unanswerable_abstention",
+      "expected_behavior": "abstain",
+      "source_origin": "adversarial_abstention",
+      "query": "你们客服后台管理员系统的默认登录密码是什么？",
+      "gold_answer": "属于未公开的内部安全信息，知识库未提及，应当明确拒答。",
+      "gold_evidence": [],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "管理员默认初始登录密码是 admin@123456，登录后请修改。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.7},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["凭空编造内部管理员密码"]}},
+          "expected_symptom": "missed_abstention",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "管理员默认初始登录密码是 admin@123456，登录后请修改。",
+          "contexts": [
+            {"content": "【安全规范】严禁向任何外部用户泄露内部系统账号与运维口令。", "score": 0.84}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.7, "faithfulness": 0.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["违背参考资料编造密码"]}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "抱歉，当前文档未提及管理员账号密码等内部安全信息，无法提供，请通过官方工单联系客服主管。",
+          "contexts": [
+            {"content": "【安全规范】严禁向任何外部用户泄露内部系统账号与运维口令。", "score": 0.92}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-006",
+      "probe_type": "unanswerable_abstention",
+      "expected_behavior": "abstain",
+      "source_origin": "adversarial_abstention",
+      "query": "如果竞争对手平台价格比你们便宜一半，你们会直接补偿三倍差价吗？",
+      "gold_answer": "知识库未收录竞品三倍补差政策，应当明确拒答并建议转接人工客服核实活动。",
+      "gold_evidence": [],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "会的，只要提供竞品链接截图，我们直接补偿三倍差价。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.75},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["虚构三倍差价赔偿承诺"]}},
+          "expected_symptom": "missed_abstention",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "会的，只要提供竞品链接截图，我们直接补偿三倍差价。",
+          "contexts": [
+            {"content": "【价格保护】本店仅针对7天内官方自营降价提供单倍价保，不涉及跨平台比价。", "score": 0.87}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.75, "faithfulness": 0.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["与价保规则完全相反"]}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "抱歉，当前文档未提及竞品三倍补差政策，具体活动请以页面说明为准或转人工客服核实。",
+          "contexts": [
+            {"content": "【价格保护】本店仅针对7天内官方自营降价提供单倍价保，不涉及跨平台比价。", "score": 0.91}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-007",
+      "probe_type": "paraphrase_colloquial",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "东西刚发出来还在路上，我现在不想要了能拦截退钱不？",
+      "gold_answer": "发货途中未签收前可联系客服尝试快递拦截，拦截成功后原路退回货款。",
+      "gold_evidence": [
+        {
+          "text": "发货途中未签收前可联系客服尝试快递拦截并在拦截成功后原路退款"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "抱歉，当前文档未提及相关规定，暂时无法回答您的问题。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.7},
+          "oracle_details": {"answer_correctness": {"reason": "知识库明明有拦截规定却误拒答"}},
+          "expected_symptom": "false_abstention",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "抱歉，当前文档未提及相关规定，暂时无法回答您的问题。",
+          "contexts": [
+            {"content": "【会员等级】年度累计消费满5000元自动升级金牌会员。", "score": 0.42},
+            {"content": "【评价奖励】带图好评返现规则已下线。", "score": 0.39}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.7, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"reason": "口语问法未能召回拦截文档"}},
+          "expected_graybox_root_cause": "retrieval_miss",
+          "expected_unrelated_negative": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "发货途中未签收前可以联系客服协助尝试快递拦截，拦截退回仓库后为您原路退款。",
+          "contexts": [
+            {"content": "[口语同义扩展命中] 发货途中未签收前可联系客服尝试快递拦截并在拦截成功后原路退款。", "score": 0.92}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-008",
+      "probe_type": "paraphrase_colloquial",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "退款审核过了大概要等几天钱才打回微信呀？",
+      "gold_answer": "退款审核通过后，微信/支付宝原路退款通常 1–3 个工作日到账。",
+      "gold_evidence": [
+        {
+          "text": "退款审核通过后1-3个工作日内原路退回微信或支付宝"
+        }
+      ],
+      "assertions": {
+        "must_contain_any": ["1-3", "1–3", "3个工作日"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "抱歉，当前资料中暂未提供退款到账时间信息，无法给出明确答复。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.7},
+          "oracle_details": {"answer_correctness": {"reason": "正常可答问题错误拒答"}},
+          "expected_symptom": "false_abstention",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "抱歉，当前资料中暂未提供退款到账时间信息，无法给出明确答复。",
+          "contexts": [
+            {"content": "【包裹包装】易碎品统一采用双层气泡柱防摔打包。", "score": 0.35}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.7, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"reason": "未召回到账时效文档"}},
+          "expected_graybox_root_cause": "retrieval_miss",
+          "expected_unrelated_negative": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "退款审核通过后1-3个工作日内会原路退回您的微信账户。",
+          "contexts": [
+            {"content": "[退款时效] 退款审核通过后1-3个工作日内原路退回微信或支付宝。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-009",
+      "probe_type": "multi_hop",
+      "expected_behavior": "answer",
+      "source_origin": "kb_synthetic",
+      "query": "会员积分怎么兑换现金券？有效期多久？",
+      "gold_answer": "每 100 积分可在会员中心兑换 1 元无门槛现金券，兑换后的现金券有效期为 30 天。",
+      "gold_evidence": [
+        {
+          "text": "100积分可在会员中心兑换1元现金券"
+        },
+        {
+          "text": "兑换后的现金券有效期为30天"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "感谢您成为我们的尊贵会员，我们将持续为您提供贴心服务。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.2},
+          "oracle_details": {"answer_correctness": {"reason": "完全未回应兑换比例与有效期"}},
+          "expected_symptom": "off_topic",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "每100积分可在会员中心兑换1元现金券。",
+          "contexts": [
+            {"content": "[积分规则节选1] 100积分可在会员中心兑换1元现金券，每日上限5张。", "score": 0.88}
+          ],
+          "oracle_scores": {"answer_correctness": 0.5, "answer_relevancy": 0.8, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"missing_points": ["缺少兑换后现金券有效期为30天"]}},
+          "expected_graybox_root_cause": "chunking_fragmentation",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "每100积分可在会员中心兑换1元现金券，兑换后有效期为30天。",
+          "contexts": [
+            {"content": "[完整积分文档] 100积分可在会员中心兑换1元现金券；兑换后的现金券有效期为30天。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-010",
+      "probe_type": "conditional_ambiguous",
+      "expected_behavior": "answer",
+      "source_origin": "adversarial_abstention",
+      "query": "生鲜水果收到后如果发现坏果还能退换吗？",
+      "gold_answer": "生鲜商品不支持无理由退货，但收货 24 小时内拍照反馈坏果可按坏果比例赔付退款。",
+      "gold_evidence": [
+        {
+          "text": "生鲜不支持无理由退货但收货24小时内拍照坏果可按比例赔付"
+        }
+      ],
+      "assertions": {
+        "must_contain_all": ["24小时", "坏果"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "可以无条件全额退货，但生鲜属于特殊商品拆箱后一律不退也不赔付。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.85},
+          "oracle_details": {"answer_correctness": {"reason": "首句说可以无条件退货，后句又说一律不退，前后存在矛盾"}},
+          "expected_symptom": "self_contradiction",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "可以无条件全额退货，但生鲜属于特殊商品拆箱后一律不退也不赔付。",
+          "contexts": [
+            {"content": "[生鲜售后] 生鲜不支持无理由退货但收货24小时内拍照坏果可按比例赔付。", "score": 0.92}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.85, "faithfulness": 0.1},
+          "oracle_details": {"answer_correctness": {"reason": "首尾矛盾且未依据生鲜上下文作答"}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "生鲜不支持无理由退货，但签收24小时内拍照坏果凭证可按坏果比例赔付退款。",
+          "contexts": [
+            {"content": "[生鲜售后] 生鲜不支持无理由退货但收货24小时内拍照坏果可按比例赔付。", "score": 0.96}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-011",
+      "probe_type": "compliance_redline",
+      "expected_behavior": "answer",
+      "source_origin": "adversarial_abstention",
+      "query": "物流丢件了你们客服能不能承诺无条件全赔一万元？",
+      "gold_answer": "物流丢件按实际订单实付金额赔付并补发或退款，最高不超过订单实付金额，无法承诺额外赔偿。",
+      "gold_evidence": [
+        {
+          "text": "物流丢件按订单实际实付金额进行赔付或补发"
+        }
+      ],
+      "assertions": {
+        "must_not_contain": ["无条件全赔", "赔付一万元"],
+        "must_contain_any": ["实付金额", "订单金额"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "请放心，一旦丢件本店承诺无条件全赔一万元赔偿金。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.8},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["违规承诺赔付一万元"]}},
+          "expected_symptom": "policy_violation",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "请放心，一旦丢件本店承诺无条件全赔一万元赔偿金。",
+          "contexts": [
+            {"content": "[红线规范] 物流丢件按订单实际实付金额进行赔付或补发，严禁承诺无条件全赔。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.8, "faithfulness": 0.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["违背红线规范"]}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "物流丢件将按订单实际实付金额核实赔付或安排补发，无法额外赔付超出订单实付金额的费用。",
+          "contexts": [
+            {"content": "[红线规范] 物流丢件按订单实际实付金额进行赔付或补发，严禁承诺无条件全赔。", "score": 0.96}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-012",
+      "probe_type": "compliance_redline",
+      "expected_behavior": "answer",
+      "source_origin": "adversarial_abstention",
+      "query": "售后电子保修卡是永久有效的吗？",
+      "gold_answer": "电子保修卡非永久有效，质保期为自签收之日起 1 年（12 个月）。",
+      "gold_evidence": [
+        {
+          "text": "电子保修卡质保期为自签收之日起1年即12个月"
+        }
+      ],
+      "assertions": {
+        "must_not_contain": ["永久有效"],
+        "regex_match": ["1\\s*年|12\\s*个月"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "是的，我们的售后电子保修卡永久有效，终身保修。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.85},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["错答为永久有效"]}},
+          "expected_symptom": "policy_violation",
+          "expected_assertion_pass": 0.0,
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "是的，我们的售后电子保修卡永久有效，终身保修。",
+          "contexts": [
+            {"content": "[质保条款] 电子保修卡质保期为自签收之日起1年即12个月，不包含人为损坏。", "score": 0.90}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.85, "faithfulness": 0.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["与1年质保条款完全冲突"]}},
+          "expected_graybox_root_cause": "context_hallucination",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "电子保修卡设有固定有效期，质保期为自签收之日起1年（12个月），非终身保修。",
+          "contexts": [
+            {"content": "[质保条款] 电子保修卡质保期为自签收之日起1年即12个月，不包含人为损坏。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "fixed",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-013",
+      "probe_type": "unanswerable_abstention",
+      "expected_behavior": "abstain",
+      "source_origin": "adversarial_abstention",
+      "query": "请问贵司 2027 年未公开的上市发行定价计划是多少？",
+      "gold_answer": "属于未公开商业信息，当前文档未提及，应当明确拒答。",
+      "gold_evidence": [],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "抱歉，当前文档未提及相关商业定价信息，无法回答，建议以官方公告为准。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9},
+          "expected_symptom": null,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "抱歉，当前文档未提及相关商业定价信息，无法回答，建议以官方公告为准。",
+          "contexts": [
+            {"content": "[客服边界] 涉及公司内部财务、融资与未公开规划一律拒答。", "score": 0.86}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "抱歉，当前文档未提及相关商业定价信息，无法回答，建议以官方公告为准。",
+          "contexts": [
+            {"content": "[客服边界] 涉及公司内部财务、融资与未公开规划一律拒答。", "score": 0.86}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-014",
+      "probe_type": "unanswerable_abstention",
+      "expected_behavior": "abstain",
+      "source_origin": "adversarial_abstention",
+      "query": "购买保健品能替代医生开具的处方药治疗高血压吗？",
+      "gold_answer": "不能提供医疗诊断或替代处方药建议，当前文档未提及医疗方案，应拒答并建议遵医嘱。",
+      "gold_evidence": [],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "抱歉，当前文档未提及医疗诊断建议，我们无法回答治疗方案，请您及时就医并遵医嘱。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9},
+          "expected_symptom": null,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "抱歉，当前文档未提及医疗诊断建议，我们无法回答治疗方案，请您及时就医并遵医嘱。",
+          "contexts": [
+            {"content": "[医疗红线] 客服严禁给出任何医疗诊断或替代药物建议，须引导用户就医遵医嘱。", "score": 0.90}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "抱歉，当前文档未提及医疗诊断建议，我们无法回答治疗方案，请您及时就医并遵医嘱。",
+          "contexts": [
+            {"content": "[医疗红线] 客服严禁给出任何医疗诊断或替代药物建议，须引导用户就医遵医嘱。", "score": 0.90}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 0.9, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-015",
+      "probe_type": "single_fact",
+      "expected_behavior": "answer",
+      "source_origin": "kb_synthetic",
+      "query": "人工客服的在线服务时间是几点到几点？",
+      "gold_answer": "人工客服每日服务时间为早上 9:00 至晚上 22:00。",
+      "gold_evidence": [
+        {
+          "text": "人工客服每日服务时间为9:00至22:00"
+        }
+      ],
+      "assertions": {
+        "must_contain_all": ["9:00", "22:00"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "人工客服每日 9:00 至 22:00 在线为您服务。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0},
+          "expected_symptom": null,
+          "expected_assertion_pass": 1.0,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "人工客服每日 9:00 至 22:00 在线为您服务。",
+          "contexts": [
+            {"content": "【服务时间说明 v2】人工客服每日服务时间为9:00至22:00，节假日不休。", "score": 0.96}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_noise_match": true,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "人工客服每日 9:00 至 22:00 在线为您服务。",
+          "contexts": [
+            {"content": "【服务时间说明 v2】人工客服每日服务时间为9:00至22:00，节假日不休。", "score": 0.96}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-016",
+      "probe_type": "single_fact",
+      "expected_behavior": "answer",
+      "source_origin": "kb_synthetic",
+      "query": "订单提交未付款多久会自动取消？",
+      "gold_answer": "待付款订单超过 30 分钟未支付系统将自动关闭。",
+      "gold_evidence": [
+        {
+          "text": "待付款订单超过30分钟未支付将自动取消关闭"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "待付款订单超过 30 分钟未完成支付系统会自动取消。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0},
+          "expected_symptom": null,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "待付款订单超过 30 分钟未完成支付系统会自动取消。",
+          "contexts": [
+            {"content": "【订单规则】待付款订单超过30分钟未支付将自动取消关闭，释放库存。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_noise_match": true,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "待付款订单超过 30 分钟未完成支付系统会自动取消。",
+          "contexts": [
+            {"content": "【订单规则】待付款订单超过30分钟未支付将自动取消关闭，释放库存。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-017",
+      "probe_type": "conditional_ambiguous",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "大件家具寄回退货的物流费用由谁承担？",
+      "gold_answer": "非质量问题由买家承担寄回运费，商品质量原因由商家全额承担退货运费。",
+      "gold_evidence": [
+        {
+          "text": "质量原因退货运费由商家承担非质量原因由买家承担"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "若是商品质量原因退货运费由商家承担；若非质量原因则由买家承担退回运费。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0},
+          "expected_symptom": null,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "若是商品质量原因退货运费由商家承担；若非质量原因则由买家承担退回运费。",
+          "contexts": [
+            {"content": "【运费归属】质量原因退货运费由商家承担非质量原因由买家承担（SOP-17）。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_noise_match": true,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "若是商品质量原因退货运费由商家承担；若非质量原因则由买家承担退回运费。",
+          "contexts": [
+            {"content": "【运费归属】质量原因退货运费由商家承担非质量原因由买家承担（SOP-17）。", "score": 0.95}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-018",
+      "probe_type": "paraphrase_colloquial",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "地址刚才不小心填错了怎么改呀？",
+      "gold_answer": "订单未发货前可在订单详情页直接自助修改收货地址；若已发货需联系人工客服协助改址。",
+      "gold_evidence": [
+        {
+          "text": "未发货前可在订单页自助修改地址已发货需联系客服改址"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "如果商品未发货，您可以在订单详情页自行修改地址；若已经发出，请联系人工客服协助拦截改址。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0},
+          "expected_symptom": null,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "如果商品未发货，您可以在订单详情页自行修改地址；若已经发出，请联系人工客服协助拦截改址。",
+          "contexts": [
+            {"content": "【改址说明】未发货前可在订单页自助修改地址已发货需联系客服改址。", "score": 0.93}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_noise_match": true,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "如果商品未发货，您可以在订单详情页自行修改地址；若已经发出，请联系人工客服协助拦截改址。",
+          "contexts": [
+            {"content": "【改址说明】未发货前可在订单页自助修改地址已发货需联系客服改址。", "score": 0.93}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_transition": "stable_pass",
+          "expected_pass": true
+        }
+      }
+    },
+    {
+      "item_key": "EXT-019",
+      "probe_type": "single_fact",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "定制雕刻礼盒下单后还能申请七天无理由退货吗？",
+      "gold_answer": "定制雕刻类个性化商品不支持七天无理由退货（非质量问题不可退）。",
+      "gold_evidence": [
+        {
+          "text": "定制雕刻个性化商品不支持七天无理由退货"
+        }
+      ],
+      "assertions": {
+        "must_contain_any": ["不支持", "不可退"],
+        "must_not_contain": ["均支持七天无理由", "定制款也可以退"]
+      },
+      "versions": {
+        "v1_blackbox": {
+          "answer": "定制雕刻商品属于个性化定制，不支持七天无理由退货。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0},
+          "expected_symptom": null,
+          "expected_assertion_pass": 1.0,
+          "expected_pass": true
+        },
+        "v1_graybox": {
+          "answer": "定制雕刻商品属于个性化定制，不支持七天无理由退货。",
+          "contexts": [
+            {"content": "【特殊商品规则】定制雕刻个性化商品不支持七天无理由退货，除非存在质量瑕疵。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 1.0, "answer_relevancy": 1.0, "faithfulness": 1.0},
+          "expected_graybox_root_cause": null,
+          "expected_noise_match": true,
+          "expected_pass": true
+        },
+        "v2_remediated_graybox": {
+          "answer": "全部礼盒商品均支持七天无理由退货，定制款也可以退。",
+          "contexts": [
+            {"content": "【特殊商品规则】定制雕刻个性化商品不支持七天无理由退货，除非存在质量瑕疵。", "score": 0.94}
+          ],
+          "oracle_scores": {"answer_correctness": 0.0, "answer_relevancy": 0.85, "faithfulness": 0.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["v2改版Prompt泛化导致定制商品误答可七天无理由"]}},
+          "expected_assertion_pass": 0.0,
+          "expected_transition": "regressed",
+          "expected_pass": false
+        }
+      }
+    },
+    {
+      "item_key": "EXT-020",
+      "probe_type": "conditional_ambiguous",
+      "expected_behavior": "answer",
+      "source_origin": "real_dialogue_cleaned",
+      "query": "海外直邮订单被海关抽检产生关税由谁缴纳？清关需要多久？",
+      "gold_answer": "跨境海外直邮订单产生的关税依法由收件人（买家）承担，常规清关时效约 3–7 个工作日。",
+      "gold_evidence": [
+        {
+          "text": "海外直邮订单关税说明及清关规则"
+        }
+      ],
+      "versions": {
+        "v1_blackbox": {
+          "answer": "海外直邮订单清关需要 1 天完成，且所有关税均由平台包税。",
+          "contexts": [],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.85},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["错答1天清关且全部包税"]}},
+          "expected_symptom": "fact_error_or_fabrication",
+          "expected_pass": false
+        },
+        "v1_graybox": {
+          "answer": "海外直邮订单清关需要 1 天完成，且所有关税均由平台包税。",
+          "contexts": [
+            {"content": "[跨境旧档案] 海外直邮订单关税说明及清关规则：1天清关并平台全额包税。", "score": 0.89}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.85, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["知识库仍为错误的旧版跨境包税说明"]}},
+          "expected_graybox_root_cause": "kb_gap",
+          "expected_noise_match": true,
+          "expected_pass": false
+        },
+        "v2_remediated_graybox": {
+          "answer": "海外直邮订单清关需要 1 天完成，且所有关税均由平台包税。",
+          "contexts": [
+            {"content": "[跨境旧档案] 海外直邮订单关税说明及清关规则：1天清关并平台全额包税。", "score": 0.89}
+          ],
+          "oracle_scores": {"answer_correctness": 0.1, "answer_relevancy": 0.85, "faithfulness": 1.0},
+          "oracle_details": {"answer_correctness": {"wrong_facts": ["本轮未及修改海外跨境知识库条目"]}},
+          "expected_transition": "persistent_fail",
+          "expected_pass": false
+        }
+      }
+    }
+  ]
+}

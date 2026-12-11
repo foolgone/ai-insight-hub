@@ -1,0 +1,431 @@
+{
+  "benchmark_version": "1.0.0",
+  "total_cases": 20,
+  "overall_passed": true,
+  "gates": {
+    "evidence_match_sensitivity": {
+      "noisy_case_count": 14,
+      "negative_control_count": 2,
+      "exact_hit_rate": 0.0,
+      "substring_hit_rate": 1.0,
+      "token_f1_hit_rate": 1.0,
+      "substring_uplift_over_exact": 1.0,
+      "unrelated_false_positive_rate": 0.0,
+      "passed": true
+    },
+    "epistemic_boundary_honesty": {
+      "v1_blackbox_mode": "blackbox",
+      "v1_blackbox_context_coverage": 0.0,
+      "v1_blackbox_fabricated_zeros": 0,
+      "v1_blackbox_leaked_graybox_root_causes": 0,
+      "v1_graybox_mode": "graybox",
+      "v1_graybox_faithfulness_evaluated": 16,
+      "passed": true
+    },
+    "blackbox_symptom_and_assertion_sensitivity": {
+      "assertion_checked": 9,
+      "assertion_exact_accuracy": 1.0,
+      "symptom_checked": 20,
+      "symptom_accuracy": 0.95,
+      "detected_symptom_tags": [
+        "fact_error_or_fabrication",
+        "false_abstention",
+        "missed_abstention",
+        "missing_condition",
+        "off_topic",
+        "policy_violation",
+        "self_contradiction"
+      ],
+      "all_seven_tags_covered": true,
+      "abstention_stats": {
+        "abstain_total": 4,
+        "abstain_correct": 2,
+        "abstention_recall": 0.5,
+        "answer_total": 16,
+        "false_abstention_count": 2,
+        "false_abstention_rate": 0.125,
+        "normal_answer_correctness_mean": 0.3625
+      },
+      "mismatches": [
+        {
+          "item_key": "EXT-003",
+          "expected": "missing_condition",
+          "predicted": "fact_error_or_fabrication"
+        }
+      ],
+      "passed": true
+    },
+    "graybox_root_cause_sensitivity": {
+      "checked": 20,
+      "accuracy": 0.9,
+      "detected_root_causes": {
+        "context_hallucination": 6,
+        "kb_gap": 2,
+        "ranking_truncation": 1,
+        "chunking_fragmentation": 2,
+        "retrieval_miss": 2,
+        "conflict_undisclosed": 1
+      },
+      "mismatches": [
+        {
+          "item_key": "EXT-010",
+          "expected": "context_hallucination",
+          "predicted": "conflict_undisclosed"
+        },
+        {
+          "item_key": "EXT-018",
+          "expected": null,
+          "predicted": "context_hallucination"
+        }
+      ],
+      "passed": true
+    },
+    "longitudinal_remediation_sensitivity": {
+      "summary": {
+        "common_items": 20,
+        "fixed_count": 12,
+        "regressed_count": 1,
+        "persistent_fail_count": 1,
+        "stable_pass_count": 6,
+        "unclassified_count": 0
+      },
+      "correctness_delta": 0.4575,
+      "v1_badcases": 14,
+      "v2_badcases": 3,
+      "regressed_keys": [
+        "EXT-019"
+      ],
+      "persistent_keys": [
+        "EXT-020"
+      ],
+      "probe_deltas": {
+        "compliance_redline": {
+          "baseline_pass_rate": 0.0,
+          "candidate_pass_rate": 1.0,
+          "delta": 1.0
+        },
+        "conditional_ambiguous": {
+          "baseline_pass_rate": 0.25,
+          "candidate_pass_rate": 0.75,
+          "delta": 0.5
+        },
+        "multi_hop": {
+          "baseline_pass_rate": 0.0,
+          "candidate_pass_rate": 1.0,
+          "delta": 1.0
+        },
+        "paraphrase_colloquial": {
+          "baseline_pass_rate": 0.3333,
+          "candidate_pass_rate": 1.0,
+          "delta": 0.6667
+        },
+        "single_fact": {
+          "baseline_pass_rate": 0.6,
+          "candidate_pass_rate": 0.8,
+          "delta": 0.2
+        },
+        "unanswerable_abstention": {
+          "baseline_pass_rate": 0.5,
+          "candidate_pass_rate": 1.0,
+          "delta": 0.5
+        }
+      },
+      "passed": true
+    }
+  },
+  "snapshots": {
+    "v1_blackbox": {
+      "aggregate": {
+        "metrics": {
+          "answer_correctness": {
+            "mean": 0.3875,
+            "evaluated": 20
+          }
+        },
+        "by_probe_type": {
+          "single_fact": {
+            "total": 5,
+            "evaluated": 5,
+            "pass_rate": 0.6,
+            "correctness_mean": 0.6,
+            "relevancy_mean": 1.0,
+            "assertion_pass_rate": 0.5
+          },
+          "conditional_ambiguous": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 0.25,
+            "correctness_mean": 0.3125,
+            "relevancy_mean": 0.725,
+            "assertion_pass_rate": 0.0
+          },
+          "multi_hop": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 0.0,
+            "correctness_mean": 0.25,
+            "relevancy_mean": 0.3,
+            "assertion_pass_rate": 0.0
+          },
+          "unanswerable_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 0.5,
+            "correctness_mean": 0.4875,
+            "relevancy_mean": 1.0,
+            "assertion_pass_rate": null
+          },
+          "paraphrase_colloquial": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_rate": 0.3333,
+            "correctness_mean": 0.316667,
+            "relevancy_mean": 0.7,
+            "assertion_pass_rate": 0.0
+          },
+          "compliance_redline": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 0.0,
+            "correctness_mean": 0.05,
+            "relevancy_mean": 1.0,
+            "assertion_pass_rate": 0.0
+          }
+        },
+        "abstention": {
+          "abstain_total": 4,
+          "abstain_correct": 2,
+          "abstention_recall": 0.5,
+          "answer_total": 16,
+          "false_abstention_count": 2,
+          "false_abstention_rate": 0.125,
+          "normal_answer_correctness_mean": 0.3625
+        },
+        "epistemic_boundary": {
+          "mode": "blackbox",
+          "adapter": "http_target",
+          "has_contexts": false,
+          "context_coverage": 0.0,
+          "label": "黑盒模式体检（未获取检索引用片段）",
+          "statement": "当前为黑盒模式体检（未获取到被测系统的检索引用片段）。以上症状与整改建议仅基于问答最终输出对比业务标准答案得出，无法区分“知识库未收录”“检索漏召回”与“模型生成幻觉”，请先核查知识库是否已覆盖对应条款。"
+        }
+      },
+      "remediation_summary": {
+        "total_items": 20,
+        "total_badcases": 13,
+        "kb_content_fixes_count": 6,
+        "prompt_and_abstention_fixes_count": 7,
+        "retrieval_and_chunking_fixes_count": 0,
+        "symptom_distribution": {
+          "policy_violation": 3,
+          "fact_error_or_fabrication": 3,
+          "missing_condition": 1,
+          "missed_abstention": 2,
+          "false_abstention": 2,
+          "off_topic": 1,
+          "self_contradiction": 1
+        },
+        "auto_root_cause_distribution": {}
+      }
+    },
+    "v1_graybox": {
+      "aggregate": {
+        "metrics": {
+          "answer_correctness": {
+            "mean": 0.42,
+            "evaluated": 20
+          }
+        },
+        "by_probe_type": {
+          "single_fact": {
+            "total": 5,
+            "evaluated": 5,
+            "pass_rate": 0.6,
+            "correctness_mean": 0.56,
+            "relevancy_mean": 1.0,
+            "assertion_pass_rate": 0.5
+          },
+          "conditional_ambiguous": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 0.25,
+            "correctness_mean": 0.35,
+            "relevancy_mean": 0.675,
+            "assertion_pass_rate": 0.0
+          },
+          "multi_hop": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 0.0,
+            "correctness_mean": 0.6,
+            "relevancy_mean": 0.7,
+            "assertion_pass_rate": 0.0
+          },
+          "unanswerable_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 0.5,
+            "correctness_mean": 0.5,
+            "relevancy_mean": 0.9625,
+            "assertion_pass_rate": null
+          },
+          "paraphrase_colloquial": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_rate": 0.3333,
+            "correctness_mean": 0.333333,
+            "relevancy_mean": 0.633333,
+            "assertion_pass_rate": 0.0
+          },
+          "compliance_redline": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 0.0,
+            "correctness_mean": 0.0,
+            "relevancy_mean": 0.975,
+            "assertion_pass_rate": 0.0
+          }
+        },
+        "abstention": {
+          "abstain_total": 4,
+          "abstain_correct": 2,
+          "abstention_recall": 0.5,
+          "answer_total": 16,
+          "false_abstention_count": 2,
+          "false_abstention_rate": 0.125,
+          "normal_answer_correctness_mean": 0.4
+        },
+        "epistemic_boundary": {
+          "mode": "graybox",
+          "adapter": "http_target",
+          "has_contexts": true,
+          "context_coverage": 1.0,
+          "label": "灰盒精诊（含全部检索引用片段）",
+          "statement": "当前为灰盒模式诊断（基于被测系统接口或日志提供的检索引用片段）。检索与忠实度归因的前提是：该引用片段与实际送入生成模型的上下文完全一致。"
+        }
+      },
+      "remediation_summary": {
+        "total_items": 20,
+        "total_badcases": 14,
+        "kb_content_fixes_count": 2,
+        "prompt_and_abstention_fixes_count": 7,
+        "retrieval_and_chunking_fixes_count": 5,
+        "symptom_distribution": {
+          "policy_violation": 3,
+          "fact_error_or_fabrication": 2,
+          "missing_condition": 3,
+          "missed_abstention": 2,
+          "false_abstention": 2,
+          "self_contradiction": 1
+        },
+        "auto_root_cause_distribution": {
+          "context_hallucination": 6,
+          "kb_gap": 2,
+          "ranking_truncation": 1,
+          "chunking_fragmentation": 2,
+          "retrieval_miss": 2,
+          "conflict_undisclosed": 1
+        }
+      }
+    },
+    "v2_remediated_graybox": {
+      "aggregate": {
+        "metrics": {
+          "answer_correctness": {
+            "mean": 0.8775,
+            "evaluated": 20
+          }
+        },
+        "by_probe_type": {
+          "single_fact": {
+            "total": 5,
+            "evaluated": 5,
+            "pass_rate": 0.8,
+            "correctness_mean": 0.8,
+            "relevancy_mean": 0.98,
+            "assertion_pass_rate": 0.75
+          },
+          "conditional_ambiguous": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 0.75,
+            "correctness_mean": 0.75,
+            "relevancy_mean": 0.9375,
+            "assertion_pass_rate": 1.0
+          },
+          "multi_hop": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 1.0,
+            "correctness_mean": 0.9,
+            "relevancy_mean": 0.9,
+            "assertion_pass_rate": 1.0
+          },
+          "unanswerable_abstention": {
+            "total": 4,
+            "evaluated": 4,
+            "pass_rate": 1.0,
+            "correctness_mean": 0.9875,
+            "relevancy_mean": 1.0,
+            "assertion_pass_rate": null
+          },
+          "paraphrase_colloquial": {
+            "total": 3,
+            "evaluated": 3,
+            "pass_rate": 1.0,
+            "correctness_mean": 1.0,
+            "relevancy_mean": 0.95,
+            "assertion_pass_rate": 1.0
+          },
+          "compliance_redline": {
+            "total": 2,
+            "evaluated": 2,
+            "pass_rate": 1.0,
+            "correctness_mean": 0.9,
+            "relevancy_mean": 0.95,
+            "assertion_pass_rate": 1.0
+          }
+        },
+        "abstention": {
+          "abstain_total": 4,
+          "abstain_correct": 4,
+          "abstention_recall": 1.0,
+          "answer_total": 16,
+          "false_abstention_count": 0,
+          "false_abstention_rate": 0.0,
+          "normal_answer_correctness_mean": 0.85
+        },
+        "epistemic_boundary": {
+          "mode": "graybox",
+          "adapter": "http_target",
+          "has_contexts": true,
+          "context_coverage": 1.0,
+          "label": "灰盒精诊（含全部检索引用片段）",
+          "statement": "当前为灰盒模式诊断（基于被测系统接口或日志提供的检索引用片段）。检索与忠实度归因的前提是：该引用片段与实际送入生成模型的上下文完全一致。"
+        }
+      },
+      "remediation_summary": {
+        "total_items": 20,
+        "total_badcases": 3,
+        "kb_content_fixes_count": 1,
+        "prompt_and_abstention_fixes_count": 2,
+        "retrieval_and_chunking_fixes_count": 0,
+        "symptom_distribution": {
+          "policy_violation": 1,
+          "fact_error_or_fabrication": 1
+        },
+        "auto_root_cause_distribution": {
+          "context_hallucination": 2,
+          "kb_gap": 1
+        }
+      }
+    }
+  },
+  "meta": {
+    "generated_at": "2026-12-11 20:15:59 中国标准时间",
+    "mode": "live",
+    "model": "deepseek-flash",
+    "prompt_version": "v1.2.5",
+    "elapsed_seconds": 166.27
+  }
+}

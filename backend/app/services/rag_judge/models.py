@@ -79,6 +79,11 @@ def _gold_answer_of(item: QaDatasetItem | None) -> str:
     return (item.gold_answer or "").strip()
 
 
+FAITHFULNESS_CONTEXT_SOURCES: frozenset[str] = frozenset(
+    {"agent_chat", "external_http", "byo_trace"}
+)
+
+
 def _skip_reason(
     metric: RagJudgeMetric,
     *,
@@ -90,7 +95,7 @@ def _skip_reason(
         return "trace_failed"
     answer = _answer_of(trace)
     if metric == "faithfulness":
-        if trace.context_source != "agent_chat" or not contexts:
+        if trace.context_source not in FAITHFULNESS_CONTEXT_SOURCES or not contexts:
             return "context_unavailable"
         if not answer:
             return "answer_missing"
