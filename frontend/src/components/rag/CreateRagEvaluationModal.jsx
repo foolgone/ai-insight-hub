@@ -15,6 +15,8 @@ import {
   useDatasetVersionsQuery,
   useDatasetsQuery,
 } from '../../hooks/useRagEvaluations'
+import { useRagTargetsQuery } from '../../hooks/useRagTargets'
+import { targetCapabilityMeta } from '../../lib/ragEvaluation'
 
 const MODE_OPTIONS = [
   { label: 'query：执行检索 + 生成答案 + Judge', value: 'query' },
@@ -23,6 +25,7 @@ const MODE_OPTIONS = [
 
 const ADAPTER_OPTIONS = [
   { label: '平台知识库（pgvector 混合检索）', value: 'knowledge_base' },
+  { label: '第三方外部 HTTP 系统（http_target）', value: 'http_target' },
   { label: 'mock（本地模拟，验证链路）', value: 'mock' },
   { label: 'weknora（外部知识库）', value: 'weknora' },
 ]
@@ -80,6 +83,7 @@ export function CreateRagEvaluationModal({
   const [includeRetrievalMetrics, setIncludeRetrievalMetrics] = useState(true)
   const [adapter, setAdapter] = useState('knowledge_base')
   const [datasourceId, setDatasourceId] = useState('')
+  const [targetId, setTargetId] = useState('')
   const [limit, setLimit] = useState('20')
   const [topK, setTopK] = useState('5')
   const [retrievalMode, setRetrievalMode] = useState('hybrid')
@@ -111,6 +115,10 @@ export function CreateRagEvaluationModal({
     { page: 1, limit: 100, sort: '-created_at' },
     { enabled: open && adapter === 'knowledge_base' }
   )
+  const targetsQuery = useRagTargetsQuery(
+    { page: 1, limit: 100 },
+    { enabled: open && adapter === 'http_target' }
+  )
   const createMutation = useCreateRagEvaluation()
 
   useEffect(() => {
@@ -124,6 +132,7 @@ export function CreateRagEvaluationModal({
     setIncludeRetrievalMetrics(true)
     setAdapter('knowledge_base')
     setDatasourceId('')
+    setTargetId('')
     setLimit('20')
     setTopK('5')
     setRetrievalMode('hybrid')
@@ -178,6 +187,20 @@ export function CreateRagEvaluationModal({
       })),
     ],
     [datasourcesQuery.data]
+  )
+
+  const targetsList = useMemo(() => targetsQuery.data?.items || [], [targetsQuery.data])
+  const targetOptions = useMemo(
+    () =>
+      targetsList.map(item => ({
+        label: `${item.name} · ${item.env_tag} · ${targetCapabilityMeta(item.detected_capability).label}`,
+        value: item.id,
+      })),
+    [targetsList]
+  )
+  const selectedTarget = useMemo(
+    () => targetsList.find(item => item.id === targetId) || null,
+    [targetsList, targetId]
   )
 
   const preflight = preflightQuery.data || null
@@ -244,6 +267,10 @@ export function CreateRagEvaluationModal({
       setSubmitError('验收门禁阈值需在 0.0–1.0 之间')
       return
     }
+    if (adapter === 'http_target' && !targetId) {
+      setSubmitError('请选择已配置的第三方 RAG 被测目标')
+      return
+    }
     if (mode === 'query' && selectedJudgeMetrics.length === 0) {
       setSubmitError('query 模式至少选择一个 Judge 指标')
       return
@@ -264,6 +291,7 @@ export function CreateRagEvaluationModal({
         dataset_version_id: versionId,
         execution_mode: mode,
         adapter,
+        ...(adapter === 'http_target' && targetId ? { target_id: targetId } : {}),
         ...(adapter === 'knowledge_base' && datasourceId ? { datasource_id: datasourceId } : {}),
         split,
         ...(category ? { category } : {}),
@@ -453,6 +481,35 @@ export function CreateRagEvaluationModal({
             checked={includeRetrievalMetrics}
             onCheckedChange={setIncludeRetrievalMetrics}
           />
+        ) : null}
+
+        {adapter === 'http_target' ? (
+          <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50/70 p-3.5">
+            <label className="block text-xs font-medium text-gray-700" htmlFor="rag-http-target">
+              第三方外部被测系统
+            </label>
+            <Select
+              id="rag-http-target"
+              ariaLabel="第三方外部被测系统"
+              options={targetOptions}
+              value={targetId}
+              onChange={setTargetId}
+              placeholder={
+                targetsQuery.isLoading
+                  ? '加载被测目标中…'
+                  : targetOptions.length === 0
+                    ? '暂无已配置目标，请先到「被测外部系统」标签新增'
+                    : '选择外部被测目标'
+              }
+              disabled={targetsQuery.isLoading}
+            />
+            {selectedTarget?.detected_capability === 'blackbox' ? (
+              <p className="text-[11px] text-warning-700">
+                当前目标定性为「黑盒（仅答复）」：运行时将诚实跳过检索层与 Faithfulness 指标，不伪造
+                0 分。
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         {adapter === 'knowledge_base' ? (

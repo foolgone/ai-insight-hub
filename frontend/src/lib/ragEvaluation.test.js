@@ -33,6 +33,12 @@ import {
   runKnownIssues,
   runStatusMeta,
   shortId,
+  SYMPTOM_TAG_OPTIONS,
+  symptomTagLabel,
+  parseByoTracesInput,
+  PROBE_TYPE_OPTIONS,
+  probeTypeLabel,
+  targetCapabilityMeta,
 } from './ragEvaluation'
 
 const AGGREGATE = {
@@ -371,5 +377,35 @@ describe('Phase 2 gate thresholds and review helpers', () => {
     expect(rootCauseLabel(null)).toBe('—')
     expect(caseVerdictMeta('fail')).toEqual({ label: '确认 Badcase', variant: 'error' })
     expect(caseVerdictMeta('unknown')).toEqual({ label: '待复核', variant: 'default' })
+  })
+
+  it('Phase 4 Stage 2 标签映射与 parseByoTracesInput 校验', () => {
+    expect(SYMPTOM_TAG_OPTIONS).toHaveLength(7)
+    expect(symptomTagLabel('policy_violation')).toBe('合规 / 断言违规')
+    expect(PROBE_TYPE_OPTIONS).toHaveLength(6)
+    expect(probeTypeLabel('unanswerable_abstention')).toBe('知识边界拒答')
+    expect(probeTypeLabel('unclassified')).toBe('未标注探针')
+    expect(targetCapabilityMeta('graybox').variant).toBe('success')
+    expect(targetCapabilityMeta('unknown').label).toBe('待探测')
+
+    const arrayRes = parseByoTracesInput(
+      JSON.stringify([
+        { item_key: 'K1', answer: '7天退货', retrieved_contexts: [] },
+        { query: '发票?', answer: '提供税号', retrieved_contexts: [{ content: '原文' }] },
+      ])
+    )
+    expect(arrayRes.error).toBe('')
+    expect(arrayRes.traces).toHaveLength(2)
+    expect(arrayRes.withContextsCount).toBe(1)
+
+    const jsonlRes = parseByoTracesInput(
+      '{"item_key":"K1","answer":"7天退货"}\n{"query":"q2","answer":"a2"}'
+    )
+    expect(jsonlRes.error).toBe('')
+    expect(jsonlRes.traces).toHaveLength(2)
+
+    expect(parseByoTracesInput('{"item_key":"K1"}').error).toMatch(/缺少 answer/)
+    expect(parseByoTracesInput('{"answer":"ok"}').error).toMatch(/缺少 item_key 或 query/)
+    expect(parseByoTracesInput('not-json').error).toMatch(/解析失败/)
   })
 })

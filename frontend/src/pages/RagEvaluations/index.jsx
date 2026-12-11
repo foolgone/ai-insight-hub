@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { LuArrowLeftRight, LuPlus, LuRefreshCw, LuRotateCcw, LuSquare } from 'react-icons/lu'
+import {
+  LuArrowLeftRight,
+  LuPlus,
+  LuRefreshCw,
+  LuRotateCcw,
+  LuSquare,
+  LuUpload,
+} from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
@@ -10,7 +17,10 @@ import { Pagination } from '../../components/Pagination'
 import { Popconfirm } from '../../components/Popconfirm'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
+import { Tabs } from '../../components/Tabs'
+import { ByoTraceImportModal } from '../../components/rag/ByoTraceImportModal'
 import { CreateRagEvaluationModal } from '../../components/rag/CreateRagEvaluationModal'
+import { ExternalTargetsPanel } from '../../components/rag/ExternalTargetsPanel'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCalibrationCard } from '../../components/rag/RagCalibrationCard'
 import { RagMetricsTrendCard } from '../../components/rag/RagMetricsTrendCard'
@@ -63,7 +73,9 @@ export default function RagEvaluations() {
   const [includeSubsetRuns, setIncludeSubsetRuns] = useState(false)
   const [calMetricName, setCalMetricName] = useState('')
   const [calDays, setCalDays] = useState(30)
+  const [activeTab, setActiveTab] = useState('runs')
   const [createOpen, setCreateOpen] = useState(false)
+  const [byoOpen, setByoOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeRunId, setNoticeRunId] = useState('')
   const [actionError, setActionError] = useState('')
@@ -331,6 +343,15 @@ export default function RagEvaluations() {
               <LuArrowLeftRight className="h-4 w-4" aria-hidden="true" />
               对比 Run
             </Link>
+            {canWrite ? (
+              <Button
+                variant="outline"
+                icon={<LuUpload className="h-4 w-4" />}
+                onClick={() => setByoOpen(true)}
+              >
+                导入外部日志
+              </Button>
+            ) : null}
             <Button icon={<LuPlus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
               新建评测
             </Button>
@@ -339,6 +360,15 @@ export default function RagEvaluations() {
       />
 
       <RagBetaNotice />
+
+      <Tabs
+        items={[
+          { key: 'runs', label: '评测任务与趋势' },
+          { key: 'targets', label: '被测外部系统' },
+        ]}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
 
       {notice ? (
         <p
@@ -366,119 +396,140 @@ export default function RagEvaluations() {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-40">
-          <Select
-            options={STATUS_OPTIONS}
-            value={status}
-            placeholder="全部状态"
-            onChange={value => {
-              setStatus(value)
-              setPage(1)
-            }}
-            ariaLabel="按状态筛选"
-          />
-        </div>
-        <div className="w-48">
-          <Select
-            options={datasetOptions}
-            value={datasetFilter}
-            placeholder="全部数据集"
-            onChange={value => {
-              setDatasetFilter(value)
-              setPage(1)
-            }}
-            ariaLabel="按数据集筛选"
-          />
-        </div>
-        <div className="w-40">
-          <Select
-            options={MODE_OPTIONS}
-            value={modeFilter}
-            placeholder="全部模式"
-            onChange={value => {
-              setModeFilter(value)
-              setPage(1)
-            }}
-            ariaLabel="按评测模式筛选"
-          />
-        </div>
-        {status || datasetFilter || modeFilter ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setStatus('')
-              setDatasetFilter('')
-              setModeFilter('')
-              setPage(1)
-            }}
-          >
-            重置筛选
-          </Button>
-        ) : null}
-        <p className="text-xs text-gray-500">
-          共 {pagination?.total ?? 0} 个 Run；运行中的 Run 每 5s 自动刷新。
-        </p>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <RagMetricsTrendCard
-            runs={items}
-            trendsItems={activeTrendDatasetId ? trendsQuery.data?.items || [] : null}
-            datasetId={activeTrendDatasetId}
-            datasets={datasetsList}
-            onSelectDataset={val => setTrendDatasetId(val)}
-            includeSubsetRuns={includeSubsetRuns}
-            onToggleIncludeSubset={val => setIncludeSubsetRuns(val)}
-            loading={Boolean(activeTrendDatasetId) && trendsQuery.isLoading}
-            error={trendsQuery.isError ? trendsQuery.error : null}
-            onRetry={() => trendsQuery.refetch()}
-          />
-        </div>
-        <div className="lg:col-span-5">
-          <RagCalibrationCard
-            calibration={calibrationQuery.data}
-            loading={calibrationQuery.isLoading}
-            error={calibrationQuery.isError ? calibrationQuery.error : null}
-            onRetry={() => calibrationQuery.refetch()}
-            metricName={calMetricName}
-            onChangeMetricName={val => setCalMetricName(val)}
-            days={calDays}
-            onChangeDays={val => setCalDays(val)}
-          />
-        </div>
-      </div>
-
-      <AsyncState
-        loading={query.isLoading}
-        error={query.isError ? query.error : null}
-        onRetry={() => query.refetch()}
-      >
-        {items.length === 0 ? (
-          <Empty
-            title="还没有 RAG 评测 Run"
-            description="创建一次评测后，这里会显示状态、指标和 invalid 计数。"
-            action={
-              <Button icon={<LuPlus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
-                新建评测
+      {activeTab === 'targets' ? (
+        <ExternalTargetsPanel canWrite={canWrite} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="w-40">
+              <Select
+                options={STATUS_OPTIONS}
+                value={status}
+                placeholder="全部状态"
+                onChange={value => {
+                  setStatus(value)
+                  setPage(1)
+                }}
+                ariaLabel="按状态筛选"
+              />
+            </div>
+            <div className="w-48">
+              <Select
+                options={datasetOptions}
+                value={datasetFilter}
+                placeholder="全部数据集"
+                onChange={value => {
+                  setDatasetFilter(value)
+                  setPage(1)
+                }}
+                ariaLabel="按数据集筛选"
+              />
+            </div>
+            <div className="w-40">
+              <Select
+                options={MODE_OPTIONS}
+                value={modeFilter}
+                placeholder="全部模式"
+                onChange={value => {
+                  setModeFilter(value)
+                  setPage(1)
+                }}
+                ariaLabel="按评测模式筛选"
+              />
+            </div>
+            {status || datasetFilter || modeFilter ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setStatus('')
+                  setDatasetFilter('')
+                  setModeFilter('')
+                  setPage(1)
+                }}
+              >
+                重置筛选
               </Button>
-            }
-          />
-        ) : (
-          <Table columns={columns} dataSource={items} rowKey="id" caption="RAG 评测 Run 列表" />
-        )}
-      </AsyncState>
+            ) : null}
+            <p className="text-xs text-gray-500">
+              共 {pagination?.total ?? 0} 个 Run；运行中的 Run 每 5s 自动刷新。
+            </p>
+          </div>
 
-      {pagination && pagination.total > PAGE_SIZE ? (
-        <Pagination
-          current={pagination.page}
-          pageSize={pagination.limit}
-          total={pagination.total}
-          onChange={nextPage => setPage(nextPage)}
-        />
-      ) : null}
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <RagMetricsTrendCard
+                runs={items}
+                trendsItems={activeTrendDatasetId ? trendsQuery.data?.items || [] : null}
+                datasetId={activeTrendDatasetId}
+                datasets={datasetsList}
+                onSelectDataset={val => setTrendDatasetId(val)}
+                includeSubsetRuns={includeSubsetRuns}
+                onToggleIncludeSubset={val => setIncludeSubsetRuns(val)}
+                loading={Boolean(activeTrendDatasetId) && trendsQuery.isLoading}
+                error={trendsQuery.isError ? trendsQuery.error : null}
+                onRetry={() => trendsQuery.refetch()}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <RagCalibrationCard
+                calibration={calibrationQuery.data}
+                loading={calibrationQuery.isLoading}
+                error={calibrationQuery.isError ? calibrationQuery.error : null}
+                onRetry={() => calibrationQuery.refetch()}
+                metricName={calMetricName}
+                onChangeMetricName={val => setCalMetricName(val)}
+                days={calDays}
+                onChangeDays={val => setCalDays(val)}
+              />
+            </div>
+          </div>
+
+          <AsyncState
+            loading={query.isLoading}
+            error={query.isError ? query.error : null}
+            onRetry={() => query.refetch()}
+          >
+            {items.length === 0 ? (
+              <Empty
+                title="还没有 RAG 评测 Run"
+                description="创建一次评测后，这里会显示状态、指标和 invalid 计数。"
+                action={
+                  <Button icon={<LuPlus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
+                    新建评测
+                  </Button>
+                }
+              />
+            ) : (
+              <Table columns={columns} dataSource={items} rowKey="id" caption="RAG 评测 Run 列表" />
+            )}
+          </AsyncState>
+
+          {pagination && pagination.total > PAGE_SIZE ? (
+            <Pagination
+              current={pagination.page}
+              pageSize={pagination.limit}
+              total={pagination.total}
+              onChange={nextPage => setPage(nextPage)}
+            />
+          ) : null}
+        </>
+      )}
+
+      <ByoTraceImportModal
+        open={byoOpen}
+        onClose={() => setByoOpen(false)}
+        onImported={res => {
+          setActionError('')
+          setNotice(
+            `已导入外部日志（匹配 ${res?.matched_items ?? 0} 条，模式 ${res?.detected_mode || 'blackbox'}），Run ${shortId(res?.run_id)} 已入队。`
+          )
+          setNoticeRunId(res?.run_id || '')
+          setActiveTab('runs')
+          setPage(1)
+          query.refetch()
+        }}
+      />
 
       <CreateRagEvaluationModal
         key={`${createOpen}-${initialDatasetId}-${initialVersionId}`}

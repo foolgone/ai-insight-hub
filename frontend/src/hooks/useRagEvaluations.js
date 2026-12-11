@@ -7,6 +7,8 @@ export const ragEvaluationKeys = {
   list: (params = {}) => ['rag-evaluations', 'list', params],
   trends: (params = {}) => ['rag-evaluations', 'trends', params],
   calibration: (params = {}) => ['rag-evaluations', 'calibration', params],
+  compare: (baseId, targetId) => ['rag-evaluations', 'compare', baseId, targetId],
+  remediationPlan: runId => ['rag-evaluations', 'remediation-plan', runId],
   detail: runId => ['rag-evaluations', 'detail', runId],
   results: (runId, params = {}) => ['rag-evaluations', 'results', runId, params],
   failures: (runId, params = {}) => ['rag-evaluations', 'failures', runId, params],
@@ -274,6 +276,44 @@ export function useRagEvaluationCalibrationQuery(params = {}, options = {}) {
       typeof ragApi.getRagEvaluationCalibration === 'function'
         ? ragApi.getRagEvaluationCalibration(params)
         : Promise.resolve(EMPTY_CALIBRATION),
+    ...options,
+  })
+}
+
+/** BYO-Traces 离线日志导入评测（Phase 4 1B）。 */
+export function useImportByoTraces() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: payload => ragApi.importByoTraces(payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ragEvaluationKeys.all }),
+  })
+}
+
+/** 服务端纵向复测对比（四态迁移与探针差值，Phase 4 1B）。 */
+export function useRagCompareQuery(baselineRunId, candidateRunId, options = {}) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.compare(baselineRunId, candidateRunId),
+    queryFn: () =>
+      typeof ragApi.compareRagEvaluations === 'function'
+        ? ragApi.compareRagEvaluations({
+            baseline_run_id: baselineRunId,
+            candidate_run_id: candidateRunId,
+          })
+        : Promise.resolve(null),
+    enabled: Boolean(baselineRunId && candidateRunId),
+    ...options,
+  })
+}
+
+/** 获取单次 Run 的《RAG 知识库优化整改清单》（Phase 4 1B）。 */
+export function useRagRemediationPlanQuery(runId, options = {}) {
+  return useQuery({
+    queryKey: ragEvaluationKeys.remediationPlan(runId),
+    queryFn: () =>
+      typeof ragApi.getRagRemediationPlan === 'function'
+        ? ragApi.getRagRemediationPlan(runId, 'json')
+        : Promise.resolve(null),
+    enabled: Boolean(runId),
     ...options,
   })
 }

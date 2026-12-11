@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apiClient } from './client'
 import {
   cancelRagEvaluation,
+  compareRagEvaluations,
   createRagEvaluation,
   getDatasetItem,
   getDatasetVersionPreflight,
   getRagEvaluation,
   getRagEvaluationCalibration,
   getRagEvaluationTrends,
+  getRagRemediationPlan,
   getRagTrace,
+  importByoTraces,
   listAllDatasetItems,
   listDatasetItems,
   listAllRagEvaluationResults,
@@ -269,5 +272,22 @@ describe('Phase 2 case review and promote gap APIs', () => {
       metric_name: 'faithfulness',
       days: 30,
     })
+
+    await importByoTraces({
+      dataset_version_id: 'v-1',
+      traces: [{ item_key: 'K-1', answer: '7天可退' }],
+    })
+    expect(lastConfig.url).toBe('/rag/evaluations/import-traces')
+    expect(lastConfig.method).toBe('post')
+
+    await compareRagEvaluations({ baseline_run_id: 'r1', candidate_run_id: 'r2' })
+    expect(lastConfig.url).toBe('/rag/evaluations/compare')
+    expect(lastConfig.method).toBe('get')
+    expect(lastConfig.params).toEqual({ baseline_run_id: 'r1', candidate_run_id: 'r2' })
+
+    await getRagRemediationPlan('r1', 'markdown')
+    expect(lastConfig.url).toBe('/rag/evaluations/r1/remediation-plan')
+    expect(lastConfig.params).toEqual({ format: 'markdown' })
+    expect(lastConfig.responseType).toBe('text')
   })
 })

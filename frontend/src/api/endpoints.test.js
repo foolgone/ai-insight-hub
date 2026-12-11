@@ -53,5 +53,15 @@ describe('endpoints', () => {
     expect(endpoints.tasks.byId('t-1')).toBe('/tasks/t-1')
     expect(endpoints.tasks.cancel('t-1')).toBe('/tasks/t-1/cancel')
     expect(endpoints.tasks.retry('t-1')).toBe('/tasks/t-1/retry')
+    expect(endpoints.ragTargets.root).toBe('/rag/targets')
+    expect(endpoints.ragTargets.presets).toBe('/rag/targets/presets')
+    expect(endpoints.ragTargets.testDraft).toBe('/rag/targets/test-draft')
+    expect(endpoints.ragTargets.byId('tg-1')).toBe('/rag/targets/tg-1')
+    expect(endpoints.ragTargets.test('tg-1')).toBe('/rag/targets/tg-1/test')
+    expect(endpoints.ragEvaluations.importTraces).toBe('/rag/evaluations/import-traces')
+    expect(endpoints.ragEvaluations.compare).toBe('/rag/evaluations/compare')
+    expect(endpoints.ragEvaluations.remediationPlan('run-1')).toBe(
+      '/rag/evaluations/run-1/remediation-plan'
+    )
   })
 })

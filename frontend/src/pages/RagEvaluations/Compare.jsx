@@ -13,8 +13,9 @@ import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { ComparisonReportModal } from '../../components/reports/ComparisonReportModal'
 import {
   useAllDatasetItemsQuery,
-  useRagEvaluationQuery,
   useAllRagEvaluationResultsQuery,
+  useRagCompareQuery,
+  useRagEvaluationQuery,
   useRagEvaluationsQuery,
 } from '../../hooks/useRagEvaluations'
 import { useDatasourceStore } from '../../stores/datasourceStore'
@@ -31,12 +32,14 @@ import {
   classifyCaseDiff,
   countCaseDiff,
   extractRunTuningParams,
+  formatPercent,
   formatScore,
   groupResultsByItem,
   isSameConfigComparison,
   itemDisplayLabel,
   metricComparisonRows,
   metricShort,
+  probeTypeLabel,
   shortId,
 } from '../../lib/ragEvaluation'
 
@@ -188,6 +191,11 @@ export default function RagEvaluationCompare() {
   )
   const datasetMismatch = Boolean(base && target && base.dataset_id !== target.dataset_id)
   const sameConfig = isSameConfigComparison(base, target)
+
+  const serverCompareQuery = useRagCompareQuery(baseId, targetId, {
+    enabled: Boolean(baseId && targetId && !sameRun && !datasetMismatch),
+  })
+  const serverCompare = serverCompareQuery.data || null
 
   const exportDisabled =
     !base ||
@@ -484,6 +492,76 @@ export default function RagEvaluationCompare() {
         />
       ) : sameRun ? null : (
         <>
+          {serverCompare?.summary ? (
+            <div className="rounded-md border border-gray-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-gray-900">
+                  纵向复测四态迁移（门禁口径）
+                </h2>
+                <span className="text-xs text-gray-500">
+                  公共对齐样本 {serverCompare.summary.common_items ?? 0} 题
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div className="rounded border border-success-200 bg-success-50/70 p-3">
+                  <p className="text-success-700">已修复（Fixed）</p>
+                  <p className="mt-1 text-2xl font-bold text-success-800">
+                    {serverCompare.summary.fixed_count ?? 0}
+                  </p>
+                </div>
+                <div className="rounded border border-error-200 bg-error-50/70 p-3">
+                  <p className="text-error-700">新回退（Regressed）</p>
+                  <p className="mt-1 text-2xl font-bold text-error-800">
+                    {serverCompare.summary.regressed_count ?? 0}
+                  </p>
+                </div>
+                <div className="rounded border border-warning-200 bg-warning-50/70 p-3">
+                  <p className="text-warning-700">持续失败（Persistent）</p>
+                  <p className="mt-1 text-2xl font-bold text-warning-800">
+                    {serverCompare.summary.persistent_fail_count ?? 0}
+                  </p>
+                </div>
+                <div className="rounded border border-gray-200 bg-gray-50 p-3">
+                  <p className="text-gray-600">稳定通过（Stable）</p>
+                  <p className="mt-1 text-2xl font-bold text-gray-900">
+                    {serverCompare.summary.stable_pass_count ?? 0}
+                  </p>
+                </div>
+              </div>
+              {Object.keys(serverCompare.probe_deltas || {}).length > 0 ? (
+                <div className="mt-4 overflow-x-auto">
+                  <p className="mb-1.5 text-xs font-medium text-gray-700">能力探针通过率变化</p>
+                  <table className="min-w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-400">
+                        <th className="py-1.5 pr-3">探针类型</th>
+                        <th className="py-1.5 pr-3">Base 通过率</th>
+                        <th className="py-1.5 pr-3">Target 通过率</th>
+                        <th className="py-1.5">Δ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(serverCompare.probe_deltas).map(([probe, row]) => (
+                        <tr key={probe} className="border-b border-gray-100">
+                          <td className="py-1.5 pr-3 text-gray-700">{probeTypeLabel(probe)}</td>
+                          <td className="py-1.5 pr-3 font-mono text-gray-600">
+                            {formatPercent(row.baseline_pass_rate)}
+                          </td>
+                          <td className="py-1.5 pr-3 font-mono text-gray-900">
+                            {formatPercent(row.candidate_pass_rate)}
+                          </td>
+                          <td className={`py-1.5 font-medium ${deltaClass(row.delta)}`}>
+                            {formatDelta(row.delta)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {paramComparisonRows.length > 0 ? (
             <div className="rounded-md border border-gray-200 bg-white p-4">
               <h2 className="text-sm font-semibold text-gray-900">调参配置对比</h2>
