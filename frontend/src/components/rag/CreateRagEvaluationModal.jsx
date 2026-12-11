@@ -16,7 +16,10 @@ import {
   useDatasetsQuery,
 } from '../../hooks/useRagEvaluations'
 import { useRagTargetsQuery } from '../../hooks/useRagTargets'
-import { targetCapabilityMeta } from '../../lib/ragEvaluation'
+import {
+  EVIDENCE_MATCH_MODE_OPTIONS,
+  targetCapabilityMeta,
+} from '../../lib/ragEvaluation'
 
 const MODE_OPTIONS = [
   { label: 'query：执行检索 + 生成答案 + Judge', value: 'query' },
@@ -95,6 +98,7 @@ export function CreateRagEvaluationModal({
   const [promptTemplate, setPromptTemplate] = useState('strict_grounded')
   const [systemPrompt, setSystemPrompt] = useState('')
   const [precisionMode, setPrecisionMode] = useState('at_k')
+  const [evidenceMatchMode, setEvidenceMatchMode] = useState('exact')
   const [selectedJudgeMetrics, setSelectedJudgeMetrics] = useState([
     'faithfulness',
     'answer_correctness',
@@ -144,6 +148,7 @@ export function CreateRagEvaluationModal({
     setPromptTemplate('strict_grounded')
     setSystemPrompt('')
     setPrecisionMode('at_k')
+    setEvidenceMatchMode('exact')
     setSelectedJudgeMetrics(['faithfulness', 'answer_correctness', 'answer_relevancy'])
     setFaithfulnessThreshold('0.85')
     setCorrectnessThreshold('0.80')
@@ -298,6 +303,9 @@ export function CreateRagEvaluationModal({
         limit: Math.trunc(parsedLimit),
         top_k: Math.trunc(parsedTopK),
         precision_mode: precisionMode,
+        ...(mode === 'retrieve' || includeRetrievalMetrics
+          ? { evidence_match_mode: evidenceMatchMode }
+          : {}),
         ...(adapter === 'knowledge_base'
           ? {
               retrieval_mode: retrievalMode,
@@ -509,6 +517,26 @@ export function CreateRagEvaluationModal({
                 0 分。
               </p>
             ) : null}
+            {mode === 'retrieve' || includeRetrievalMetrics ? (
+              <div className="pt-1">
+                <label
+                  className="mb-1 block text-xs font-medium text-gray-700"
+                  htmlFor="rag-http-evidence-match"
+                >
+                  证据匹配模式
+                </label>
+                <Select
+                  id="rag-http-evidence-match"
+                  ariaLabel="证据匹配模式"
+                  options={EVIDENCE_MATCH_MODE_OPTIONS}
+                  value={evidenceMatchMode}
+                  onChange={setEvidenceMatchMode}
+                />
+                <p className="mt-1 text-[11px] text-gray-500">
+                  外部灰盒返回片段含噪声或无 chunk_id 时，推荐选「宽松子串匹配（substring）」
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -690,6 +718,19 @@ export function CreateRagEvaluationModal({
                     ariaLabel="Precision口径"
                   />
                 </div>
+                {adapter !== 'http_target' && (mode === 'retrieve' || includeRetrievalMetrics) ? (
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-gray-700">
+                      证据匹配模式
+                    </span>
+                    <Select
+                      options={EVIDENCE_MATCH_MODE_OPTIONS}
+                      value={evidenceMatchMode}
+                      onChange={setEvidenceMatchMode}
+                      ariaLabel="证据匹配模式"
+                    />
+                  </div>
+                ) : null}
                 {mode === 'query' ? (
                   <div>
                     <span className="mb-1.5 block text-xs font-medium text-gray-700">

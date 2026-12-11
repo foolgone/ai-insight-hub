@@ -13,7 +13,7 @@ import {
   useImportByoTraces,
 } from '../../hooks/useRagEvaluations'
 import { getErrorMessage } from '../../lib/errorMessages'
-import { parseByoTracesInput } from '../../lib/ragEvaluation'
+import { EVIDENCE_MATCH_MODE_OPTIONS, parseByoTracesInput } from '../../lib/ragEvaluation'
 
 const PLACEHOLDER_JSONL = `{"item_key":"BB-1","answer":"签收后 7 天内可申请退货。","retrieved_contexts":[]}
 {"query":"开票需要提供什么？","answer":"需要订单号和公司抬头税号。","retrieved_contexts":[{"content":"提供订单号和公司抬头税号即可开票","score":0.92}]}`
@@ -26,6 +26,7 @@ export function ByoTraceImportModal({ open, onClose, onImported }) {
   const [versionId, setVersionId] = useState('')
   const [sourceLabel, setSourceLabel] = useState('')
   const [includeRetrieval, setIncludeRetrieval] = useState(false)
+  const [evidenceMatchMode, setEvidenceMatchMode] = useState('exact')
   const [rawText, setRawText] = useState('')
   const [submitError, setSubmitError] = useState('')
 
@@ -39,6 +40,7 @@ export function ByoTraceImportModal({ open, onClose, onImported }) {
     setVersionId('')
     setSourceLabel('')
     setIncludeRetrieval(false)
+    setEvidenceMatchMode('exact')
     setRawText('')
     setSubmitError('')
   }, [open])
@@ -102,6 +104,7 @@ export function ByoTraceImportModal({ open, onClose, onImported }) {
         dataset_version_id: versionId,
         traces: parsed.traces,
         include_retrieval_metrics: includeRetrieval,
+        ...(includeRetrieval ? { evidence_match_mode: evidenceMatchMode } : {}),
         ...(sourceLabel.trim() ? { source_label: sourceLabel.trim() } : {}),
       })
       onImported?.(res)
@@ -187,6 +190,27 @@ export function ByoTraceImportModal({ open, onClose, onImported }) {
             />
           </div>
         </div>
+
+        {includeRetrieval ? (
+          <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3">
+            <label
+              className="mb-1 block text-xs font-medium text-gray-700"
+              htmlFor="byo-evidence-match"
+            >
+              证据匹配模式（灰盒检索）
+            </label>
+            <Select
+              id="byo-evidence-match"
+              ariaLabel="证据匹配模式"
+              options={EVIDENCE_MATCH_MODE_OPTIONS}
+              value={evidenceMatchMode}
+              onChange={setEvidenceMatchMode}
+            />
+            <p className="mt-1 text-[11px] text-gray-500">
+              外部日志片段含噪声或缺少 chunk_id 时建议选用「宽松子串匹配（substring）」
+            </p>
+          </div>
+        ) : null}
 
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

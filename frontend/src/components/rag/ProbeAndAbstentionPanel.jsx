@@ -3,6 +3,7 @@ import {
   formatPercent,
   formatScore,
   probeTypeLabel,
+  rootCauseLabel,
   symptomTagLabel,
 } from '../../lib/ragEvaluation'
 
@@ -14,12 +15,18 @@ export function ProbeAndAbstentionPanel({ aggregate }) {
   const probeEntries = Object.entries(aggregate?.by_probe_type || {})
   const abstention = aggregate?.abstention || null
   const symptomEntries = Object.entries(aggregate?.symptom_distribution || {})
+  const autoRootCauseEntries = Object.entries(aggregate?.auto_root_cause_distribution || {})
 
   const hasAbstention =
     abstention &&
     (Number(abstention.abstain_total || 0) > 0 || Number(abstention.answer_total || 0) > 0)
 
-  if (probeEntries.length === 0 && !hasAbstention && symptomEntries.length === 0) {
+  if (
+    probeEntries.length === 0 &&
+    !hasAbstention &&
+    symptomEntries.length === 0 &&
+    autoRootCauseEntries.length === 0
+  ) {
     return null
   }
 
@@ -113,6 +120,19 @@ export function ProbeAndAbstentionPanel({ aggregate }) {
             </div>
           )}
         </div>
+
+        {autoRootCauseEntries.length > 0 ? (
+          <div className="mt-4 border-t border-gray-100 pt-3">
+            <p className="text-xs font-medium text-gray-700">灰盒根因自动定责分布（6 类根因矩阵）</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {autoRootCauseEntries.map(([cause, count]) => (
+                <Badge key={cause} variant="info" size="sm">
+                  {rootCauseLabel(cause)} · {count}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   )

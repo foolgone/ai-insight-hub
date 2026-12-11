@@ -97,4 +97,35 @@ describe('ByoTraceImportModal', () => {
     await user.click(screen.getByRole('button', { name: '导入并启动评测' }))
     expect(importByoTraces).not.toHaveBeenCalled()
   })
+
+  it('开启检索指标后可选择证据匹配模式并透传给后端', async () => {
+    const user = userEvent.setup()
+    renderModal()
+
+    await waitFor(() => expect(listDatasets).toHaveBeenCalled())
+    await user.click(screen.getByRole('combobox', { name: '选择数据集' }))
+    await user.click(await screen.findByText('售后考卷'))
+    await waitFor(() => expect(listDatasetVersions).toHaveBeenCalled())
+    await user.click(screen.getByRole('combobox', { name: '选择已发布版本' }))
+    await user.click(await screen.findByText(/v1 · 已发布/))
+
+    await user.click(screen.getByRole('switch', { name: /计算检索层指标/ }))
+    await user.click(screen.getByRole('combobox', { name: '证据匹配模式' }))
+    await user.click(await screen.findByText('宽松子串匹配（substring，推荐外部灰盒）'))
+
+    const input = screen.getByLabelText(/日志内容/)
+    await user.click(input)
+    await user.paste('{"item_key":"Q1","answer":"7天退货","retrieved_contexts":[{"content":"原文"}]}')
+
+    await user.click(screen.getByRole('button', { name: '导入并启动评测' }))
+    await waitFor(() =>
+      expect(importByoTraces).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dataset_version_id: 'ver-1',
+          include_retrieval_metrics: true,
+          evidence_match_mode: 'substring',
+        })
+      )
+    )
+  })
 })

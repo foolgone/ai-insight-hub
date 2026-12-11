@@ -53,6 +53,11 @@ export function RemediationPlanDrawer({ open, onClose, runId, datasetName }) {
     return Array.isArray(plan[bucketTab]) ? plan[bucketTab] : []
   }, [plan, bucketTab])
 
+  const autoRootCauseEntries = useMemo(
+    () => Object.entries(plan?.summary?.auto_root_cause_distribution || {}),
+    [plan]
+  )
+
   const handleDownload = async format => {
     if (!runId) return
     setExportError('')
@@ -146,6 +151,17 @@ export function RemediationPlanDrawer({ open, onClose, runId, datasetName }) {
                 </p>
               </div>
             </div>
+
+            {autoRootCauseEntries.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs">
+                <span className="font-medium text-gray-700">灰盒自动定责分布：</span>
+                {autoRootCauseEntries.map(([cause, count]) => (
+                  <Badge key={cause} variant="info" size="sm">
+                    {rootCauseLabel(cause)} · {count}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
 
             <Tabs items={tabItems} value={bucketTab} onChange={setBucketTab} />
 
