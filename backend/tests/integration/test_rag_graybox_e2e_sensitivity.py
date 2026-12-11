@@ -36,7 +36,7 @@ async def test_graybox_http_target_e2e_evidence_match_and_root_cause_matrix(
 
     def _handler(request: httpx.Request) -> httpx.Response:
         q = str(json.loads(request.content.decode("utf-8")).get("query") or "")
-        if "退货" in q:
+        if "多久可以退货" in q:
             if mode_state["version"] == "v1":
                 return httpx.Response(
                     200,
