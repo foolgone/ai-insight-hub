@@ -21,6 +21,7 @@ from app.application.blackbox_rules import (
     build_probe_breakdown,
     build_remediation_plan,
     classify_blackbox_symptom,
+    classify_graybox_root_cause,
 )
 from app.application.http_target_parser import normalize_contexts
 from app.application.metrics import normalize_text
@@ -130,6 +131,7 @@ def build_retrieval_config(
     top_k: int,
     precision_mode: str,
     split: str,
+    evidence_match_mode: str = "exact",
     datasource_id: uuid.UUID | None = None,
     category: str | None = None,
     retrieval_mode: str = "hybrid",
@@ -152,6 +154,8 @@ def build_retrieval_config(
     }
     if category:
         config["category"] = category
+    if evidence_match_mode != "exact":
+        config["evidence_match_mode"] = evidence_match_mode
     if adapter == "knowledge_base":
         if datasource_id is not None:
             config["datasource_id"] = str(datasource_id)
@@ -242,6 +246,10 @@ def expected_metrics(run: RagEvaluationRun) -> list[str]:
 
 def precision_mode_of(run: RagEvaluationRun) -> str:
     return str((run.retrieval_config or {}).get("precision_mode") or "at_k")
+
+
+def evidence_match_mode_of(run: RagEvaluationRun) -> str:
+    return str((run.retrieval_config or {}).get("evidence_match_mode") or "exact")
 
 
 def top_k_of(run: RagEvaluationRun) -> int:
@@ -343,6 +351,7 @@ async def create_run(
         top_k=payload.top_k,
         precision_mode=payload.precision_mode,
         split=payload.split,
+        evidence_match_mode=payload.evidence_match_mode,
         datasource_id=payload.datasource_id,
         category=payload.category,
         retrieval_mode=payload.retrieval_mode,
@@ -1199,6 +1208,7 @@ def build_aggregate(
             for item in items
         ]
         symptom_counts: Counter[str] = Counter()
+        root_cause_counts: Counter[str] = Counter()
         for item_dict in item_dicts:
             metric_row_dicts: list[dict[str, Any]] = rows_by_item_dict.get(item_dict["id"], [])
             by_metric_map: dict[str, dict[str, Any]] = {
@@ -1206,25 +1216,59 @@ def build_aggregate(
             }
             corr: dict[str, Any] = by_metric_map.get("answer_correctness") or {}
             rel: dict[str, Any] = by_metric_map.get("answer_relevancy") or {}
+            faith: dict[str, Any] = by_metric_map.get("faithfulness") or {}
+            hit: dict[str, Any] = by_metric_map.get("hit_rate") or {}
+            recall: dict[str, Any] = by_metric_map.get("context_recall") or {}
             assertion: dict[str, Any] = by_metric_map.get(METRIC_ASSERTION_PASS) or {}
+            corr_score = (
+                float(corr["score"])
+                if corr.get("status") == "evaluated" and corr.get("score") is not None
+                else None
+            )
+            rel_score = (
+                float(rel["score"])
+                if rel.get("status") == "evaluated" and rel.get("score") is not None
+                else None
+            )
+            faith_score = (
+                float(faith["score"])
+                if faith.get("status") == "evaluated" and faith.get("score") is not None
+                else None
+            )
+            hit_score = (
+                float(hit["score"])
+                if hit.get("status") == "evaluated" and hit.get("score") is not None
+                else None
+            )
+            recall_score = (
+                float(recall["score"])
+                if recall.get("status") == "evaluated" and recall.get("score") is not None
+                else None
+            )
             sym = classify_blackbox_symptom(
                 expected_behavior=(item_dict["item_metadata"] or {}).get("expected_behavior"),
                 assertion_details=assertion.get("details"),
-                correctness_score=(
-                    float(corr["score"])
-                    if corr.get("status") == "evaluated" and corr.get("score") is not None
-                    else None
-                ),
-                relevancy_score=(
-                    float(rel["score"])
-                    if rel.get("status") == "evaluated" and rel.get("score") is not None
-                    else None
-                ),
+                correctness_score=corr_score,
+                relevancy_score=rel_score,
                 correctness_details=corr.get("details"),
                 answer=item_dict.get("actual_answer"),
             )
             if sym:
                 symptom_counts[sym] += 1
+            trace_obj = trace_by_item.get(item_dict["id"])
+            ctx_count = len(trace_obj.retrieved_contexts or []) if trace_obj else 0
+            if ctx_count > 0:
+                rc = classify_graybox_root_cause(
+                    hit_rate_score=hit_score,
+                    context_recall_score=recall_score,
+                    faithfulness_score=faith_score,
+                    correctness_score=corr_score,
+                    correctness_details=corr.get("details"),
+                    faithfulness_details=faith.get("details"),
+                    retrieved_contexts_count=ctx_count,
+                )
+                if rc:
+                    root_cause_counts[rc] += 1
 
         aggregate["epistemic_boundary"] = build_epistemic_boundary(
             execution_mode=run.execution_mode,
@@ -1239,6 +1283,8 @@ def build_aggregate(
             item_dicts, rows_by_item_dict, thresholds=thresholds
         )
         aggregate["symptom_distribution"] = dict(symptom_counts)
+        if context_present_items > 0:
+            aggregate["auto_root_cause_distribution"] = dict(root_cause_counts)
 
     return aggregate
 
@@ -1874,6 +1920,7 @@ async def import_byo_traces(
         top_k=payload.top_k,
         precision_mode=payload.precision_mode,
         split="all",
+        evidence_match_mode=payload.evidence_match_mode,
     )
     if payload.source_label:
         retrieval_config["source_label"] = payload.source_label
@@ -2138,6 +2185,7 @@ __all__ = [
     "cancel_run",
     "compare_runs",
     "create_run",
+    "evidence_match_mode_of",
     "expected_metrics",
     "finalize_run",
     "get_calibration",

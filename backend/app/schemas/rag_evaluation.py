@@ -11,6 +11,7 @@ from app.schemas.base import BaseSchema
 
 ExecutionMode = Literal["retrieve", "query"]
 PrecisionMode = Literal["at_k", "ap"]
+EvidenceMatchMode = Literal["exact", "substring", "token_f1"]
 RetryScope = Literal["all", "failed_only"]
 RetrievalMode = Literal["hybrid", "vector", "keyword"]
 SynthesisMode = Literal["extractive", "llm"]
@@ -100,6 +101,7 @@ class RagEvaluationCreate(BaseSchema):
     limit: int = Field(default=MAX_ITEMS, ge=1, le=MAX_ITEMS)
     top_k: int = Field(default=5, ge=1, le=50)
     precision_mode: PrecisionMode = "at_k"
+    evidence_match_mode: EvidenceMatchMode = "exact"
     retrieval_mode: RetrievalMode = "hybrid"
     hybrid_alpha: float = Field(default=0.6, ge=0.0, le=1.0)
     score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -428,6 +430,7 @@ class RagByoImportRequest(BaseSchema):
     traces: list[ByoTraceItemInput] = Field(min_length=1, max_length=MAX_ITEMS)
     include_retrieval_metrics: bool = False
     precision_mode: PrecisionMode = "at_k"
+    evidence_match_mode: EvidenceMatchMode = "exact"
     top_k: int = Field(default=5, ge=1, le=50)
     metrics: list[str] | None = None
     judge_metrics: list[str] | None = None

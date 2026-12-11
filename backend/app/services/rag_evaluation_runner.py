@@ -398,6 +398,7 @@ async def _evaluate_trace(
                 gold,
                 k=service.top_k_of(run),
                 precision_mode=service.precision_mode_of(run),  # type: ignore[arg-type]
+                match_mode=service.evidence_match_mode_of(run),  # type: ignore[arg-type]
             )
             for metric in metrics:
                 result = outcome.get(metric)

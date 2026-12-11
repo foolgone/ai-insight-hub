@@ -17,13 +17,20 @@
 """
 from __future__ import annotations
 
+import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 MetricStatus = Literal["evaluated", "skipped", "failed"]
 PrecisionMode = Literal["at_k", "ap"]
+EvidenceMatchMode = Literal["exact", "substring", "token_f1"]
+
+DEFAULT_TOKEN_F1_THRESHOLD = 0.7
+
+_TOKEN_PATTERN = re.compile(r"[\u4e00-\u9fff]|[a-z0-9]+")
 
 # 规范化文本时去掉的中英文标点（避免「。，」差异导致匹配失败）
 _PUNCTUATION = frozenset("，。！？；：、“”‘’（）【】《》,.!?;:'\"()[]<>~`·…—-_/\\|")
@@ -99,11 +106,38 @@ def normalize_text(text: str) -> str:
     return "".join(char for char in normalized if not char.isspace() and char not in _PUNCTUATION)
 
 
-def match_basis(gold: EvidenceRef, retrieved: RetrievedItem) -> str | None:
-    """返回命中依据（``chunk_id`` / ``document_id`` / ``text``），未命中返回 None。
+def _content_tokens(normalized_text: str) -> list[str]:
+    return _TOKEN_PATTERN.findall(normalized_text)
 
-    粒度严格：Gold 有 ``chunk_id`` 时只接受同 ``chunk_id``，
-    不会因为同文档其它 chunk 命中而算命中。
+
+def _token_f1(normalized_gold: str, normalized_retrieved: str) -> float:
+    gold_tokens = _content_tokens(normalized_gold)
+    ret_tokens = _content_tokens(normalized_retrieved)
+    if not gold_tokens or not ret_tokens:
+        return 0.0
+    common = Counter(gold_tokens) & Counter(ret_tokens)
+    overlap = sum(common.values())
+    if overlap <= 0:
+        return 0.0
+    precision = overlap / len(ret_tokens)
+    recall = overlap / len(gold_tokens)
+    return 2.0 * precision * recall / (precision + recall)
+
+
+def match_basis(
+    gold: EvidenceRef,
+    retrieved: RetrievedItem,
+    *,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
+) -> str | None:
+    """返回命中依据（``chunk_id`` / ``document_id`` / ``text`` / ``text_substring`` / ``text_token_f1``）。
+
+    粒度约定：
+    - Gold 有 ``chunk_id`` 时只接受同 ``chunk_id``；
+    - Gold 有 ``document_id`` 时只接受同 ``document_id``；
+    - 否则按 ``match_mode`` 匹配文本：``exact`` 仅完全相等；``substring`` 允许包含匹配；
+      ``token_f1`` 在子串未命中时进一步按词/字符 F1 >= threshold 判定命中（专治第三方切片长度差异）。
     """
     if gold.chunk_id and gold.chunk_id.strip():
         if retrieved.chunk_id and retrieved.chunk_id.strip() == gold.chunk_id.strip():
@@ -114,8 +148,25 @@ def match_basis(gold: EvidenceRef, retrieved: RetrievedItem) -> str | None:
             return "document_id"
         return None
     normalized_gold = normalize_text(gold.text or "")
-    if normalized_gold and normalize_text(retrieved.content) == normalized_gold:
+    if not normalized_gold:
+        return None
+    normalized_ret = normalize_text(retrieved.content)
+    if not normalized_ret:
+        return None
+    if normalized_ret == normalized_gold:
         return "text"
+    if match_mode in ("substring", "token_f1"):
+        if len(normalized_gold) >= 4 and len(normalized_ret) >= 4:
+            if normalized_gold in normalized_ret:
+                return "text_substring"
+            if (
+                normalized_ret in normalized_gold
+                and len(normalized_ret) / len(normalized_gold) >= 0.5
+            ):
+                return "text_substring"
+    if match_mode == "token_f1":
+        if _token_f1(normalized_gold, normalized_ret) >= token_f1_threshold:
+            return "text_token_f1"
     return None
 
 
@@ -187,7 +238,12 @@ def failed_result(metric_name: str, message: str) -> MetricResult:
 
 
 def hit_rate_at_k(
-    retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRef], *, k: int = 5
+    retrieved: Sequence[RetrievedItem],
+    gold: Sequence[EvidenceRef],
+    *,
+    k: int = 5,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
 ) -> MetricResult:
     """Top-K 是否至少命中一条 Gold Evidence（1/0）。"""
     _check_k(k)
@@ -198,11 +254,14 @@ def hit_rate_at_k(
     items = _dedupe_retrieved(retrieved, k=k)
     for position, item in enumerate(items, start=1):
         for gold_item in gold_items:
-            if match_basis(gold_item, item):
+            basis = match_basis(
+                gold_item, item, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+            )
+            if basis:
                 return MetricResult(
                     metric_name=METRIC_HIT_RATE,
                     value=1.0,
-                    details={"k": k, "first_match_rank": position},
+                    details={"k": k, "first_match_rank": position, "basis": basis},
                 )
     return MetricResult(
         metric_name=METRIC_HIT_RATE,
@@ -212,7 +271,12 @@ def hit_rate_at_k(
 
 
 def mrr_at_k(
-    retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRef], *, k: int = 5
+    retrieved: Sequence[RetrievedItem],
+    gold: Sequence[EvidenceRef],
+    *,
+    k: int = 5,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
 ) -> MetricResult:
     """第一个命中的排名倒数；未命中为 0。"""
     _check_k(k)
@@ -222,7 +286,12 @@ def mrr_at_k(
 
     items = _dedupe_retrieved(retrieved, k=k)
     for position, item in enumerate(items, start=1):
-        if any(match_basis(gold_item, item) for gold_item in gold_items):
+        if any(
+            match_basis(
+                gold_item, item, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+            )
+            for gold_item in gold_items
+        ):
             return MetricResult(
                 metric_name=METRIC_MRR,
                 value=round(1.0 / position, 6),
@@ -235,7 +304,13 @@ def mrr_at_k(
     )
 
 
-def context_recall(retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRef]) -> MetricResult:
+def context_recall(
+    retrieved: Sequence[RetrievedItem],
+    gold: Sequence[EvidenceRef],
+    *,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
+) -> MetricResult:
     """命中的 Gold 条目数 / Gold 条目总数（Gold 为空 → skipped）。"""
     gold_items = _dedupe_gold(gold)
     if not gold_items:
@@ -245,7 +320,21 @@ def context_recall(retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRe
     matched: list[dict[str, Any]] = []
     unmatched: list[int] = []
     for index, gold_item in enumerate(gold_items):
-        basis = next((basis for item in items if (basis := match_basis(gold_item, item))), None)
+        basis = next(
+            (
+                b
+                for item in items
+                if (
+                    b := match_basis(
+                        gold_item,
+                        item,
+                        match_mode=match_mode,
+                        token_f1_threshold=token_f1_threshold,
+                    )
+                )
+            ),
+            None,
+        )
         if basis is None:
             unmatched.append(index)
         else:
@@ -274,7 +363,12 @@ def context_recall(retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRe
 
 
 def context_precision_at_k(
-    retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRef], *, k: int = 5
+    retrieved: Sequence[RetrievedItem],
+    gold: Sequence[EvidenceRef],
+    *,
+    k: int = 5,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
 ) -> MetricResult:
     """Precision@K：Top-K 中相关条目数 / 实际返回条目数（不考虑位置权重）。"""
     _check_k(k)
@@ -293,7 +387,12 @@ def context_precision_at_k(
     relevant_positions = [
         position
         for position, item in enumerate(items, start=1)
-        if any(match_basis(gold_item, item) for gold_item in gold_items)
+        if any(
+            match_basis(
+                gold_item, item, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+            )
+            for gold_item in gold_items
+        )
     ]
     return MetricResult(
         metric_name=METRIC_CONTEXT_PRECISION_AT_K,
@@ -309,7 +408,12 @@ def context_precision_at_k(
 
 
 def context_precision_ap_at_k(
-    retrieved: Sequence[RetrievedItem], gold: Sequence[EvidenceRef], *, k: int = 5
+    retrieved: Sequence[RetrievedItem],
+    gold: Sequence[EvidenceRef],
+    *,
+    k: int = 5,
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
 ) -> MetricResult:
     """AP@K：`(1/min(|G|,K)) · Σ P@i · rel_i`（考虑排名）。"""
     _check_k(k)
@@ -329,7 +433,12 @@ def context_precision_ap_at_k(
     precision_at_each_rank: list[float] = []
     hits = 0
     for position, item in enumerate(items, start=1):
-        relevant = any(match_basis(gold_item, item) for gold_item in gold_items)
+        relevant = any(
+            match_basis(
+                gold_item, item, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+            )
+            for gold_item in gold_items
+        )
         flag = 1 if relevant else 0
         relevant_flags.append(flag)
         hits += flag
@@ -362,6 +471,8 @@ def evaluate_retrieval(
     *,
     k: int = 5,
     precision_mode: PrecisionMode = "at_k",
+    match_mode: EvidenceMatchMode = "exact",
+    token_f1_threshold: float = DEFAULT_TOKEN_F1_THRESHOLD,
 ) -> dict[str, MetricResult]:
     """一次算齐检索指标（3C 批量任务用）。
 
@@ -370,20 +481,34 @@ def evaluate_retrieval(
     """
     if precision_mode not in ("at_k", "ap"):
         raise ValueError("precision_mode 必须是 'at_k' 或 'ap'")
+    if match_mode not in ("exact", "substring", "token_f1"):
+        raise ValueError("match_mode 必须是 'exact'、'substring' 或 'token_f1'")
 
     results = {
-        METRIC_HIT_RATE: hit_rate_at_k(retrieved, gold, k=k),
-        METRIC_MRR: mrr_at_k(retrieved, gold, k=k),
-        METRIC_CONTEXT_RECALL: context_recall(retrieved, gold),
+        METRIC_HIT_RATE: hit_rate_at_k(
+            retrieved, gold, k=k, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+        ),
+        METRIC_MRR: mrr_at_k(
+            retrieved, gold, k=k, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+        ),
+        METRIC_CONTEXT_RECALL: context_recall(
+            retrieved, gold, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+        ),
     }
     if precision_mode == "at_k":
-        results[METRIC_CONTEXT_PRECISION_AT_K] = context_precision_at_k(retrieved, gold, k=k)
+        results[METRIC_CONTEXT_PRECISION_AT_K] = context_precision_at_k(
+            retrieved, gold, k=k, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+        )
     else:
-        results[METRIC_CONTEXT_PRECISION_AP_AT_K] = context_precision_ap_at_k(retrieved, gold, k=k)
+        results[METRIC_CONTEXT_PRECISION_AP_AT_K] = context_precision_ap_at_k(
+            retrieved, gold, k=k, match_mode=match_mode, token_f1_threshold=token_f1_threshold
+        )
     return results
 
 
 __all__ = [
+    "DEFAULT_TOKEN_F1_THRESHOLD",
+    "EvidenceMatchMode",
     "EvidenceRef",
     "METRIC_CONTEXT_PRECISION_AP_AT_K",
     "METRIC_CONTEXT_PRECISION_AT_K",
