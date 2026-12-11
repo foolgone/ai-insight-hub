@@ -83,6 +83,31 @@ const PROMPT_TEMPLATE_LABELS = {
   custom: '自定义 Prompt',
 }
 
+export const EVIDENCE_MATCH_MODE_OPTIONS = [
+  { value: 'exact', label: '严格匹配（exact，默认）' },
+  { value: 'substring', label: '宽松子串匹配（substring，推荐外部灰盒）' },
+  { value: 'token_f1', label: '词元重叠匹配（token_f1 ≥ 0.7）' },
+]
+
+export const EVIDENCE_MATCH_MODE_LABELS = {
+  exact: '严格匹配（exact）',
+  substring: '宽松子串（substring）',
+  token_f1: '词元 F1（token_f1）',
+}
+
+export function evidenceMatchModeLabel(mode) {
+  return EVIDENCE_MATCH_MODE_LABELS[mode] || EVIDENCE_MATCH_MODE_LABELS.exact
+}
+
+export const GRAYBOX_ROOT_CAUSE_LABELS = {
+  kb_gap: '知识库缺口',
+  retrieval_miss: '检索漏召回',
+  ranking_truncation: 'Top-K 排序截断',
+  chunking_fragmentation: '切片过碎 / 不完整',
+  context_hallucination: '偏离上下文幻觉',
+  conflict_undisclosed: '文档冲突未披露',
+}
+
 export function runStatusMeta(status) {
   return RUN_STATUS_META[status] || { label: status || '未知', variant: 'default' }
 }
@@ -154,6 +179,7 @@ export function extractRunTuningParams(run) {
   const retrievalMode = tuning.retrieval_mode ?? retrieval.retrieval_mode ?? 'hybrid'
   const hybridAlpha = tuning.hybrid_alpha ?? retrieval.hybrid_alpha ?? 0.6
   const scoreThreshold = tuning.score_threshold ?? retrieval.score_threshold ?? 0
+  const evidenceMatchMode = tuning.evidence_match_mode ?? retrieval.evidence_match_mode ?? null
   const synthesisMode = tuning.synthesis_mode ?? retrieval.synthesis_mode ?? 'extractive'
   const temperature = tuning.temperature ?? retrieval.temperature ?? 0.1
   const promptTemplate = tuning.prompt_template ?? retrieval.prompt_template ?? 'strict_grounded'
@@ -186,6 +212,15 @@ export function extractRunTuningParams(run) {
       label: 'Precision 口径',
       value: precisionMode === 'ap' ? 'AP@K' : 'P@K',
     },
+    ...(evidenceMatchMode
+      ? [
+          {
+            key: 'evidence_match_mode',
+            label: '证据匹配模式',
+            value: evidenceMatchModeLabel(evidenceMatchMode),
+          },
+        ]
+      : []),
   ]
 
   if (run.execution_mode === 'query') {
@@ -698,7 +733,11 @@ export const ROOT_CAUSE_OPTIONS = [
 
 export function rootCauseLabel(code) {
   if (!code) return '—'
-  return ROOT_CAUSE_OPTIONS.find(option => option.value === code)?.label || code
+  return (
+    ROOT_CAUSE_OPTIONS.find(option => option.value === code)?.label ||
+    GRAYBOX_ROOT_CAUSE_LABELS[code] ||
+    code
+  )
 }
 
 export const CASE_VERDICT_META = {

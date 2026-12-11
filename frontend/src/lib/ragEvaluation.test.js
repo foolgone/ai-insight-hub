@@ -11,6 +11,7 @@ import {
   countCaseDiff,
   DEFAULT_GATE_THRESHOLDS,
   evaluateCaseGate,
+  evidenceMatchModeLabel,
   extractRunTuningParams,
   metricComparisonRows,
   claimsOf,
@@ -407,5 +408,26 @@ describe('Phase 2 gate thresholds and review helpers', () => {
     expect(parseByoTracesInput('{"item_key":"K1"}').error).toMatch(/缺少 answer/)
     expect(parseByoTracesInput('{"answer":"ok"}').error).toMatch(/缺少 item_key 或 query/)
     expect(parseByoTracesInput('not-json').error).toMatch(/解析失败/)
+  })
+
+  it('Phase 4 Stage 3 证据匹配标签、灰盒根因标签与 extractRunTuningParams', () => {
+    expect(evidenceMatchModeLabel('exact')).toBe('严格匹配（exact）')
+    expect(evidenceMatchModeLabel('substring')).toBe('宽松子串（substring）')
+    expect(evidenceMatchModeLabel('token_f1')).toBe('词元 F1（token_f1）')
+
+    expect(rootCauseLabel('kb_gap')).toBe('知识库缺口')
+    expect(rootCauseLabel('retrieval_miss')).toBe('检索未召回')
+    expect(rootCauseLabel('ranking_truncation')).toBe('Top-K 排序截断')
+    expect(rootCauseLabel('chunking_fragmentation')).toBe('切片过碎 / 不完整')
+    expect(rootCauseLabel('context_hallucination')).toBe('偏离上下文幻觉')
+    expect(rootCauseLabel('conflict_undisclosed')).toBe('文档冲突未披露')
+
+    const params = extractRunTuningParams({
+      execution_mode: 'query',
+      retrieval_config: { top_k: 5, evidence_match_mode: 'substring' },
+      config_snapshot: { split: 'test', tuning: {} },
+    })
+    const byKey = Object.fromEntries(params.map(p => [p.key, p.value]))
+    expect(byKey.evidence_match_mode).toBe('宽松子串（substring）')
   })
 })

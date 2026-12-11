@@ -1,8 +1,8 @@
 # 26 · Phase 4：第三方 RAG 知识库体检与优化框架方案
 
-> 状态：设计定稿（待阶段 0 实施）
-> 日期：2026-12-09
-> 关联：`24-Phase3A-Agent监控与链路追踪底座方案.md`、`25-Phase3B-RAG评测飞轮闭环方案.md`、`backend/app/application/metrics.py`、`backend/app/services/rag_judge/models.py`、`backend/app/services/rag_judge/faithfulness_v3.py`、`backend/app/core/config.py`
+> 状态：已验收完成（阶段 0–3 全部合入 main，含前端灰盒字段收尾）
+> 日期：2026-12-11
+> 关联：`24-Phase3A-Agent监控与链路追踪底座方案.md`、`25-Phase3B-RAG评测飞轮闭环方案.md`、`27-Phase4-阶段0-Judge自检与定标报告.md`、`28-Phase4-阶段3-外部端到端金标与灵敏度验证报告.md`、`backend/app/application/metrics.py`、`backend/app/services/rag_judge/models.py`、`backend/app/services/rag_judge/faithfulness_v3.py`、`backend/app/core/config.py`
 > 背景：在 Phase 1–3B 已建成「QA 数据集版本管理 + 批量评测与对比 + Judge 校准与 Trace 底座」的基础上，完成产品主视角切换与方法论校准——将系统收束为**面向第三方 RAG 知识库的「体检与持续优化工作台」**，先验证评测尺子本身的可信度，再打通“真实业务出题 → 黑盒/灰盒接入体检 → 可执行优化清单 → 纵向回归防退化”的闭环。
 
 ---
@@ -245,3 +245,14 @@
 1. **严格单向依赖**：新增外部 HTTP Target 客户端先在 `app/ports/` 定义 Protocol，具体 HTTP/SSE 适配器放服务侧实现并经 `app/composition/` 注入；`api/` 与 `application/` 严禁直接写库或 `.delay()`，保持 `lint-imports` 0 违约。
 2. **凭据与网络安全**：HTTP Target 的 API Key / Authorization Header 必须走 Fernet 加密落库，响应脱敏展示；严禁绕过 SSRF 内网地址检查（如需内网联调必须通过显式白名单配置放行）。
 3. **文档与 CI 规范**：本方案文档仅修改 `docs/**`，不触发重型测试构建；后续代码实施按阶段拆 PR 合并进 `main`，每阶段确保 `pytest`、`black`、`flake8`、`mypy` 与 `lint-imports` 全绿。
+
+### 9.3 交付与验收追踪
+
+| 阶段 | PR / 提交 | 核心交付 | 验收结论 |
+| --- | --- | --- | --- |
+| 阶段 0 | PR #109 (`68e4926`) | 40 题金标定标、`v1.2.5` vs `v1.0.0` 自检对比、默认 Prompt 切换至 `v1.2.5` | 已验收通过（[报告 #27](27-Phase4-阶段0-Judge自检与定标报告.md)） |
+| 阶段 1A | PR #110 (`5d936f4`) | 通用外部 HTTP Target 适配器（`rag_targets`）、Fernet 凭据加密、试跑与批量评测接入 | 已合入 `main` |
+| 阶段 1B | PR #111 (`d203e65`) | 探针元数据、确定性断言、黑盒 7 类症状初判、拒答隔离、BYO-Traces 导入、整改清单与纵向 Diff | 已合入 `main` |
+| 阶段 2 | PR #112 (`bed384f`) | 前端工作台：外部 Target 管理、BYO-Traces 导入、黑盒诊断面板、整改抽屉、纵向对比视图 | 已合入 `main` |
+| 阶段 3 | PR #113 (`f5c6211`) | 宽松灰盒匹配（`exact \| substring \| token_f1`）、外源解锁 `faithfulness`、6 类灰盒根因定责矩阵、60 样本真实 LLM 端到端 5 项门禁全绿 | 已验收通过（[报告 #28](28-Phase4-阶段3-外部端到端金标与灵敏度验证报告.md)） |
+| 阶段 3 收尾 | `feat/phase4-stage3-frontend-and-doc-wrapup` | 前端新建评测/BYO 导入弹窗透出 `evidence_match_mode`，诊断面板与整改抽屉展示 `auto_root_cause_distribution` 与灰盒中文标签，回标方案状态 | 本分支交付 |

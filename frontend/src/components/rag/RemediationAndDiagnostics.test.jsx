@@ -130,6 +130,62 @@ describe('Phase 4 Stage 2 Diagnostic Components', () => {
     expect(screen.getByText('单一事实核查')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
     expect(screen.getByText(/该拒未拒 · 1/)).toBeInTheDocument()
+    expect(screen.queryByText(/灰盒根因自动定责分布/)).not.toBeInTheDocument()
+  })
+
+  it('ProbeAndAbstentionPanel 与 RemediationPlanDrawer 在灰盒模式下展示根因自动定责分布', async () => {
+    render(
+      <ProbeAndAbstentionPanel
+        aggregate={{
+          symptom_distribution: { missing_condition: 1 },
+          auto_root_cause_distribution: {
+            ranking_truncation: 2,
+            context_hallucination: 1,
+          },
+        }}
+      />
+    )
+    expect(screen.getByText(/灰盒根因自动定责分布/)).toBeInTheDocument()
+    expect(screen.getByText(/Top-K 排序截断 · 2/)).toBeInTheDocument()
+    expect(screen.getByText(/偏离上下文幻觉 · 1/)).toBeInTheDocument()
+
+    getRagRemediationPlan.mockResolvedValueOnce({
+      ...PLAN,
+      epistemic_boundary: {
+        mode: 'graybox',
+        has_contexts: true,
+        context_coverage: 1,
+        label: '灰盒精诊',
+        statement: '携带完整引用片段',
+      },
+      summary: {
+        ...PLAN.summary,
+        retrieval_and_chunking_fixes_count: 1,
+        auto_root_cause_distribution: { ranking_truncation: 1 },
+      },
+      retrieval_and_chunking_fixes: [
+        {
+          dataset_item_id: 'item-3',
+          item_key: 'Q-03',
+          query: '退货前置条件？',
+          symptom_tag: 'missing_condition',
+          root_cause: 'ranking_truncation',
+          suggested_action: '增大 Top-K 或加入 Rerank。',
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    render(
+      <QueryClientProvider client={client}>
+        <RemediationPlanDrawer open onClose={vi.fn()} runId="run-gray" datasetName="灰盒考卷" />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByText(/灰盒自动定责分布：/)).toBeInTheDocument()
+    expect(screen.getByText(/Top-K 排序截断 · 1/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /检索与切片排查/ }))
+    expect(await screen.findByText('Top-K 排序截断')).toBeInTheDocument()
   })
 
   it('RemediationPlanDrawer 支持分桶切换与 Markdown / CSV 导出', async () => {
