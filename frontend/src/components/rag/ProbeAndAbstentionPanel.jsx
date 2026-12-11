@@ -123,7 +123,9 @@ export function ProbeAndAbstentionPanel({ aggregate }) {
 
         {autoRootCauseEntries.length > 0 ? (
           <div className="mt-4 border-t border-gray-100 pt-3">
-            <p className="text-xs font-medium text-gray-700">灰盒根因自动定责分布（6 类根因矩阵）</p>
+            <p className="text-xs font-medium text-gray-700">
+              灰盒根因自动定责分布（6 类根因矩阵）
+            </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {autoRootCauseEntries.map(([cause, count]) => (
                 <Badge key={cause} variant="info" size="sm">

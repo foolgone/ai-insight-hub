@@ -115,7 +115,9 @@ describe('ByoTraceImportModal', () => {
 
     const input = screen.getByLabelText(/日志内容/)
     await user.click(input)
-    await user.paste('{"item_key":"Q1","answer":"7天退货","retrieved_contexts":[{"content":"原文"}]}')
+    await user.paste(
+      '{"item_key":"Q1","answer":"7天退货","retrieved_contexts":[{"content":"原文"}]}'
+    )
 
     await user.click(screen.getByRole('button', { name: '导入并启动评测' }))
     await waitFor(() =>

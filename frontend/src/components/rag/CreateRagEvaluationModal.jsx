@@ -16,10 +16,7 @@ import {
   useDatasetsQuery,
 } from '../../hooks/useRagEvaluations'
 import { useRagTargetsQuery } from '../../hooks/useRagTargets'
-import {
-  EVIDENCE_MATCH_MODE_OPTIONS,
-  targetCapabilityMeta,
-} from '../../lib/ragEvaluation'
+import { EVIDENCE_MATCH_MODE_OPTIONS, targetCapabilityMeta } from '../../lib/ragEvaluation'
 
 const MODE_OPTIONS = [
   { label: 'query：执行检索 + 生成答案 + Judge', value: 'query' },
