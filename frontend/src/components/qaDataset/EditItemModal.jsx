@@ -7,12 +7,35 @@ import { Select } from '../Select'
 import { Textarea } from '../Textarea'
 import { updateQaDatasetItem } from '../../api/qaDatasets'
 import { getErrorMessage } from '../../lib/errorMessages'
+import {
+  EXPECTED_BEHAVIOR_OPTIONS,
+  PROBE_TYPE_OPTIONS,
+  SOURCE_ORIGIN_OPTIONS,
+} from '../../lib/ragEvaluation'
 
 const SPLIT_OPTIONS = [
   { label: 'test', value: 'test' },
   { label: 'valid', value: 'valid' },
   { label: 'train', value: 'train' },
 ]
+
+const PROBE_SELECT_OPTIONS = [{ label: '未指定探针', value: '' }, ...PROBE_TYPE_OPTIONS]
+const BEHAVIOR_SELECT_OPTIONS = [
+  { label: '默认作答（answer）', value: '' },
+  ...EXPECTED_BEHAVIOR_OPTIONS,
+]
+const ORIGIN_SELECT_OPTIONS = [{ label: '未标注来源', value: '' }, ...SOURCE_ORIGIN_OPTIONS]
+
+function parseLineList(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+}
+
+function formatLineList(arr) {
+  return Array.isArray(arr) ? arr.map(String).join('\n') : ''
+}
 
 function toEvidenceDrafts(list) {
   if (!Array.isArray(list)) return []
@@ -42,6 +65,12 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
   const [split, setSplit] = useState('test')
   const [category, setCategory] = useState('')
   const [difficulty, setDifficulty] = useState('')
+  const [probeType, setProbeType] = useState('')
+  const [expectedBehavior, setExpectedBehavior] = useState('')
+  const [sourceOrigin, setSourceOrigin] = useState('')
+  const [mustContainAll, setMustContainAll] = useState('')
+  const [mustNotContain, setMustNotContain] = useState('')
+  const [regexMatch, setRegexMatch] = useState('')
   const [evidences, setEvidences] = useState([])
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -53,6 +82,14 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
     setSplit(item.split || 'test')
     setCategory(item.category || '')
     setDifficulty(item.difficulty || '')
+    const meta = item.metadata && typeof item.metadata === 'object' ? item.metadata : {}
+    const assertions = meta.assertions && typeof meta.assertions === 'object' ? meta.assertions : {}
+    setProbeType(meta.probe_type || '')
+    setExpectedBehavior(meta.expected_behavior || '')
+    setSourceOrigin(meta.source_origin || '')
+    setMustContainAll(formatLineList(assertions.must_contain_all))
+    setMustNotContain(formatLineList(assertions.must_not_contain))
+    setRegexMatch(formatLineList(assertions.regex_match))
     setEvidences(toEvidenceDrafts(item.gold_evidence))
     setError('')
     setSubmitting(false)
@@ -103,6 +140,31 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
       })
     }
 
+    const prevMeta = item.metadata && typeof item.metadata === 'object' ? { ...item.metadata } : {}
+    const existingAssertions =
+      prevMeta.assertions && typeof prevMeta.assertions === 'object'
+        ? { ...prevMeta.assertions }
+        : {}
+    const nextAll = parseLineList(mustContainAll)
+    const nextNot = parseLineList(mustNotContain)
+    const nextRegex = parseLineList(regexMatch)
+    if (nextAll.length) existingAssertions.must_contain_all = nextAll
+    else delete existingAssertions.must_contain_all
+    if (nextNot.length) existingAssertions.must_not_contain = nextNot
+    else delete existingAssertions.must_not_contain
+    if (nextRegex.length) existingAssertions.regex_match = nextRegex
+    else delete existingAssertions.regex_match
+
+    const nextMeta = { ...prevMeta }
+    if (probeType) nextMeta.probe_type = probeType
+    else delete nextMeta.probe_type
+    if (expectedBehavior) nextMeta.expected_behavior = expectedBehavior
+    else delete nextMeta.expected_behavior
+    if (sourceOrigin) nextMeta.source_origin = sourceOrigin
+    else delete nextMeta.source_origin
+    if (Object.keys(existingAssertions).length > 0) nextMeta.assertions = existingAssertions
+    else delete nextMeta.assertions
+
     setError('')
     setSubmitting(true)
     try {
@@ -113,6 +175,7 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
         split,
         category: category.trim() || null,
         difficulty: difficulty.trim() || null,
+        metadata: nextMeta,
       })
       await onSaved?.(updated)
       onClose?.()
@@ -315,6 +378,83 @@ export function EditItemModal({ open, onClose, datasetId, versionId, item, onSav
             </div>
           )}
         </div>
+
+        <details className="rounded border border-gray-200 bg-gray-50/50 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-gray-700">
+            黑盒探针与确定性断言（可选）
+          </summary>
+          <div className="mt-3 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <span className="mb-1 block text-xs font-medium text-gray-700">能力探针类型</span>
+                <Select
+                  ariaLabel="能力探针类型"
+                  options={PROBE_SELECT_OPTIONS}
+                  value={probeType}
+                  onChange={setProbeType}
+                />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-gray-700">
+                  预期行为（拒答防线）
+                </span>
+                <Select
+                  ariaLabel="预期行为"
+                  options={BEHAVIOR_SELECT_OPTIONS}
+                  value={expectedBehavior}
+                  onChange={setExpectedBehavior}
+                />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-gray-700">样本来源</span>
+                <Select
+                  ariaLabel="样本来源"
+                  options={ORIGIN_SELECT_OPTIONS}
+                  value={sourceOrigin}
+                  onChange={setSourceOrigin}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-gray-600" htmlFor="qa-assert-all">
+                  必含关键词（每行一条）
+                </label>
+                <Textarea
+                  id="qa-assert-all"
+                  rows={2}
+                  value={mustContainAll}
+                  onChange={setMustContainAll}
+                  placeholder="例如：7天"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-gray-600" htmlFor="qa-assert-not">
+                  违禁词红线（每行一条）
+                </label>
+                <Textarea
+                  id="qa-assert-not"
+                  rows={2}
+                  value={mustNotContain}
+                  onChange={setMustNotContain}
+                  placeholder="例如：30天无条件"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-gray-600" htmlFor="qa-assert-regex">
+                  正则匹配规则（每行一条）
+                </label>
+                <Textarea
+                  id="qa-assert-regex"
+                  rows={2}
+                  value={regexMatch}
+                  onChange={setRegexMatch}
+                  placeholder={String.raw`\d+天`}
+                />
+              </div>
+            </div>
+          </div>
+        </details>
 
         {error ? (
           <p role="alert" className="text-sm text-error-700">

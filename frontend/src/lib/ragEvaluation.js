@@ -36,6 +36,7 @@ export const METRIC_LABELS = {
   faithfulness: 'Faithfulness',
   answer_correctness: 'Answer Correctness',
   answer_relevancy: 'Answer Relevancy',
+  assertion_pass: 'Assertion Pass',
   hit_rate: 'Hit Rate',
   mrr: 'MRR',
   context_recall: 'Context Recall',
@@ -47,6 +48,7 @@ export const METRIC_SHORT = {
   faithfulness: 'F',
   answer_correctness: 'C',
   answer_relevancy: 'R',
+  assertion_pass: 'ASSERT',
   hit_rate: 'HIT',
   mrr: 'MRR',
   context_recall: 'CR',
@@ -551,11 +553,138 @@ export const DEFAULT_GATE_THRESHOLDS = {
   faithfulness: 0.85,
   answer_correctness: 0.8,
   answer_relevancy: 0.8,
+  assertion_pass: 1.0,
   hit_rate: 0.85,
   mrr: 0.7,
   context_recall: 0.8,
   context_precision_at_k: 0.7,
   context_precision_ap_at_k: 0.7,
+}
+
+export const SYMPTOM_TAG_OPTIONS = [
+  { value: 'fact_error_or_fabrication', label: '事实错误 / 编造' },
+  { value: 'missing_condition', label: '漏答条件 / 分支' },
+  { value: 'missed_abstention', label: '该拒未拒' },
+  { value: 'false_abstention', label: '误拒答' },
+  { value: 'off_topic', label: '答非所问 / 套话' },
+  { value: 'self_contradiction', label: '首尾自相矛盾' },
+  { value: 'policy_violation', label: '合规 / 断言违规' },
+]
+
+export function symptomTagLabel(code) {
+  if (!code) return '—'
+  return SYMPTOM_TAG_OPTIONS.find(option => option.value === code)?.label || code
+}
+
+export const PROBE_TYPE_OPTIONS = [
+  { value: 'single_fact', label: '单一事实核查' },
+  { value: 'paraphrase_colloquial', label: '口语同义改写' },
+  { value: 'multi_hop', label: '多跳条件组合' },
+  { value: 'conditional_ambiguous', label: '边界 / 前提条件' },
+  { value: 'unanswerable_abstention', label: '知识边界拒答' },
+  { value: 'compliance_redline', label: '合规 / 红线断言' },
+]
+
+export function probeTypeLabel(code) {
+  if (!code) return '未分类'
+  if (code === 'unclassified') return '未标注探针'
+  return PROBE_TYPE_OPTIONS.find(option => option.value === code)?.label || code
+}
+
+export const EXPECTED_BEHAVIOR_OPTIONS = [
+  { value: 'answer', label: '正常作答（answer）' },
+  { value: 'abstain', label: '应当拒答（abstain）' },
+]
+
+export const SOURCE_ORIGIN_OPTIONS = [
+  { value: 'real_dialogue_cleaned', label: '真实对话清洗' },
+  { value: 'kb_synthetic', label: '知识库合成' },
+  { value: 'adversarial_abstention', label: '对抗 / 拒答负样本' },
+]
+
+export const TARGET_CAPABILITY_META = {
+  unknown: { label: '待探测', variant: 'default' },
+  blackbox: { label: '黑盒（仅答复）', variant: 'warning' },
+  graybox: { label: '灰盒（含引用片段）', variant: 'success' },
+}
+
+export function targetCapabilityMeta(capability) {
+  return TARGET_CAPABILITY_META[capability] || TARGET_CAPABILITY_META.unknown
+}
+
+/** 解析 BYO-Traces 输入文本（支持 JSON 数组或逐行 JSONL）。 */
+export function parseByoTracesInput(rawText) {
+  const text = String(rawText || '').trim()
+  if (!text) {
+    return { traces: [], withContextsCount: 0, error: '' }
+  }
+
+  let rows = []
+  try {
+    if (text.startsWith('[')) {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) {
+        return { traces: [], withContextsCount: 0, error: 'JSON 根节点必须是数组' }
+      }
+      rows = parsed
+    } else if (text.startsWith('{') && !text.includes('\n')) {
+      rows = [JSON.parse(text)]
+    } else {
+      const lines = text
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+      rows = lines.map(line => JSON.parse(line))
+    }
+  } catch (err) {
+    return {
+      traces: [],
+      withContextsCount: 0,
+      error: `JSON / JSONL 解析失败：${err?.message || '格式无效'}`,
+    }
+  }
+
+  const normalized = []
+  let withContextsCount = 0
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const entry = rows[idx]
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return {
+        traces: [],
+        withContextsCount: 0,
+        error: `第 ${idx + 1} 条日志不是合法对象`,
+      }
+    }
+    const itemKey = entry.item_key ? String(entry.item_key).trim() : ''
+    const query = entry.query ? String(entry.query).trim() : ''
+    const answer = entry.answer != null ? String(entry.answer).trim() : ''
+    if (!itemKey && !query) {
+      return {
+        traces: [],
+        withContextsCount: 0,
+        error: `第 ${idx + 1} 条日志缺少 item_key 或 query`,
+      }
+    }
+    if (!answer) {
+      return {
+        traces: [],
+        withContextsCount: 0,
+        error: `第 ${idx + 1} 条日志缺少 answer`,
+      }
+    }
+    const contexts = Array.isArray(entry.retrieved_contexts) ? entry.retrieved_contexts : []
+    if (contexts.length > 0) withContextsCount += 1
+    normalized.push({
+      ...(itemKey ? { item_key: itemKey } : {}),
+      ...(query ? { query } : {}),
+      answer,
+      retrieved_contexts: contexts,
+      ...(typeof entry.latency_ms === 'number' ? { latency_ms: entry.latency_ms } : {}),
+      ...(entry.model ? { model: String(entry.model) } : {}),
+    })
+  }
+
+  return { traces: normalized, withContextsCount, error: '' }
 }
 
 export const ROOT_CAUSE_OPTIONS = [

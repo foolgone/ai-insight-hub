@@ -33,6 +33,8 @@ import {
   ROOT_CAUSE_OPTIONS,
   rootCauseLabel,
   shortId,
+  SYMPTOM_TAG_OPTIONS,
+  symptomTagLabel,
 } from '../../lib/ragEvaluation'
 
 const VERDICT_OPTIONS = [
@@ -42,6 +44,7 @@ const VERDICT_OPTIONS = [
 ]
 
 const ROOT_CAUSE_SELECT_OPTIONS = [{ label: '暂未指定归因', value: '' }, ...ROOT_CAUSE_OPTIONS]
+const SYMPTOM_TAG_SELECT_OPTIONS = [{ label: '暂未指定症状', value: '' }, ...SYMPTOM_TAG_OPTIONS]
 
 const PRIORITY_OPTIONS = [
   { label: '高优先级（high）', value: 'high' },
@@ -88,6 +91,7 @@ export default function RagEvaluationCaseDetail() {
 
   const [verdict, setVerdict] = useState('pending')
   const [rootCause, setRootCause] = useState('')
+  const [symptomTag, setSymptomTag] = useState('')
   const [humanScore, setHumanScore] = useState('')
   const [note, setNote] = useState('')
   const [gapPriority, setGapPriority] = useState('high')
@@ -98,6 +102,7 @@ export default function RagEvaluationCaseDetail() {
     if (!existingReview) return
     setVerdict(existingReview.verdict || 'pending')
     setRootCause(existingReview.root_cause || '')
+    setSymptomTag(existingReview.symptom_tag || '')
     setHumanScore(
       typeof existingReview.human_score === 'number' ? String(existingReview.human_score) : ''
     )
@@ -127,6 +132,11 @@ export default function RagEvaluationCaseDetail() {
         payload: {
           verdict,
           root_cause: rootCause || null,
+          ...(symptomTag
+            ? { symptom_tag: symptomTag }
+            : existingReview?.symptom_tag
+              ? { symptom_tag: null }
+              : {}),
           human_score: parsedScore,
           note: note.trim() || null,
         },
@@ -411,6 +421,11 @@ export default function RagEvaluationCaseDetail() {
                 当前归因：{rootCauseLabel(existingReview.root_cause)}
               </Badge>
             ) : null}
+            {existingReview?.symptom_tag ? (
+              <Badge variant="warning" size="sm">
+                表型症状：{symptomTagLabel(existingReview.symptom_tag)}
+              </Badge>
+            ) : null}
             {existingReview?.promoted_gap_id ? (
               <Badge variant="info" size="sm">
                 已关联知识库缺口 {shortId(existingReview.promoted_gap_id)}
@@ -418,7 +433,7 @@ export default function RagEvaluationCaseDetail() {
             ) : null}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <span className="mb-1 block text-xs font-medium text-gray-700">复核判定</span>
               <Select
@@ -437,6 +452,16 @@ export default function RagEvaluationCaseDetail() {
                 onChange={setRootCause}
                 disabled={!canWrite}
                 ariaLabel="Badcase 根因"
+              />
+            </div>
+            <div>
+              <span className="mb-1 block text-xs font-medium text-gray-700">黑盒表型症状</span>
+              <Select
+                options={SYMPTOM_TAG_SELECT_OPTIONS}
+                value={symptomTag}
+                onChange={setSymptomTag}
+                disabled={!canWrite}
+                ariaLabel="黑盒表型症状"
               />
             </div>
             <div>

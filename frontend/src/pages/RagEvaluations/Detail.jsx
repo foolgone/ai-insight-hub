@@ -19,8 +19,11 @@ import { Popconfirm } from '../../components/Popconfirm'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { BadcaseRerunModal } from '../../components/rag/BadcaseRerunModal'
+import { EpistemicBoundaryBanner } from '../../components/rag/EpistemicBoundaryBanner'
+import { ProbeAndAbstentionPanel } from '../../components/rag/ProbeAndAbstentionPanel'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCaseQuickReviewModal } from '../../components/rag/RagCaseQuickReviewModal'
+import { RemediationPlanDrawer } from '../../components/rag/RemediationPlanDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import {
   useCancelRagEvaluation,
@@ -48,6 +51,7 @@ import {
   itemDisplayLabel,
   judgeMetricRows,
   metricLabel,
+  metricMean,
   metricShort,
   resolveRunThresholds,
   resultStatusMeta,
@@ -57,6 +61,7 @@ import {
   runKnownIssues,
   runStatusMeta,
   shortId,
+  symptomTagLabel,
 } from '../../lib/ragEvaluation'
 
 const GATE_FILTER_OPTIONS = [
@@ -120,6 +125,7 @@ export default function RagEvaluationDetail() {
   const [rootCauseFilter, setRootCauseFilter] = useState('all')
   const [quickReviewOpen, setQuickReviewOpen] = useState(false)
   const [badcaseRerunOpen, setBadcaseRerunOpen] = useState(false)
+  const [remediationOpen, setRemediationOpen] = useState(false)
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
   const retryMutation = useRetryRagEvaluation()
@@ -339,6 +345,11 @@ export default function RagEvaluationDetail() {
                     {rootCauseLabel(record.review.root_cause)}
                   </span>
                 ) : null}
+                {record.review.symptom_tag ? (
+                  <Badge variant="warning" size="sm">
+                    {symptomTagLabel(record.review.symptom_tag)}
+                  </Badge>
+                ) : null}
                 {record.review.promoted_gap_id ? (
                   <Badge variant="info" size="sm">
                     已转缺口
@@ -490,6 +501,15 @@ export default function RagEvaluationDetail() {
               <LuArrowLeftRight className="h-4 w-4" aria-hidden="true" />
               对比此 Run
             </Link>
+            {isTerminalRun ? (
+              <Button
+                variant="outline"
+                icon={<LuClipboardCheck className="h-4 w-4" />}
+                onClick={() => setRemediationOpen(true)}
+              >
+                导出整改清单
+              </Button>
+            ) : null}
             <Link
               to="/reports"
               className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50"
@@ -502,6 +522,7 @@ export default function RagEvaluationDetail() {
       </div>
 
       <RagBetaNotice issues={issues} />
+      <EpistemicBoundaryBanner boundary={run.aggregate?.epistemic_boundary} />
 
       {actionNotice ? (
         <div
@@ -581,13 +602,31 @@ export default function RagEvaluationDetail() {
           {retrievalRows.length > 0 ? (
             <h2 className="text-sm font-semibold text-gray-700">生成层指标（LLM Judge）</h2>
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {metricRows.map(row => (
               <MetricCard key={row.name} row={row} threshold={thresholds?.[row.name]} />
             ))}
+            {run.aggregate?.metrics?.assertion_pass ? (
+              <MetricCard
+                row={{
+                  name: 'assertion_pass',
+                  label: metricLabel('assertion_pass'),
+                  short: metricShort('assertion_pass'),
+                  mean: metricMean(run.aggregate, 'assertion_pass'),
+                  evaluated: run.aggregate.metrics.assertion_pass.evaluated ?? 0,
+                  invalid: run.aggregate.metrics.assertion_pass.invalid ?? 0,
+                  failed: run.aggregate.metrics.assertion_pass.failed ?? 0,
+                  skipped: run.aggregate.metrics.assertion_pass.skipped ?? 0,
+                  coverage: run.aggregate.metrics.assertion_pass.coverage ?? 0,
+                }}
+                threshold={thresholds?.assertion_pass}
+              />
+            ) : null}
           </div>
         </div>
       ) : null}
+
+      <ProbeAndAbstentionPanel aggregate={run.aggregate} />
 
       <div className="rounded-md border border-gray-200 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -622,16 +661,22 @@ export default function RagEvaluationDetail() {
             </Button>
           </div>
         </div>
-        {Object.keys(reviewSummary.by_root_cause || {}).length > 0 ? (
+        {Object.keys(reviewSummary.by_root_cause || {}).length > 0 ||
+        Object.keys(reviewSummary.by_symptom_tag || {}).length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2">
-            {Object.entries(reviewSummary.by_root_cause).map(([cause, count]) => (
+            {Object.entries(reviewSummary.by_root_cause || {}).map(([cause, count]) => (
               <span
-                key={cause}
+                key={`cause-${cause}`}
                 className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-xs text-gray-700"
               >
                 <span>{rootCauseLabel(cause)}</span>
                 <span className="font-mono font-semibold text-gray-900">{count}</span>
               </span>
+            ))}
+            {Object.entries(reviewSummary.by_symptom_tag || {}).map(([tag, count]) => (
+              <Badge key={`sym-${tag}`} variant="warning" size="sm">
+                {symptomTagLabel(tag)} · {count}
+              </Badge>
             ))}
           </div>
         ) : null}
@@ -791,6 +836,13 @@ export default function RagEvaluationDetail() {
           setRetryRunId(created?.run_id || '')
           setRerunCompareTargetId(created?.run_id || '')
         }}
+      />
+
+      <RemediationPlanDrawer
+        open={remediationOpen}
+        onClose={() => setRemediationOpen(false)}
+        runId={run.id}
+        datasetName={run.dataset_name}
       />
     </section>
   )

@@ -20,6 +20,7 @@ import {
   itemDisplayLabel,
   metricShort,
   ROOT_CAUSE_OPTIONS,
+  SYMPTOM_TAG_OPTIONS,
 } from '../../lib/ragEvaluation'
 
 function lookupMap(collection, key) {
@@ -52,6 +53,7 @@ export function RagCaseQuickReviewModal({
 }) {
   const [index, setIndex] = useState(0)
   const [rootCause, setRootCause] = useState('')
+  const [symptomTag, setSymptomTag] = useState('')
   const [note, setNote] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [doneMessage, setDoneMessage] = useState('')
@@ -87,6 +89,7 @@ export function RagCaseQuickReviewModal({
   useEffect(() => {
     if (!currentItemId) return
     setRootCause(currentReview?.root_cause || '')
+    setSymptomTag(currentReview?.symptom_tag || '')
     setNote(currentReview?.note || '')
     setErrorMessage('')
   }, [currentItemId, currentReview])
@@ -108,6 +111,7 @@ export function RagCaseQuickReviewModal({
         await onSubmitReview(current.itemId, {
           verdict,
           root_cause: verdict === 'fail' ? rootCause || 'other' : null,
+          ...(verdict === 'fail' && symptomTag ? { symptom_tag: symptomTag } : {}),
           note: note.trim() || null,
         })
         handleAdvance()
@@ -115,7 +119,7 @@ export function RagCaseQuickReviewModal({
         setErrorMessage(getErrorMessage(err))
       }
     },
-    [canWrite, current, handleAdvance, note, onSubmitReview, rootCause, submitting]
+    [canWrite, current, handleAdvance, note, onSubmitReview, rootCause, submitting, symptomTag]
   )
 
   const handleSkip = useCallback(() => {
@@ -333,6 +337,34 @@ export function RagCaseQuickReviewModal({
                       active
                         ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
                         : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-gray-700">
+              黑盒表型症状标签（可选，适用于无引用片段场景）
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {SYMPTOM_TAG_OPTIONS.map(option => {
+                const active = symptomTag === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() =>
+                      setSymptomTag(prev => (prev === option.value ? '' : option.value))
+                    }
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                      active
+                        ? 'border-warning-500 bg-warning-50 font-medium text-warning-800'
+                        : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                     }`}
                   >
                     {option.label}

@@ -149,6 +149,37 @@ export async function getRagEvaluationCalibration(params = {}) {
   return data
 }
 
+/**
+ * BYO-Traces 离线导入评测（支持黑盒无上下文或灰盒含上下文日志，Phase 4 1B）。
+ * @param {Object} payload
+ */
+export async function importByoTraces(payload) {
+  const { data } = await apiClient.post(endpoints.ragEvaluations.importTraces, payload)
+  return data
+}
+
+/**
+ * 纵向复测对比（基线 Run vs 候选 Run 四态迁移，Phase 4 1B）。
+ * @param {{ baseline_run_id: string, candidate_run_id: string }} params
+ */
+export async function compareRagEvaluations(params) {
+  const { data } = await apiClient.get(endpoints.ragEvaluations.compare, { params })
+  return data
+}
+
+/**
+ * 获取或导出《RAG 知识库优化整改清单》（json / markdown / csv，Phase 4 1B）。
+ * @param {string} runId
+ * @param {'json'|'markdown'|'csv'} [format='json']
+ */
+export async function getRagRemediationPlan(runId, format = 'json') {
+  const { data } = await apiClient.get(endpoints.ragEvaluations.remediationPlan(runId), {
+    params: { format },
+    responseType: format === 'json' ? 'json' : 'text',
+  })
+  return data
+}
+
 /** @param {string} traceId */
 export async function getRagTrace(traceId) {
   const { data } = await apiClient.get(endpoints.rag.trace(traceId))
