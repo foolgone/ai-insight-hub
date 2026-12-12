@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { LuArrowLeft, LuArrowLeftRight, LuDownload, LuFileText, LuRefreshCw } from 'react-icons/lu'
+import {
+  LuArrowLeft,
+  LuArrowLeftRight,
+  LuBookOpen,
+  LuDownload,
+  LuFileText,
+  LuInfo,
+  LuRefreshCw,
+} from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
@@ -8,7 +16,10 @@ import { Button } from '../../components/Button'
 import { Empty } from '../../components/Empty'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
+import { Tooltip } from '../../components/Tooltip'
 import { JudgeNoiseNotice } from '../../components/rag/JudgeNoiseNotice'
+import { MetricGuideDrawer } from '../../components/rag/MetricGuideDrawer'
+import { MetricHeaderLabel, MetricTooltip } from '../../components/rag/MetricHint'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { ComparisonReportModal } from '../../components/reports/ComparisonReportModal'
 import {
@@ -38,7 +49,8 @@ import {
   isSameConfigComparison,
   itemDisplayLabel,
   metricComparisonRows,
-  metricShort,
+  metricLayerMeta,
+  metricMeta,
   probeTypeLabel,
   shortId,
 } from '../../lib/ragEvaluation'
@@ -68,6 +80,7 @@ function formatDelta(delta) {
 export default function RagEvaluationCompare() {
   const [params, setParams] = useSearchParams()
   const [reportOpen, setReportOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const baseId = params.get('base') || ''
   const targetId = params.get('target') || ''
@@ -301,7 +314,7 @@ export default function RagEvaluationCompare() {
     },
     ...['faithfulness', 'answer_correctness', 'answer_relevancy'].map(metric => ({
       key: metric,
-      title: metricShort(metric),
+      title: <MetricHeaderLabel metricName={metric} compact />,
       render: (_, record) => {
         const row = (record.diff.deltas || []).find(item => item.name === metric)
         if (!row || (row.base === null && row.target === null)) {
@@ -371,6 +384,13 @@ export default function RagEvaluationCompare() {
         description="同一数据集版本下，比较两个已完成 Run 的指标与用例变化。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              icon={<LuBookOpen className="h-4 w-4" />}
+              onClick={() => setGuideOpen(true)}
+            >
+              指标说明
+            </Button>
             <Button
               variant="outline"
               icon={<LuDownload className="h-4 w-4" />}
@@ -599,7 +619,12 @@ export default function RagEvaluationCompare() {
           ) : null}
 
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <h2 className="text-sm font-semibold text-gray-900">指标对比</h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-gray-900">指标对比</h2>
+              <span className="text-[11px] text-gray-500">
+                分值 0–1（越高越好）· 正 Δ 表示相比 Base 提升
+              </span>
+            </div>
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead>
@@ -607,22 +632,56 @@ export default function RagEvaluationCompare() {
                     <th className="py-2 pr-3">指标</th>
                     <th className="py-2 pr-3">Base</th>
                     <th className="py-2 pr-3">Target</th>
-                    <th className="py-2">Δ</th>
+                    <th className="py-2">
+                      <Tooltip
+                        content="Target − Base，正值表示提升、负值表示下降"
+                        contentClassName="max-w-[220px]"
+                      >
+                        <span tabIndex={0} className="inline-flex cursor-help items-center gap-1">
+                          <span>变化 (Δ)</span>
+                          <LuInfo className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                        </span>
+                      </Tooltip>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {metricRows.map(row => (
-                    <tr key={row.name} className="border-b border-gray-100">
-                      <td className="py-2 pr-3 text-xs text-gray-700">
-                        {row.short} / {row.label}
-                      </td>
-                      <td className="py-2 pr-3">{formatScore(row.base, 3)}</td>
-                      <td className="py-2 pr-3">{formatScore(row.target, 3)}</td>
-                      <td className={`py-2 font-medium ${deltaClass(row.delta)}`}>
-                        {formatDelta(row.delta)}
-                      </td>
-                    </tr>
-                  ))}
+                  {metricRows.map(row => {
+                    const meta = metricMeta(row.name)
+                    const layer = metricLayerMeta(meta.layer)
+                    return (
+                      <tr key={row.name} className="border-b border-gray-100">
+                        <td className="py-2 pr-3 text-xs text-gray-700">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={layer.variant} size="sm">
+                              {layer.label}
+                            </Badge>
+                            <span className="font-semibold text-gray-900">{meta.zhName}</span>
+                            <span className="font-mono text-[11px] text-gray-500">
+                              {row.short} · {row.label}
+                            </span>
+                            <MetricTooltip metricName={row.name}>
+                              <span
+                                tabIndex={0}
+                                aria-label={`${meta.zhName}指标说明`}
+                                className="inline-flex cursor-help items-center text-gray-400 hover:text-gray-600 focus:outline-none"
+                              >
+                                <LuInfo className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                            </MetricTooltip>
+                          </div>
+                          {meta.summary ? (
+                            <p className="mt-0.5 text-[11px] text-gray-400">{meta.summary}</p>
+                          ) : null}
+                        </td>
+                        <td className="py-2 pr-3 font-mono">{formatScore(row.base, 3)}</td>
+                        <td className="py-2 pr-3 font-mono">{formatScore(row.target, 3)}</td>
+                        <td className={`py-2 font-mono font-medium ${deltaClass(row.delta)}`}>
+                          {formatDelta(row.delta)}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -724,6 +783,8 @@ export default function RagEvaluationCompare() {
         datasourceId={currentDatasourceId}
         comparison={reportComparison}
       />
+
+      <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   )
 }

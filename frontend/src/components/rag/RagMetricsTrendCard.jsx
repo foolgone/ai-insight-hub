@@ -160,7 +160,7 @@ export function RagMetricsTrendCard({
             </div>
           ) : (
             <>
-              <div className="mb-2 flex items-center justify-between text-[11px] text-gray-500">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
                 <span>
                   {hasServerMode
                     ? `共 ${series.length} 次评测${
@@ -168,6 +168,7 @@ export function RagMetricsTrendCard({
                       }`
                     : `当前筛选下共 ${series.length} 次有效评测`}
                 </span>
+                <span className="text-gray-400">分值范围 0–1（越高越好）；虚线为检索命中率</span>
               </div>
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -198,7 +199,7 @@ export function RagMetricsTrendCard({
                     <Line
                       type="monotone"
                       dataKey="faithfulness"
-                      name="Faithfulness (F)"
+                      name="忠实度 (F)"
                       stroke="var(--chart-primary)"
                       strokeWidth={2}
                       dot={{ r: 3, fill: 'var(--chart-primary)' }}
@@ -207,7 +208,7 @@ export function RagMetricsTrendCard({
                     <Line
                       type="monotone"
                       dataKey="answer_correctness"
-                      name="Correctness (C)"
+                      name="正确性 (C)"
                       stroke="var(--chart-success)"
                       strokeWidth={2}
                       dot={{ r: 3, fill: 'var(--chart-success)' }}
@@ -216,7 +217,7 @@ export function RagMetricsTrendCard({
                     <Line
                       type="monotone"
                       dataKey="answer_relevancy"
-                      name="Relevancy (R)"
+                      name="相关性 (R)"
                       stroke="var(--chart-warning)"
                       strokeWidth={2}
                       dot={{ r: 3, fill: 'var(--chart-warning)' }}
@@ -225,7 +226,7 @@ export function RagMetricsTrendCard({
                     <Line
                       type="monotone"
                       dataKey="hit_rate"
-                      name="Hit Rate"
+                      name="命中率 (HIT)"
                       stroke="#475569"
                       strokeWidth={1.5}
                       strokeDasharray="4 2"

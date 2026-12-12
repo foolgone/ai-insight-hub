@@ -1,13 +1,14 @@
-import { LuScale } from 'react-icons/lu'
+import { LuInfo, LuScale } from 'react-icons/lu'
 import { AsyncState } from '../common/AsyncState'
 import { Select } from '../Select'
-import { rootCauseLabel } from '../../lib/ragEvaluation'
+import { Tooltip } from '../Tooltip'
+import { metricMeta, rootCauseLabel } from '../../lib/ragEvaluation'
 
 const METRIC_OPTIONS = [
-  { label: '自动优先 Answer Correctness', value: '' },
-  { label: 'Answer Correctness (C)', value: 'answer_correctness' },
-  { label: 'Faithfulness (F)', value: 'faithfulness' },
-  { label: 'Answer Relevancy (R)', value: 'answer_relevancy' },
+  { label: '自动优先 答案正确性 (C)', value: '' },
+  { label: '答案正确性 · Answer Correctness (C)', value: 'answer_correctness' },
+  { label: '忠实度 · Faithfulness (F)', value: 'faithfulness' },
+  { label: '答案相关性 · Answer Relevancy (R)', value: 'answer_relevancy' },
 ]
 
 const DAYS_OPTIONS = [
@@ -50,6 +51,7 @@ export function RagCalibrationCard({
   const maxRootCount = Math.max(1, ...ROOT_CAUSE_KEYS.map(k => Number(rootCounts[k] || 0)))
   const alignment = calibration?.score_alignment || {}
   const judgeErrRate = calibration?.judge_error_rate
+  const alignedMeta = alignment.aligned_metric ? metricMeta(alignment.aligned_metric) : null
 
   return (
     <div className="surface-card flex h-full flex-col justify-between p-5">
@@ -98,16 +100,38 @@ export function RagCalibrationCard({
                 </p>
               </div>
               <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
-                <p className="text-[11px] text-gray-500">Judge 误判率</p>
+                <Tooltip
+                  content="已确认人工复核中归因为 judge_error 的占比，越低说明自动裁判越可靠。"
+                  contentClassName="max-w-[240px] leading-relaxed"
+                >
+                  <p
+                    tabIndex={0}
+                    className="inline-flex cursor-help items-center gap-1 text-[11px] text-gray-500"
+                  >
+                    <span>Judge 误判率</span>
+                    <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                  </p>
+                </Tooltip>
                 <p className="mt-1 font-mono text-lg font-semibold text-gray-900">
                   {typeof judgeErrRate === 'number'
                     ? `${(judgeErrRate * 100).toFixed(1)}%`
                     : '暂无样本'}
                 </p>
-                <p className="text-[10px] text-gray-400">归因 judge_error 占比</p>
+                <p className="text-[10px] text-gray-400">归因 judge_error 占比（越低越好）</p>
               </div>
               <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
-                <p className="text-[11px] text-gray-500">人工分对齐 MAE</p>
+                <Tooltip
+                  content="裁判打分与人工打分的平均绝对误差（越接近 0 越准）；偏差均值 >0 表示裁判偏宽、<0 表示裁判偏严。"
+                  contentClassName="max-w-[260px] leading-relaxed"
+                >
+                  <p
+                    tabIndex={0}
+                    className="inline-flex cursor-help items-center gap-1 text-[11px] text-gray-500"
+                  >
+                    <span>人工分对齐 MAE</span>
+                    <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                  </p>
+                </Tooltip>
                 <p className="mt-1 font-mono text-lg font-semibold text-gray-900">
                   {typeof alignment.mae === 'number' ? alignment.mae.toFixed(3) : '暂无样本'}
                 </p>
@@ -123,7 +147,8 @@ export function RagCalibrationCard({
               <div className="flex items-center justify-between text-xs text-gray-500">
                 <span>Badcase 根因分布</span>
                 <span className="font-mono text-[11px] text-gray-400">
-                  配对样本 {alignment.paired_count ?? 0} 条 · 对齐 {alignment.aligned_metric || '—'}
+                  配对样本 {alignment.paired_count ?? 0} 条 · 对齐{' '}
+                  {alignedMeta ? `${alignedMeta.zhName} (${alignedMeta.short})` : '—'}
                 </span>
               </div>
               <div className="space-y-1.5">

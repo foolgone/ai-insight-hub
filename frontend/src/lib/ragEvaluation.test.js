@@ -21,10 +21,14 @@ import {
   invalidReasonLabel,
   isSameConfigComparison,
   itemDisplayLabel,
+  METRIC_META,
   judgeMetricRows,
   metricLabel,
+  metricLayerMeta,
   metricMean,
+  metricMeta,
   metricShort,
+  metricZhName,
   quotesOf,
   resolveRunThresholds,
   resultStatusMeta,
@@ -85,8 +89,20 @@ describe('ragEvaluation helpers', () => {
 
   it('指标标签与均值（null 不伪装为 0）', () => {
     expect(metricLabel('faithfulness')).toBe('Faithfulness')
+    expect(metricLabel('faithfulness_strict')).toBe('Faithfulness (Strict)')
     expect(metricLabel('custom')).toBe('custom')
     expect(metricShort('answer_correctness')).toBe('C')
+    expect(metricShort('faithfulness_strict')).toBe('F-Strict')
+    expect(metricZhName('hit_rate')).toBe('命中率')
+    expect(metricZhName('faithfulness_strict')).toBe('严格忠实度')
+    expect(metricZhName('custom')).toBe('custom')
+    expect(metricMeta('hit_rate')).toMatchObject({
+      zhName: '命中率',
+      short: 'HIT',
+      layer: 'retrieval',
+    })
+    expect(metricLayerMeta('retrieval')).toMatchObject({ label: '检索层', variant: 'info' })
+    expect(Object.keys(METRIC_META)).toHaveLength(10)
     expect(metricMean(AGGREGATE, 'faithfulness')).toBe(0.75)
     expect(metricMean(AGGREGATE, 'answer_relevancy')).toBe(null)
     expect(metricMean(null, 'faithfulness')).toBe(null)

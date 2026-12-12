@@ -166,6 +166,11 @@ describe('RagEvaluationDetail', () => {
     expect(screen.getByText('评测参数快照')).toBeInTheDocument()
     expect(screen.getByText('检索层指标')).toBeInTheDocument()
     expect(screen.getByText('生成层指标（LLM Judge）')).toBeInTheDocument()
+    expect(screen.getAllByText('命中率').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('忠实度').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('答案正确性').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('答案相关性').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Top-K 检索结果中是否至少命中 1 条参考证据/)).toBeInTheDocument()
     expect(screen.getByText('0.850')).toBeInTheDocument()
     expect(screen.getByText('0.750')).toBeInTheDocument()
     expect(screen.getByText('0.900')).toBeInTheDocument()
@@ -300,5 +305,16 @@ describe('RagEvaluationDetail', () => {
       'href',
       '/rag-evaluations/compare?base=run-1&target=run-badcase-1'
     )
+  })
+
+  it('支持打开指标说明抽屉查看计算口径', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('评测 Run 详情')
+
+    await user.click(screen.getByRole('button', { name: '指标说明' }))
+    const dialog = await screen.findByRole('dialog', { name: 'RAG 评测指标说明' })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('首位命中排名倒数')
   })
 })

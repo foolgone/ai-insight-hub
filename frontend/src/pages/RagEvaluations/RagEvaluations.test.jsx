@@ -380,7 +380,7 @@ describe('RagEvaluationsPage', () => {
     )
 
     await user.click(screen.getByRole('combobox', { name: '校准对齐指标' }))
-    await user.click(await screen.findByRole('option', { name: 'Faithfulness (F)' }))
+    await user.click(await screen.findByRole('option', { name: /Faithfulness \(F\)/ }))
     await user.click(screen.getByRole('combobox', { name: '校准统计窗口' }))
     await user.click(await screen.findByRole('option', { name: '近 7 天' }))
     await waitFor(() =>
@@ -388,5 +388,22 @@ describe('RagEvaluationsPage', () => {
         expect.objectContaining({ metric_name: 'faithfulness', days: 7 })
       )
     )
+  })
+
+  it('支持点击指标说明打开指标手册抽屉并展示中英文口径与黑盒降级说明', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'RAG 评测' })
+
+    await user.click(screen.getByRole('button', { name: '指标说明' }))
+    const dialog = await screen.findByRole('dialog', { name: 'RAG 评测指标说明' })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('黑盒 vs 灰盒自适应降级与评分方向')
+    expect(dialog).toHaveTextContent('命中率')
+    expect(dialog).toHaveTextContent('忠实度')
+    expect(dialog).toHaveTextContent('严格忠实度')
+    expect(dialog).toHaveTextContent('答案正确性')
+    expect(dialog).toHaveTextContent('答案相关性')
+    expect(dialog).toHaveTextContent('规则断言通过率')
   })
 })

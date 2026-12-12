@@ -1,4 +1,6 @@
+import { LuInfo } from 'react-icons/lu'
 import { Badge } from '../Badge'
+import { Tooltip } from '../Tooltip'
 import {
   formatPercent,
   formatScore,
@@ -55,7 +57,7 @@ export function ProbeAndAbstentionPanel({ aggregate }) {
                     </div>
                     <div className="flex items-center gap-3 text-[11px] text-gray-600">
                       <span>通过率 {formatPercent(passRate)}</span>
-                      <span>C {formatScore(stats.correctness_mean, 2)}</span>
+                      <span>正确性(C) {formatScore(stats.correctness_mean, 2)}</span>
                       {typeof stats.assertion_pass_rate === 'number' ? (
                         <span>断言 {formatPercent(stats.assertion_pass_rate)}</span>
                       ) : null}
@@ -79,29 +81,62 @@ export function ProbeAndAbstentionPanel({ aggregate }) {
         {hasAbstention ? (
           <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
             <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
-              <p className="text-[11px] text-gray-500">拒答召回率</p>
+              <Tooltip
+                content="应拒答题中系统诚实拒答而未编造的比例（越高越好）"
+                contentClassName="max-w-[230px] leading-relaxed"
+              >
+                <p
+                  tabIndex={0}
+                  className="inline-flex cursor-help items-center gap-1 text-[11px] text-gray-500"
+                >
+                  <span>拒答召回率</span>
+                  <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                </p>
+              </Tooltip>
               <p className="mt-1 text-lg font-bold text-gray-900">
                 {formatPercent(abstention.abstention_recall)}
               </p>
               <p className="text-[10px] text-gray-400">
-                {abstention.abstain_correct}/{abstention.abstain_total} 题
+                {abstention.abstain_correct}/{abstention.abstain_total} 题 · 越高越好
               </p>
             </div>
             <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
-              <p className="text-[11px] text-gray-500">正常误拒率</p>
+              <Tooltip
+                content="正常应答题被系统误触发拒答的比例（越低越好）"
+                contentClassName="max-w-[230px] leading-relaxed"
+              >
+                <p
+                  tabIndex={0}
+                  className="inline-flex cursor-help items-center gap-1 text-[11px] text-gray-500"
+                >
+                  <span>正常误拒率</span>
+                  <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                </p>
+              </Tooltip>
               <p className="mt-1 text-lg font-bold text-gray-900">
                 {formatPercent(abstention.false_abstention_rate)}
               </p>
               <p className="text-[10px] text-gray-400">
-                {abstention.false_abstention_count}/{abstention.answer_total} 题
+                {abstention.false_abstention_count}/{abstention.answer_total} 题 · 越低越好
               </p>
             </div>
             <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
-              <p className="text-[11px] text-gray-500">纯问答均分</p>
+              <Tooltip
+                content="剥离拒答负样本后的正常问答 Answer Correctness (C) 均值（0–1，越高越好）"
+                contentClassName="max-w-[240px] leading-relaxed"
+              >
+                <p
+                  tabIndex={0}
+                  className="inline-flex cursor-help items-center gap-1 text-[11px] text-gray-500"
+                >
+                  <span>纯问答均分</span>
+                  <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                </p>
+              </Tooltip>
               <p className="mt-1 text-lg font-bold text-gray-900">
                 {formatScore(abstention.normal_answer_correctness_mean, 2)}
               </p>
-              <p className="text-[10px] text-gray-400">已剥离拒答题</p>
+              <p className="text-[10px] text-gray-400">已剥离拒答题 · 越高越好</p>
             </div>
           </div>
         ) : null}

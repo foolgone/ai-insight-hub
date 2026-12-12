@@ -34,6 +34,7 @@ export const RESULT_STATUS_META = {
 
 export const METRIC_LABELS = {
   faithfulness: 'Faithfulness',
+  faithfulness_strict: 'Faithfulness (Strict)',
   answer_correctness: 'Answer Correctness',
   answer_relevancy: 'Answer Relevancy',
   assertion_pass: 'Assertion Pass',
@@ -46,6 +47,7 @@ export const METRIC_LABELS = {
 
 export const METRIC_SHORT = {
   faithfulness: 'F',
+  faithfulness_strict: 'F-Strict',
   answer_correctness: 'C',
   answer_relevancy: 'R',
   assertion_pass: 'ASSERT',
@@ -55,6 +57,197 @@ export const METRIC_SHORT = {
   context_precision_at_k: 'CP@K',
   context_precision_ap_at_k: 'AP@K',
 }
+
+export const METRIC_LAYER_META = {
+  retrieval: { key: 'retrieval', label: '检索层', variant: 'info', badge: '确定性 · 0 费用' },
+  generation: { key: 'generation', label: '生成层', variant: 'default', badge: 'LLM Judge' },
+  rule: { key: 'rule', label: '规则防线', variant: 'warning', badge: '确定性断言' },
+}
+
+export const METRIC_META = {
+  hit_rate: {
+    name: 'hit_rate',
+    zhName: '命中率',
+    zhShort: '命中',
+    enName: 'Hit Rate',
+    short: 'HIT',
+    layer: 'retrieval',
+    method: '确定性匹配（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: 'Top-K 检索结果中是否至少命中 1 条参考证据',
+    formula: '命中 ≥1 条得 1，未命中得 0；全量取均值',
+    requires: '灰盒引用片段 + 考题 gold_evidence',
+  },
+  mrr: {
+    name: 'mrr',
+    zhName: '首位命中排名倒数',
+    zhShort: '首位排名',
+    enName: 'MRR',
+    short: 'MRR',
+    layer: 'retrieval',
+    method: '确定性匹配（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: '首个命中参考证据的排名倒数，反映最相关片段排得有多靠前',
+    formula: '1 / 首次命中排名（第 1 名得 1.0，第 2 名得 0.5，未命中得 0）',
+    requires: '灰盒引用片段 + 考题 gold_evidence',
+  },
+  context_recall: {
+    name: 'context_recall',
+    zhName: '上下文召回率',
+    zhShort: '召回',
+    enName: 'Context Recall',
+    short: 'CR',
+    layer: 'retrieval',
+    method: '确定性匹配（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: '考题所需的全部参考证据中，被检索成功召回的比例',
+    formula: '命中的参考证据数 / 考题参考证据总数',
+    requires: '灰盒引用片段 + 考题 gold_evidence',
+  },
+  context_precision_at_k: {
+    name: 'context_precision_at_k',
+    zhName: 'Top-K 精准率',
+    zhShort: '精准@K',
+    enName: 'Context Precision@K',
+    short: 'CP@K',
+    layer: 'retrieval',
+    method: '确定性匹配（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: '召回的 Top-K 片段中有效证据所占比例，衡量检索噪声',
+    formula: 'Top-K 中命中的有效片段数 / K',
+    requires: '灰盒引用片段 + 考题 gold_evidence',
+  },
+  context_precision_ap_at_k: {
+    name: 'context_precision_ap_at_k',
+    zhName: '平均精准率',
+    zhShort: 'AP@K',
+    enName: 'Context Precision (AP@K)',
+    short: 'AP@K',
+    layer: 'retrieval',
+    method: '确定性匹配（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: '兼顾命中比例与排序位置的精准率，有效片段排越靠前分越高',
+    formula: '各命中位置的 Precision@i 平均值',
+    requires: '灰盒引用片段 + 考题 gold_evidence',
+  },
+  faithfulness: {
+    name: 'faithfulness',
+    zhName: '忠实度',
+    zhShort: '忠实',
+    enName: 'Faithfulness',
+    short: 'F',
+    layer: 'generation',
+    method: 'LLM Judge + 原文 Quote 校验',
+    range: '0–1（越高越好）',
+    summary: '回答中的事实陈述是否完全有检索上下文支撑（防幻觉）',
+    formula: '有上下文支撑的陈述数 / 可核查陈述总数',
+    requires: '灰盒引用片段（黑盒模式自动跳过，不伪造 0 分）',
+  },
+  faithfulness_strict: {
+    name: 'faithfulness_strict',
+    zhName: '严格忠实度',
+    zhShort: '严忠实',
+    enName: 'Faithfulness (Strict)',
+    short: 'F-Strict',
+    layer: 'generation',
+    method: 'LLM Judge + 矛盾零容忍扣分',
+    range: '0–1（越高越好）',
+    summary: '更严苛的忠实度口径：出现与上下文直接矛盾的陈述即严格扣分',
+    formula: '在基础忠实度上对矛盾（contradictory）陈述零容忍扣分',
+    requires: '灰盒引用片段（Faithfulness v3 同步产出）',
+  },
+  answer_correctness: {
+    name: 'answer_correctness',
+    zhName: '答案正确性',
+    zhShort: '正确',
+    enName: 'Answer Correctness',
+    short: 'C',
+    layer: 'generation',
+    method: 'LLM Judge 语义核查',
+    range: '0–1（越高越好）',
+    summary: '回答相对标准参考答案（Gold Answer）的事实准确度与要点完整度',
+    formula: '综合事实匹配度、遗漏要点与错误事实扣分给出 0–1 分',
+    requires: '黑盒 / 灰盒通用（需考题 gold_answer）',
+  },
+  answer_relevancy: {
+    name: 'answer_relevancy',
+    zhName: '答案相关性',
+    zhShort: '相关',
+    enName: 'Answer Relevancy',
+    short: 'R',
+    layer: 'generation',
+    method: 'LLM Judge 语义核查',
+    range: '0–1（越高越好）',
+    summary: '回答是否直接切题回应用户问题，识别答非所问与套话',
+    formula: '按回应切题度与完整度给出 0–1 分',
+    requires: '黑盒 / 灰盒通用（仅需问题与回答）',
+  },
+  assertion_pass: {
+    name: 'assertion_pass',
+    zhName: '规则断言通过率',
+    zhShort: '断言',
+    enName: 'Assertion Pass',
+    short: 'ASSERT',
+    layer: 'rule',
+    method: '确定性规则校验（0 LLM 费用）',
+    range: '0–1（越高越好）',
+    summary: '必含关键词、禁止话术与合规红线等规则断言的通过比例',
+    formula: '通过全部断言的样本数 / 配置了断言的样本总数',
+    requires: '黑盒 / 灰盒通用（需考题配置 assertions）',
+  },
+}
+
+export const DIAGNOSTIC_METRIC_GUIDE = [
+  {
+    key: 'abstention_recall',
+    zhName: '拒答召回率',
+    enName: 'Abstention Recall',
+    direction: '0%–100%（越高越好）',
+    summary: '应当拒答（abstain）的题中，系统真正诚实拒答而未强行编造的比例',
+    formula: '正确拒答题数 / 应拒答总题数',
+  },
+  {
+    key: 'false_abstention_rate',
+    zhName: '正常误拒率',
+    enName: 'False Abstention Rate',
+    direction: '0%–100%（越低越好）',
+    summary: '应当正常作答（answer）的题中，系统误触发拒答导致漏答的比例',
+    formula: '正常题被误拒数 / 应正常作答总题数',
+  },
+  {
+    key: 'normal_answer_correctness_mean',
+    zhName: '纯问答均分',
+    enName: 'Normal Answer Correctness',
+    direction: '0–1（越高越好）',
+    summary: '剥离拒答负样本后，纯正常问答样本的答案正确性（C）均值，避免混算失真',
+    formula: 'expected_behavior=answer 样本的 Answer Correctness 均值',
+  },
+  {
+    key: 'gate_pass_rate',
+    zhName: '门禁通过率',
+    enName: 'Gate Pass Rate',
+    direction: '0%–100%（越高越好）',
+    summary: '全量已评估 Case 中，全部参与评估指标均达到设定阈值的样本占比',
+    formula: '达标 Case 数 / 已完成门禁校验 Case 总数',
+  },
+  {
+    key: 'judge_error_rate',
+    zhName: 'Judge 误判率',
+    enName: 'Judge Error Rate',
+    direction: '0%–100%（越低越好）',
+    summary: '人工确认复核中，被定责为 Judge 误判（judge_error）的比例，衡量裁判可信度',
+    formula: '归因 judge_error 数 / 已确认人工复核总数',
+  },
+  {
+    key: 'score_alignment',
+    zhName: '人工分对齐 MAE 与偏差方向',
+    enName: 'Human Alignment MAE & Bias',
+    direction: 'MAE 越接近 0 越好',
+    summary:
+      '平均绝对误差（MAE）衡量裁判打分与人工打分的偏差幅度；偏差均值 >0 表示裁判偏宽、<0 表示裁判偏严',
+    formula: 'MAE = mean(|Judge - Human|)，Bias = mean(Judge - Human)',
+  },
+]
 
 export const JUDGE_METRICS = ['faithfulness', 'answer_correctness', 'answer_relevancy']
 
@@ -124,6 +317,33 @@ export function metricShort(name) {
   return METRIC_SHORT[name] || name
 }
 
+export function metricLayerMeta(layer) {
+  return METRIC_LAYER_META[layer] || METRIC_LAYER_META.generation
+}
+
+/** 指标完整元数据（含中文名、简称、层级、口径与适用条件；未知指标安全回退）。 */
+export function metricMeta(name) {
+  if (METRIC_META[name]) return METRIC_META[name]
+  const fallback = String(name || '未知指标')
+  return {
+    name: fallback,
+    zhName: metricLabel(fallback),
+    zhShort: metricShort(fallback),
+    enName: metricLabel(fallback),
+    short: metricShort(fallback),
+    layer: 'generation',
+    method: '评测指标',
+    range: '0–1（越高越好）',
+    summary: '',
+    formula: '',
+    requires: '',
+  }
+}
+
+export function metricZhName(name) {
+  return metricMeta(name).zhName
+}
+
 /** 聚合里的指标均值；缺失返回 null（页面显示 —，不伪装成 0）。 */
 export function metricMean(aggregate, metricName) {
   const value = aggregate?.metrics?.[metricName]?.mean
@@ -132,36 +352,50 @@ export function metricMean(aggregate, metricName) {
 
 /** 指标汇总行（F/C/R 顺序固定；缺失指标也返回，值为 null）。 */
 export function judgeMetricRows(aggregate) {
-  return JUDGE_METRICS.map(name => ({
-    name,
-    label: metricLabel(name),
-    short: metricShort(name),
-    mean: metricMean(aggregate, name),
-    evaluated: aggregate?.metrics?.[name]?.evaluated ?? 0,
-    invalid: aggregate?.metrics?.[name]?.invalid ?? 0,
-    failed: aggregate?.metrics?.[name]?.failed ?? 0,
-    skipped: aggregate?.metrics?.[name]?.skipped ?? 0,
-    coverage: aggregate?.metrics?.[name]?.coverage ?? 0,
-    skipReasons: aggregate?.metrics?.[name]?.skip_reasons || {},
-  }))
+  return JUDGE_METRICS.map(name => {
+    const meta = metricMeta(name)
+    return {
+      name,
+      label: metricLabel(name),
+      short: metricShort(name),
+      zhName: meta.zhName,
+      zhShort: meta.zhShort,
+      layer: meta.layer,
+      summary: meta.summary,
+      mean: metricMean(aggregate, name),
+      evaluated: aggregate?.metrics?.[name]?.evaluated ?? 0,
+      invalid: aggregate?.metrics?.[name]?.invalid ?? 0,
+      failed: aggregate?.metrics?.[name]?.failed ?? 0,
+      skipped: aggregate?.metrics?.[name]?.skipped ?? 0,
+      coverage: aggregate?.metrics?.[name]?.coverage ?? 0,
+      skipReasons: aggregate?.metrics?.[name]?.skip_reasons || {},
+    }
+  })
 }
 
 /** 检索指标汇总行（只返回本次 aggregate 中包含的检索指标）。 */
 export function retrievalMetricRows(aggregate) {
   const metrics = aggregate?.metrics || {}
   return RETRIEVAL_METRICS.filter(name => Object.prototype.hasOwnProperty.call(metrics, name)).map(
-    name => ({
-      name,
-      label: metricLabel(name),
-      short: metricShort(name),
-      mean: metricMean(aggregate, name),
-      evaluated: metrics[name]?.evaluated ?? 0,
-      invalid: metrics[name]?.invalid ?? 0,
-      failed: metrics[name]?.failed ?? 0,
-      skipped: metrics[name]?.skipped ?? 0,
-      coverage: metrics[name]?.coverage ?? 0,
-      skipReasons: metrics[name]?.skip_reasons || {},
-    })
+    name => {
+      const meta = metricMeta(name)
+      return {
+        name,
+        label: metricLabel(name),
+        short: metricShort(name),
+        zhName: meta.zhName,
+        zhShort: meta.zhShort,
+        layer: meta.layer,
+        summary: meta.summary,
+        mean: metricMean(aggregate, name),
+        evaluated: metrics[name]?.evaluated ?? 0,
+        invalid: metrics[name]?.invalid ?? 0,
+        failed: metrics[name]?.failed ?? 0,
+        skipped: metrics[name]?.skipped ?? 0,
+        coverage: metrics[name]?.coverage ?? 0,
+        skipReasons: metrics[name]?.skip_reasons || {},
+      }
+    }
   )
 }
 
@@ -529,12 +763,17 @@ export function metricComparisonRows(baseAggregate, targetAggregate) {
       Object.prototype.hasOwnProperty.call(targetMetrics, name)
   )
   return [...JUDGE_METRICS, ...activeRetrieval].map(name => {
+    const meta = metricMeta(name)
     const base = metricMean(baseAggregate, name)
     const target = metricMean(targetAggregate, name)
     return {
       name,
       label: metricLabel(name),
       short: metricShort(name),
+      zhName: meta.zhName,
+      zhShort: meta.zhShort,
+      layer: meta.layer,
+      summary: meta.summary,
       base,
       target,
       delta:

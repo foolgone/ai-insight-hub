@@ -12,13 +12,14 @@ import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Input } from '../Input'
 import { Modal } from '../Modal'
+import { MetricTooltip } from './MetricHint'
 import { getErrorMessage } from '../../lib/errorMessages'
 import {
   caseVerdictMeta,
   evaluateCaseGate,
   formatScore,
   itemDisplayLabel,
-  metricShort,
+  metricMeta,
   ROOT_CAUSE_OPTIONS,
   SYMPTOM_TAG_OPTIONS,
 } from '../../lib/ragEvaluation'
@@ -282,6 +283,7 @@ export function RagCaseQuickReviewModal({
             <p className="mb-1.5 text-xs font-medium text-gray-700">指标得分 vs 阈值门禁</p>
             <div className="flex flex-wrap gap-2">
               {metricEntries.map(([metric, entry]) => {
+                const meta = metricMeta(metric)
                 const threshold = thresholds?.[metric]
                 const isErr =
                   entry.status === 'invalid' ||
@@ -295,24 +297,30 @@ export function RagCaseQuickReviewModal({
                   typeof entry.score === 'number' &&
                   (typeof threshold !== 'number' || entry.score >= threshold)
                 return (
-                  <span
-                    key={metric}
-                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium ${
-                      isErr
-                        ? 'border-error-200 bg-error-50 text-error-700'
-                        : isOk
-                          ? 'border-success-200 bg-success-50 text-success-700'
-                          : 'border-gray-200 bg-gray-50 text-gray-600'
-                    }`}
-                  >
-                    <span>{metricShort(metric)}</span>
-                    <span className="font-mono">
-                      {entry.status === 'evaluated' ? formatScore(entry.score, 2) : entry.status}
+                  <MetricTooltip key={metric} metricName={metric}>
+                    <span
+                      tabIndex={0}
+                      className={`inline-flex cursor-help items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium ${
+                        isErr
+                          ? 'border-error-200 bg-error-50 text-error-700'
+                          : isOk
+                            ? 'border-success-200 bg-success-50 text-success-700'
+                            : 'border-gray-200 bg-gray-50 text-gray-600'
+                      }`}
+                    >
+                      <span>
+                        {meta.zhName}({meta.short})
+                      </span>
+                      <span className="font-mono">
+                        {entry.status === 'evaluated' ? formatScore(entry.score, 2) : entry.status}
+                      </span>
+                      {typeof threshold === 'number' ? (
+                        <span className="text-[11px] opacity-75">
+                          / {formatScore(threshold, 2)}
+                        </span>
+                      ) : null}
                     </span>
-                    {typeof threshold === 'number' ? (
-                      <span className="text-[11px] opacity-75">/ {formatScore(threshold, 2)}</span>
-                    ) : null}
-                  </span>
+                  </MetricTooltip>
                 )
               })}
             </div>
