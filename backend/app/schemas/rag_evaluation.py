@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import Field, model_validator
 
 from app.schemas.base import BaseSchema
+from app.schemas.rag import RagContextRead
 
 ExecutionMode = Literal["retrieve", "query"]
 PrecisionMode = Literal["at_k", "ap"]
@@ -500,6 +501,103 @@ class RagCompareResponse(BaseSchema):
     stable_pass: list[dict[str, Any]] = Field(default_factory=list)
 
 
+PlaygroundAdapter = Literal["knowledge_base", "http_target", "weknora", "mock"]
+ExpectedBehavior = Literal["answer", "abstain"]
+
+
+class RagPlaygroundEvidenceInput(BaseSchema):
+    document_id: str | None = Field(default=None, max_length=200)
+    chunk_id: str | None = Field(default=None, max_length=200)
+    evidence_text: str = Field(min_length=1, max_length=8000)
+
+
+class RagPlaygroundRequest(BaseSchema):
+    """单题 Playground 即时重跑与调试请求。"""
+
+    query: str = Field(min_length=1, max_length=4000)
+    adapter: PlaygroundAdapter = "knowledge_base"
+    target_id: uuid.UUID | None = None
+    datasource_id: uuid.UUID | None = None
+    execution_mode: ExecutionMode = "query"
+    top_k: int = Field(default=5, ge=1, le=50)
+    retrieval_mode: RetrievalMode = "hybrid"
+    hybrid_alpha: float = Field(default=0.6, ge=0.0, le=1.0)
+    score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+    synthesis_mode: SynthesisMode = "extractive"
+    temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    prompt_template: PromptTemplate = "strict_grounded"
+    system_prompt: str | None = Field(default=None, max_length=2000)
+    precision_mode: PrecisionMode = "at_k"
+    evidence_match_mode: EvidenceMatchMode = "exact"
+    include_retrieval_metrics: bool = True
+    run_judge: bool = True
+    judge_metrics: list[str] = Field(default_factory=lambda: list(JUDGE_METRICS))
+    dataset_item_id: uuid.UUID | None = None
+    gold_answer: str | None = Field(default=None, max_length=20000)
+    gold_evidence: list[RagPlaygroundEvidenceInput] | None = None
+    expected_behavior: ExpectedBehavior | None = None
+    assertions: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _validate_playground(self) -> RagPlaygroundRequest:
+        self.query = self.query.strip()
+        if not self.query:
+            raise ValueError("query 不能为空")
+        if self.system_prompt is not None:
+            self.system_prompt = self.system_prompt.strip() or None
+        if self.gold_answer is not None:
+            self.gold_answer = self.gold_answer.strip() or None
+        if self.adapter == "http_target":
+            if self.target_id is None:
+                raise ValueError("http_target 适配器必须指定 target_id")
+            if self.execution_mode != "query":
+                raise ValueError("http_target 适配器目前仅支持 query 模式")
+        if (
+            self.execution_mode == "query"
+            and self.adapter == "knowledge_base"
+            and self.synthesis_mode == "llm"
+            and self.prompt_template == "custom"
+            and not self.system_prompt
+        ):
+            raise ValueError("custom 模板必须提供 system_prompt")
+        unknown = [item for item in self.judge_metrics if item not in JUDGE_METRICS]
+        if unknown:
+            raise ValueError(f"未知 Judge 指标: {unknown}")
+        return self
+
+
+class RagPlaygroundMetricItem(BaseSchema):
+    metric_name: str
+    metric_version: str
+    status: str
+    score: float | None = None
+    skipped_reason: str | None = None
+    invalid_reason: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    latency_ms: int | None = None
+    error_message: str | None = None
+
+
+class RagPlaygroundResponse(BaseSchema):
+    trace_id: uuid.UUID
+    dataset_item_id: uuid.UUID | None = None
+    adapter: str
+    execution_mode: ExecutionMode
+    context_source: str
+    context_available: bool
+    execution_status: str
+    error_message: str | None = None
+    query: str
+    answer: str | None = None
+    retrieved_contexts: list[RagContextRead] = Field(default_factory=list)
+    metrics: dict[str, RagPlaygroundMetricItem] = Field(default_factory=dict)
+    epistemic_boundary: dict[str, Any] = Field(default_factory=dict)
+    symptom_tag: str | None = None
+    auto_root_cause: str | None = None
+    latency_ms: int | None = None
+    total_latency_ms: int = 0
+
+
 __all__ = [
     "ALL_METRICS",
     "BadcaseScope",
@@ -534,6 +632,10 @@ __all__ = [
     "RagEvaluationRunListItem",
     "RagEvaluationRunRead",
     "RagEvaluationSummary",
+    "RagPlaygroundEvidenceInput",
+    "RagPlaygroundMetricItem",
+    "RagPlaygroundRequest",
+    "RagPlaygroundResponse",
     "RagPromoteGapRequest",
     "RagPromoteGapResponse",
     "RagRemediationPlanResponse",

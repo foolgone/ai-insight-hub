@@ -39,14 +39,38 @@ describe('Sidebar', () => {
     useUiStore.setState({ sidebarCollapsed: false, mobileSidebarOpen: false })
   })
 
-  it('渲染 6 个一级菜单与导航语义', () => {
+  it('按工作流分组渲染一级导航，支持单题调试入口与内置示范折叠', async () => {
     mockMatchMedia(false)
     renderSidebar()
 
     expect(screen.getByRole('navigation', { name: '主菜单' })).toBeInTheDocument()
-    for (const label of ['数据概览', '数据源管理', '数据清洗', '质量评估', '知识库', '报告中心']) {
+    for (const groupLabel of ['考题准备', 'RAG 体检与优化', '历史业务质检']) {
+      expect(screen.getByText(groupLabel)).toBeInTheDocument()
+    }
+    for (const label of [
+      '数据概览',
+      '数据源管理',
+      '数据清洗',
+      'QA 数据集',
+      'RAG 评测',
+      '单题调试',
+      '监控与链路',
+      '质量评估',
+      '知识库',
+      '报告中心',
+    ]) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
     }
+    expect(screen.getByRole('link', { name: '单题调试' })).toHaveAttribute(
+      'href',
+      '/rag-evaluations/playground'
+    )
+
+    const toggleBtn = screen.getByRole('button', { name: /内置示范与系统/ })
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: '知识库' })).toBeNull()
   })
 
   it('折叠后隐藏文字并切换按钮语义', async () => {

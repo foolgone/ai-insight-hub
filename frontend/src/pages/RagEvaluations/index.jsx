@@ -4,6 +4,7 @@ import {
   LuArrowLeftRight,
   LuBookOpen,
   LuInfo,
+  LuPlay,
   LuPlus,
   LuRefreshCw,
   LuRotateCcw,
@@ -81,7 +82,9 @@ export default function RagEvaluations() {
   const [includeSubsetRuns, setIncludeSubsetRuns] = useState(false)
   const [calMetricName, setCalMetricName] = useState('')
   const [calDays, setCalDays] = useState(30)
-  const [activeTab, setActiveTab] = useState('runs')
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get('tab') === 'targets' ? 'targets' : 'runs'
+  )
   const [createOpen, setCreateOpen] = useState(false)
   const [byoOpen, setByoOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
@@ -385,6 +388,13 @@ export default function RagEvaluations() {
             >
               <LuArrowLeftRight className="h-4 w-4" aria-hidden="true" />
               对比 Run
+            </Link>
+            <Link
+              to="/rag-evaluations/playground"
+              className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+            >
+              <LuPlay className="h-4 w-4" aria-hidden="true" />
+              单题调试
             </Link>
             {canWrite ? (
               <Button

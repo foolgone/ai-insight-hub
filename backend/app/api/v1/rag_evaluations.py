@@ -44,11 +44,14 @@ from app.schemas.rag_evaluation import (
     RagEvaluationSummary,
     RagEvaluationTrendPoint,
     RagEvaluationTrendsResponse,
+    RagPlaygroundRequest,
+    RagPlaygroundResponse,
     RagPromoteGapRequest,
     RagPromoteGapResponse,
     RagRemediationPlanResponse,
 )
 from app.services import rag_evaluation_service as service
+from app.services import rag_playground_service
 from app.services import task_service
 
 router = APIRouter()
@@ -343,6 +346,32 @@ async def import_byo_traces(
         with_contexts_count=meta["with_contexts_count"],
         detected_mode=meta["detected_mode"],
     )
+
+
+@router.post(
+    "/playground",
+    response_model=RagPlaygroundResponse,
+    response_model_by_alias=False,
+    summary="单题 Playground 即时重跑与评分诊断",
+)
+async def run_rag_playground(
+    payload: RagPlaygroundRequest,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagPlaygroundResponse:
+    needs_judge_llm = (
+        payload.execution_mode == "query" and payload.run_judge and bool(payload.judge_metrics)
+    )
+    needs_kb_llm = (
+        payload.execution_mode == "query"
+        and payload.adapter == "knowledge_base"
+        and payload.synthesis_mode == "llm"
+    )
+    if needs_judge_llm or needs_kb_llm:
+        await require_llm_credential(user=user, session=session)
+    result = await rag_playground_service.run_playground(session, user=user, payload=payload)
+    await session.commit()
+    return result
 
 
 @router.get(

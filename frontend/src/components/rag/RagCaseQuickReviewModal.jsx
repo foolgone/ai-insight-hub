@@ -5,6 +5,7 @@ import {
   LuArrowRight,
   LuCheck,
   LuExternalLink,
+  LuPlay,
   LuSkipForward,
   LuX,
 } from 'react-icons/lu'
@@ -248,14 +249,24 @@ export function RagCaseQuickReviewModal({
                 {itemDisplayLabel(currentItem, current.itemId)}
               </span>
             </div>
-            <Link
-              to={`/rag-evaluations/${runId}/cases/${current.itemId}`}
-              onClick={onClose}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-700"
-            >
-              打开详细 Case
-              <LuExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to={`/rag-evaluations/playground?run_id=${runId}&item_id=${current.itemId}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary-600"
+              >
+                <LuPlay className="h-3.5 w-3.5" aria-hidden="true" />
+                Playground 调试
+              </Link>
+              <Link
+                to={`/rag-evaluations/${runId}/cases/${current.itemId}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-700"
+              >
+                打开详细 Case
+                <LuExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
 
           <div className="space-y-3 rounded-md border border-gray-200 bg-white p-3.5">

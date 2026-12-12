@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { LuArrowLeft, LuInfo } from 'react-icons/lu'
+import { LuArrowLeft, LuInfo, LuPlay } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { Badge } from '../../components/Badge'
@@ -212,14 +212,22 @@ export default function RagEvaluationCaseDetail() {
               {item?.category || '未分类'}
             </p>
           </div>
-          {traceId ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={`/observability?rag_trace_id=${traceId}`}
-              className="inline-flex h-9 items-center rounded border border-gray-300 bg-white px-3 text-xs font-medium text-primary-600 transition-colors hover:bg-gray-50"
+              to={`/rag-evaluations/playground?run_id=${runId}&item_id=${itemId}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded border border-primary-300 bg-primary-50/70 px-3 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100"
             >
-              查看链路 Trace
+              <LuPlay className="h-3.5 w-3.5" aria-hidden="true" />在 Playground 重跑
             </Link>
-          ) : null}
+            {traceId ? (
+              <Link
+                to={`/observability?rag_trace_id=${traceId}`}
+                className="inline-flex h-9 items-center rounded border border-gray-300 bg-white px-3 text-xs font-medium text-primary-600 transition-colors hover:bg-gray-50"
+              >
+                查看链路 Trace
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
 

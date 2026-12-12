@@ -39,4 +39,16 @@ describe('Breadcrumb', () => {
     renderAt('/audit-logs')
     expect(screen.getByText('审计日志')).toBeInTheDocument()
   })
+
+  it('单题调试与可观测页面显示语义化面包屑', () => {
+    const { unmount } = renderAt('/rag-evaluations/playground')
+    expect(screen.getByRole('link', { name: 'RAG 评测' })).toHaveAttribute(
+      'href',
+      '/rag-evaluations'
+    )
+    expect(screen.getByText('单题调试')).toBeInTheDocument()
+    unmount()
+    renderAt('/observability')
+    expect(screen.getByText('监控与链路')).toBeInTheDocument()
+  })
 })

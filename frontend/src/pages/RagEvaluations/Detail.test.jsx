@@ -181,6 +181,10 @@ describe('RagEvaluationDetail', () => {
       'href',
       '/rag-evaluations/run-1/cases/item-1'
     )
+    expect(screen.getAllByRole('link', { name: '调试' })[0]).toHaveAttribute(
+      'href',
+      '/rag-evaluations/playground?run_id=run-1&item_id=item-1'
+    )
     expect(screen.getAllByText(/输出契约不合法/).length).toBeGreaterThan(0)
   })
 

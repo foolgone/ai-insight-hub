@@ -81,6 +81,7 @@ export const endpoints = {
     root: '/rag/evaluations',
     trends: '/rag/evaluations/trends',
     calibration: '/rag/evaluations/calibration',
+    playground: '/rag/evaluations/playground',
     importTraces: '/rag/evaluations/import-traces',
     compare: '/rag/evaluations/compare',
     byId: runId => `/rag/evaluations/${runId}`,

@@ -22,6 +22,7 @@ import {
   RagEvaluationCaseDetail,
   RagEvaluationCompare,
   RagEvaluationDetail,
+  RagEvaluationPlayground,
   RagEvaluations,
   Register,
   Reports,
@@ -56,6 +57,7 @@ export function AppRoutes() {
             <Route path="insights" element={<Insights />} />
             <Route path="qa-datasets" element={<QaDatasets />} />
             <Route path="rag-evaluations" element={<RagEvaluations />} />
+            <Route path="rag-evaluations/playground" element={<RagEvaluationPlayground />} />
             <Route path="rag-evaluations/compare" element={<RagEvaluationCompare />} />
             <Route path="rag-evaluations/:runId" element={<RagEvaluationDetail />} />
             <Route

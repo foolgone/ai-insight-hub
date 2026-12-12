@@ -180,6 +180,15 @@ export async function getRagRemediationPlan(runId, format = 'json') {
   return data
 }
 
+/**
+ * 单题 Playground 即时重跑与评分诊断。
+ * @param {Object} payload
+ */
+export async function runRagPlayground(payload) {
+  const { data } = await apiClient.post(endpoints.ragEvaluations.playground, payload)
+  return data
+}
+
 /** @param {string} traceId */
 export async function getRagTrace(traceId) {
   const { data } = await apiClient.get(endpoints.rag.trace(traceId))
