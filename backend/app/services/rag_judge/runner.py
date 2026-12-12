@@ -19,6 +19,7 @@ from app.schemas.agents.rag_judge import (
     judge_schema_version,
     metric_version_for_prompt,
 )
+from app.services.credential_service import credential_service
 from app.services.rag_judge.faithfulness_v2 import _faithfulness_score
 from app.services.rag_judge.faithfulness_v3 import (
     _faithfulness_score_v3,
@@ -62,7 +63,11 @@ async def judge_trace(
     contexts = _contexts_from_trace(trace)
     gold_answer = _gold_answer_of(item)
     factory: AgentFactory = agent_factory or (
-        lambda metric: RagJudgeAgent(metric, prompt_version=resolved_prompt_version)
+        lambda metric: RagJudgeAgent(
+            metric,
+            prompt_version=resolved_prompt_version,
+            credentials=credential_service,
+        )
     )
 
     outcomes: list[JudgeOutcome] = []

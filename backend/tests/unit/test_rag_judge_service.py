@@ -300,3 +300,30 @@ async def test_metric_inputs_are_isolated() -> None:
 
     relevancy_payload = stubs["answer_relevancy"].last_payload or {}
     assert "contexts" not in relevancy_payload and "gold_answer" not in relevancy_payload
+
+
+async def test_default_factory_injects_credential_service_for_byok(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """回归：生产 BYOK 关闭 fallback 时，默认 factory 必须注入 credential_service。"""
+    import app.services.rag_judge.runner as judge_runner_mod
+    from app.services.credential_service import credential_service
+
+    captured: list[dict[str, Any]] = []
+
+    def _fake_agent_cls(metric: str, **kwargs: Any) -> StubAgent:
+        captured.append({"metric": metric, **kwargs})
+        return StubAgent(metric, data={"score": 0.9, "reason": "ok"})
+
+    monkeypatch.setattr(judge_runner_mod, "RagJudgeAgent", _fake_agent_cls)
+
+    outcomes = await judge_trace(
+        None,
+        trace=_trace(),
+        metrics=["answer_relevancy"],
+    )
+
+    assert len(outcomes) == 1
+    assert outcomes[0].status == "evaluated"
+    assert len(captured) == 1
+    assert captured[0]["credentials"] is credential_service
