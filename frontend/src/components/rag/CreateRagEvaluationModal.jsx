@@ -59,9 +59,21 @@ const PROMPT_TEMPLATE_OPTIONS = [
 ]
 
 const JUDGE_METRIC_OPTIONS = [
-  { key: 'faithfulness', label: 'Faithfulness（忠实度）' },
-  { key: 'answer_correctness', label: 'Answer Correctness（正确性）' },
-  { key: 'answer_relevancy', label: 'Answer Relevancy（相关性）' },
+  {
+    key: 'faithfulness',
+    label: 'Faithfulness（忠实度 · F）',
+    description: '防幻觉：回答中的事实陈述是否完全有检索引用片段支撑（黑盒模式自动跳过）',
+  },
+  {
+    key: 'answer_correctness',
+    label: 'Answer Correctness（答案正确性 · C）',
+    description: '对标参考答案：事实是否准确、关键要点是否遗漏',
+  },
+  {
+    key: 'answer_relevancy',
+    label: 'Answer Relevancy（答案相关性 · R）',
+    description: '是否切题：直接回应用户问题、识别答非所问与套话',
+  },
 ]
 
 /**
@@ -733,14 +745,18 @@ export function CreateRagEvaluationModal({
                     <span className="mb-1.5 block text-xs font-medium text-gray-700">
                       Judge 生成指标
                     </span>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {JUDGE_METRIC_OPTIONS.map(item => (
-                        <Checkbox
-                          key={item.key}
-                          label={item.label}
-                          checked={selectedJudgeMetrics.includes(item.key)}
-                          onCheckedChange={() => toggleJudgeMetric(item.key)}
-                        />
+                        <div key={item.key}>
+                          <Checkbox
+                            label={item.label}
+                            checked={selectedJudgeMetrics.includes(item.key)}
+                            onCheckedChange={() => toggleJudgeMetric(item.key)}
+                          />
+                          <p className="ml-6 mt-0.5 text-[11px] text-gray-500">
+                            {item.description}
+                          </p>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -757,7 +773,7 @@ export function CreateRagEvaluationModal({
                       className="mb-1 block text-[11px] text-gray-600"
                       htmlFor="rag-threshold-faithfulness"
                     >
-                      Faithfulness 阈值
+                      忠实度 (Faithfulness) 阈值
                     </label>
                     <Input
                       id="rag-threshold-faithfulness"
@@ -773,7 +789,7 @@ export function CreateRagEvaluationModal({
                       className="mb-1 block text-[11px] text-gray-600"
                       htmlFor="rag-threshold-correctness"
                     >
-                      Correctness 阈值
+                      正确性 (Correctness) 阈值
                     </label>
                     <Input
                       id="rag-threshold-correctness"
@@ -789,7 +805,7 @@ export function CreateRagEvaluationModal({
                       className="mb-1 block text-[11px] text-gray-600"
                       htmlFor="rag-threshold-hit-rate"
                     >
-                      Hit Rate 阈值
+                      命中率 (Hit Rate) 阈值
                     </label>
                     <Input
                       id="rag-threshold-hit-rate"

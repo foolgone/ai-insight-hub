@@ -3,9 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 import {
   LuArrowLeft,
   LuArrowLeftRight,
+  LuBookOpen,
   LuClipboardCheck,
   LuFileText,
   LuFlaskConical,
+  LuInfo,
   LuRefreshCw,
   LuRotateCcw,
   LuSquare,
@@ -20,6 +22,8 @@ import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { BadcaseRerunModal } from '../../components/rag/BadcaseRerunModal'
 import { EpistemicBoundaryBanner } from '../../components/rag/EpistemicBoundaryBanner'
+import { MetricGuideDrawer } from '../../components/rag/MetricGuideDrawer'
+import { MetricHeaderLabel, MetricTooltip } from '../../components/rag/MetricHint'
 import { ProbeAndAbstentionPanel } from '../../components/rag/ProbeAndAbstentionPanel'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCaseQuickReviewModal } from '../../components/rag/RagCaseQuickReviewModal'
@@ -52,6 +56,7 @@ import {
   judgeMetricRows,
   metricLabel,
   metricMean,
+  metricMeta,
   metricShort,
   resolveRunThresholds,
   resultStatusMeta,
@@ -80,15 +85,30 @@ const VERDICT_FILTER_OPTIONS = [
 const ROOT_CAUSE_FILTER_OPTIONS = [{ label: '全部归因标签', value: 'all' }, ...ROOT_CAUSE_OPTIONS]
 
 function MetricCard({ row, threshold }) {
+  const meta = metricMeta(row.name)
   const hasThreshold = typeof threshold === 'number' && Number.isFinite(threshold)
   const metThreshold = hasThreshold && row.mean !== null ? row.mean >= threshold : null
   return (
     <div className="rounded-md border border-gray-200 bg-white p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
-          {row.short} / {row.label}
-        </p>
-        <div className="flex items-center gap-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-semibold text-gray-900">{meta.zhName}</h3>
+            <MetricTooltip metricName={row.name}>
+              <span
+                tabIndex={0}
+                aria-label={`${meta.zhName}指标说明`}
+                className="inline-flex cursor-help items-center text-gray-400 hover:text-gray-600 focus:outline-none"
+              >
+                <LuInfo className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </MetricTooltip>
+          </div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-400">
+            {row.short} · {row.label}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-1">
           {metThreshold !== null ? (
             <Badge variant={metThreshold ? 'success' : 'error'} size="sm">
               {metThreshold ? '达标' : '未达标'} ≥ {formatScore(threshold, 2)}
@@ -101,6 +121,7 @@ function MetricCard({ row, threshold }) {
           ) : null}
         </div>
       </div>
+      {meta.summary ? <p className="mt-1.5 text-xs text-gray-500">{meta.summary}</p> : null}
       <p className="mt-2 text-3xl font-bold text-gray-900">{formatScore(row.mean, 3)}</p>
       <p className="mt-1 text-xs text-gray-500">
         已评分 {row.evaluated} · 覆盖率 {formatPercent(row.coverage)}
@@ -126,6 +147,7 @@ export default function RagEvaluationDetail() {
   const [quickReviewOpen, setQuickReviewOpen] = useState(false)
   const [badcaseRerunOpen, setBadcaseRerunOpen] = useState(false)
   const [remediationOpen, setRemediationOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
   const runQuery = useRagEvaluationQuery(runId)
   const run = runQuery.data
   const retryMutation = useRetryRagEvaluation()
@@ -298,9 +320,17 @@ export default function RagEvaluationDetail() {
         )
       },
     },
-    ...['faithfulness', 'answer_correctness', 'answer_relevancy'].map(metric => ({
+    ...(run.execution_mode === 'retrieve'
+      ? ['hit_rate', 'mrr', 'context_recall']
+      : [
+          'faithfulness',
+          'answer_correctness',
+          'answer_relevancy',
+          ...(retrievalRows.length > 0 ? ['hit_rate'] : []),
+        ]
+    ).map(metric => ({
       key: metric,
-      title: metricShort(metric),
+      title: <MetricHeaderLabel metricName={metric} compact />,
       render: (_, record) => {
         const row = record.metrics[metric]
         if (!row) return <span className="text-xs text-gray-400">—</span>
@@ -389,7 +419,14 @@ export default function RagEvaluationDetail() {
       key: 'metric',
       title: '指标',
       dataIndex: 'metric_name',
-      render: value => <span className="text-xs text-gray-700">{metricLabel(value)}</span>,
+      render: value => {
+        const meta = metricMeta(value)
+        return (
+          <span className="text-xs text-gray-700">
+            {meta.zhName}（{meta.enName}）
+          </span>
+        )
+      },
     },
     {
       key: 'status',
@@ -482,6 +519,13 @@ export default function RagEvaluationDetail() {
                 </Button>
               </Popconfirm>
             ) : null}
+            <Button
+              variant="outline"
+              icon={<LuBookOpen className="h-4 w-4" />}
+              onClick={() => setGuideOpen(true)}
+            >
+              指标说明
+            </Button>
             <Button
               variant="outline"
               icon={<LuRefreshCw className="h-4 w-4" />}
@@ -588,7 +632,12 @@ export default function RagEvaluationDetail() {
 
       {retrievalRows.length > 0 ? (
         <div className="space-y-2">
-          <h2 className="text-sm font-semibold text-gray-700">检索层指标</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-gray-700">检索层指标</h2>
+            <span className="text-[11px] text-gray-500">
+              确定性计算 · 0 LLM 费用 · 分值 0–1（越高越好）
+            </span>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {retrievalRows.map(row => (
               <MetricCard key={row.name} row={row} threshold={thresholds?.[row.name]} />
@@ -599,9 +648,10 @@ export default function RagEvaluationDetail() {
 
       {run.execution_mode !== 'retrieve' ? (
         <div className="space-y-2">
-          {retrievalRows.length > 0 ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-700">生成层指标（LLM Judge）</h2>
-          ) : null}
+            <span className="text-[11px] text-gray-500">LLM 语义核查 · 分值 0–1（越高越好）</span>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {metricRows.map(row => (
               <MetricCard key={row.name} row={row} threshold={thresholds?.[row.name]} />
@@ -730,7 +780,8 @@ export default function RagEvaluationDetail() {
           <div>
             <h2 className="text-lg font-semibold text-gray-900">Case 列表</h2>
             <p className="text-xs text-gray-500">
-              最多展示最近 100 条结果；F/C/R 逐条保留 status 与 invalid 原因。
+              最多展示最近 100 条结果；悬停指标列头可查看计算口径与默认阈值，逐条保留 status 与
+              invalid 原因。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -844,6 +895,8 @@ export default function RagEvaluationDetail() {
         runId={run.id}
         datasetName={run.dataset_name}
       />
+
+      <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   )
 }

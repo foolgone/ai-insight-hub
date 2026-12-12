@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   LuArrowLeftRight,
+  LuBookOpen,
+  LuInfo,
   LuPlus,
   LuRefreshCw,
   LuRotateCcw,
@@ -18,9 +20,12 @@ import { Popconfirm } from '../../components/Popconfirm'
 import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { Tabs } from '../../components/Tabs'
+import { Tooltip } from '../../components/Tooltip'
 import { ByoTraceImportModal } from '../../components/rag/ByoTraceImportModal'
 import { CreateRagEvaluationModal } from '../../components/rag/CreateRagEvaluationModal'
 import { ExternalTargetsPanel } from '../../components/rag/ExternalTargetsPanel'
+import { MetricGuideDrawer } from '../../components/rag/MetricGuideDrawer'
+import { MetricTooltip } from '../../components/rag/MetricHint'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCalibrationCard } from '../../components/rag/RagCalibrationCard'
 import { RagMetricsTrendCard } from '../../components/rag/RagMetricsTrendCard'
@@ -40,6 +45,9 @@ import {
   canRetryRun,
   formatScore,
   judgeMetricRows,
+  metricMean,
+  metricMeta,
+  retrievalMetricRows,
   runStatusMeta,
   shortId,
 } from '../../lib/ragEvaluation'
@@ -76,6 +84,7 @@ export default function RagEvaluations() {
   const [activeTab, setActiveTab] = useState('runs')
   const [createOpen, setCreateOpen] = useState(false)
   const [byoOpen, setByoOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeRunId, setNoticeRunId] = useState('')
   const [actionError, setActionError] = useState('')
@@ -237,18 +246,45 @@ export default function RagEvaluations() {
     },
     {
       key: 'metrics',
-      title: 'F / C / R',
+      title: (
+        <Tooltip
+          content="query 模式显示忠实度(F)/正确性(C)/相关性(R)；仅检索(retrieve)模式显示命中率(HIT)/首位排名(MRR)/召回(CR)，分值 0–1（越高越好）"
+          contentClassName="max-w-[270px] leading-relaxed"
+        >
+          <span tabIndex={0} className="inline-flex cursor-help items-center gap-1">
+            <span>核心指标（忠实 / 正确 / 相关）</span>
+            <LuInfo className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+          </span>
+        </Tooltip>
+      ),
       render: (_, record) => {
-        const rows = judgeMetricRows(record.aggregate)
+        const isRetrieveOnly = record.execution_mode === 'retrieve'
+        const rows = isRetrieveOnly
+          ? (() => {
+              const present = retrievalMetricRows(record.aggregate)
+              if (present.length > 0) return present.slice(0, 3)
+              return ['hit_rate', 'mrr', 'context_recall'].map(name => {
+                const meta = metricMeta(name)
+                return {
+                  name,
+                  short: meta.short,
+                  zhShort: meta.zhShort,
+                  mean: metricMean(record.aggregate, name),
+                }
+              })
+            })()
+          : judgeMetricRows(record.aggregate)
         return (
           <div className="flex gap-3 text-xs">
             {rows.map(row => (
-              <div key={row.name}>
-                <p className="font-mono text-[10px] uppercase tracking-wide text-gray-400">
-                  {row.short}
-                </p>
-                <p className="font-medium text-gray-900">{formatScore(row.mean, 2)}</p>
-              </div>
+              <MetricTooltip key={row.name} metricName={row.name}>
+                <div tabIndex={0} className="cursor-help rounded px-0.5 hover:bg-gray-50">
+                  <p className="font-mono text-[10px] uppercase tracking-wide text-gray-500">
+                    {row.short} <span className="font-sans text-gray-400">{row.zhShort}</span>
+                  </p>
+                  <p className="font-medium text-gray-900">{formatScore(row.mean, 2)}</p>
+                </div>
+              </MetricTooltip>
             ))}
           </div>
         )
@@ -329,6 +365,13 @@ export default function RagEvaluations() {
         description="管理评测任务、核心指标趋势与异常用例，支持与人工复核联动。"
         actions={
           <>
+            <Button
+              variant="outline"
+              icon={<LuBookOpen className="h-4 w-4" />}
+              onClick={() => setGuideOpen(true)}
+            >
+              指标说明
+            </Button>
             <Button
               variant="outline"
               icon={<LuRefreshCw className="h-4 w-4" />}
@@ -546,6 +589,8 @@ export default function RagEvaluations() {
           closeCreate()
         }}
       />
+
+      <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   )
 }

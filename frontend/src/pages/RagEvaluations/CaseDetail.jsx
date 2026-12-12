@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { LuArrowLeft } from 'react-icons/lu'
+import { LuArrowLeft, LuInfo } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageLoading } from '../../components/common/PageLoading'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Select } from '../../components/Select'
+import { MetricTooltip } from '../../components/rag/MetricHint'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useDatasourceStore } from '../../stores/datasourceStore'
@@ -28,6 +29,8 @@ import {
   formatScore,
   invalidReasonLabel,
   metricLabel,
+  metricLayerMeta,
+  metricMeta,
   quotesOf,
   resultStatusMeta,
   ROOT_CAUSE_OPTIONS,
@@ -288,20 +291,45 @@ export default function RagEvaluationCaseDetail() {
         )}
       </Section>
 
-      <Section title="指标结果" description="每个指标单独保留 status；invalid 不计入均值。">
+      <Section
+        title="指标结果"
+        description="每个指标单独保留 status；invalid 或 skipped 不计入均值，悬停图标可查看计算口径。"
+      >
         <div className="grid gap-3 sm:grid-cols-3">
           {results.map(row => {
             const meta = resultStatusMeta(row.status)
+            const info = metricMeta(row.metric_name)
+            const layer = metricLayerMeta(info.layer)
             return (
               <div key={row.id} className="rounded border border-gray-100 bg-gray-50 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-gray-700">
-                    {metricLabel(row.metric_name)}
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant={layer.variant} size="sm">
+                        {layer.label}
+                      </Badge>
+                      <p className="text-xs font-semibold text-gray-900">{info.zhName}</p>
+                      <MetricTooltip metricName={row.metric_name}>
+                        <span
+                          tabIndex={0}
+                          aria-label={`${info.zhName}指标说明`}
+                          className="inline-flex cursor-help items-center text-gray-400 hover:text-gray-600 focus:outline-none"
+                        >
+                          <LuInfo className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                      </MetricTooltip>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[10px] text-gray-400">
+                      {info.short} · {info.enName}
+                    </p>
+                  </div>
                   <Badge variant={meta.variant} size="sm">
                     {meta.label}
                   </Badge>
                 </div>
+                {info.summary ? (
+                  <p className="mt-1 text-[11px] text-gray-500">{info.summary}</p>
+                ) : null}
                 <p className="mt-2 text-2xl font-bold text-gray-900">{formatScore(row.score, 3)}</p>
                 {row.status !== 'evaluated' ? (
                   <p className="mt-1 text-[11px] text-warning-700">
@@ -319,7 +347,7 @@ export default function RagEvaluationCaseDetail() {
 
       <Section
         title="Claims / Evidence"
-        description="Faithfulness 的 claim 明细；quote 必须与 Contexts 连续匹配。"
+        description="Faithfulness 的 claim 明细；quote 必须与 Contexts 连续匹配（supported = 有上下文支撑 · unsupported = 无依据或矛盾 · insufficient = 证据不足）。"
       >
         {claims.length === 0 ? (
           <p className="text-sm text-gray-500">
