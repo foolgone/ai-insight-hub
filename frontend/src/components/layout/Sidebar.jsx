@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   LuActivity,
   LuBookOpen,
+  LuChevronDown,
   LuChevronLeft,
   LuChevronRight,
   LuClipboardCheck,
@@ -13,6 +14,7 @@ import {
   LuLayoutDashboard,
   LuLightbulb,
   LuListChecks,
+  LuPlay,
   LuShieldCheck,
   LuWand2,
 } from 'react-icons/lu'
@@ -20,23 +22,69 @@ import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useUiStore } from '../../stores/uiStore'
 
-const MENU_ITEMS = [
+const TOP_ITEMS = [
   { key: 'dashboard', label: '数据概览', path: '/dashboard', icon: LuLayoutDashboard },
-  { key: 'datasources', label: '数据源管理', path: '/data-sources', icon: LuDatabase },
-  { key: 'cleaning', label: '数据清洗', path: '/data-cleaning', icon: LuWand2 },
-  { key: 'quality', label: '质量评估', path: '/quality-assessment', icon: LuClipboardCheck },
-  { key: 'insights', label: '对话洞察', path: '/insights', icon: LuLightbulb },
-  { key: 'qa-datasets', label: 'QA 数据集', path: '/qa-datasets', icon: LuListChecks },
-  { key: 'rag', label: 'RAG 评测', path: '/rag-evaluations', icon: LuFlaskConical },
-  { key: 'observability', label: '监控与链路', path: '/observability', icon: LuActivity },
-  { key: 'knowledge', label: '知识库', path: '/knowledge-base', icon: LuBookOpen },
-  { key: 'reports', label: '报告中心', path: '/reports', icon: LuFileText },
+]
+
+const MENU_GROUPS = [
   {
-    key: 'audit-logs',
-    label: '审计日志',
-    path: '/audit-logs',
-    icon: LuShieldCheck,
-    adminOnly: true,
+    key: 'prep',
+    label: '考题准备',
+    items: [
+      { key: 'datasources', label: '数据源管理', path: '/data-sources', icon: LuDatabase },
+      { key: 'cleaning', label: '数据清洗', path: '/data-cleaning', icon: LuWand2 },
+      { key: 'qa-datasets', label: 'QA 数据集', path: '/qa-datasets', icon: LuListChecks },
+    ],
+  },
+  {
+    key: 'rag',
+    label: 'RAG 体检与优化',
+    items: [
+      {
+        key: 'rag',
+        label: 'RAG 评测',
+        path: '/rag-evaluations',
+        icon: LuFlaskConical,
+        excludePrefix: '/rag-evaluations/playground',
+      },
+      {
+        key: 'rag-playground',
+        label: '单题调试',
+        path: '/rag-evaluations/playground',
+        icon: LuPlay,
+      },
+      { key: 'observability', label: '监控与链路', path: '/observability', icon: LuActivity },
+      { key: 'reports', label: '报告中心', path: '/reports', icon: LuFileText },
+    ],
+  },
+  {
+    key: 'quality',
+    label: '历史业务质检',
+    items: [
+      { key: 'quality', label: '质量评估', path: '/quality-assessment', icon: LuClipboardCheck },
+      { key: 'insights', label: '对话洞察', path: '/insights', icon: LuLightbulb },
+    ],
+  },
+  {
+    key: 'demo-system',
+    label: '内置示范与系统',
+    collapsible: true,
+    items: [
+      {
+        key: 'knowledge',
+        label: '知识库',
+        path: '/knowledge-base',
+        icon: LuBookOpen,
+        badge: '示范',
+      },
+      {
+        key: 'audit-logs',
+        label: '审计日志',
+        path: '/audit-logs',
+        icon: LuShieldCheck,
+        adminOnly: true,
+      },
+    ],
   },
 ]
 
@@ -52,6 +100,11 @@ export function Sidebar() {
   const toggleSidebar = useUiStore(state => state.toggleSidebar)
   const mobileOpen = useUiStore(state => state.mobileSidebarOpen)
   const closeMobile = useUiStore(state => state.closeMobileSidebar)
+  const [collapsedGroups, setCollapsedGroups] = useState({})
+
+  const toggleGroup = key => {
+    setCollapsedGroups(prev => ({ ...prev, [key]: !prev[key] }))
+  }
 
   useEffect(() => {
     if (isMobile) closeMobile()
@@ -102,7 +155,7 @@ export function Sidebar() {
                 AI Insight Hub
               </p>
               <p className="mt-0.5 text-[10px] font-medium tracking-wide text-gray-400">
-                Conversation Intelligence
+                RAG 体检与对话洞察
               </p>
             </div>
           ) : null}
@@ -119,13 +172,8 @@ export function Sidebar() {
         </div>
 
         <nav aria-label="主菜单" className="flex-1 overflow-y-auto py-4">
-          {showLabel ? (
-            <p className="px-4 pb-2 text-[11px] font-medium uppercase tracking-wider text-gray-400">
-              Workspace
-            </p>
-          ) : null}
           <div className="space-y-1 px-2.5">
-            {MENU_ITEMS.filter(item => !item.adminOnly || isAdmin).map(item => {
+            {TOP_ITEMS.map(item => {
               const Icon = item.icon
               return (
                 <NavLink
@@ -135,7 +183,7 @@ export function Sidebar() {
                   title={item.label}
                   className={({ isActive }) =>
                     clsx(
-                      'relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors',
+                      'relative flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors',
                       isActive
                         ? 'bg-primary-50 font-medium text-primary-600'
                         : 'text-gray-600 hover:bg-gray-100/80 hover:text-gray-900'
@@ -158,6 +206,92 @@ export function Sidebar() {
               )
             })}
           </div>
+
+          {MENU_GROUPS.map(group => {
+            const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin)
+            if (visibleItems.length === 0) return null
+            const isGroupCollapsed = Boolean(group.collapsible && collapsedGroups[group.key])
+            return (
+              <div key={group.key} className="mt-3">
+                {showLabel ? (
+                  group.collapsible ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.key)}
+                      aria-expanded={!isGroupCollapsed}
+                      className="flex w-full items-center justify-between px-4 py-1.5 text-left text-[11px] font-medium tracking-wider text-gray-400 transition-colors hover:text-gray-700"
+                    >
+                      <span>{group.label}</span>
+                      <LuChevronDown
+                        className={clsx(
+                          'h-3.5 w-3.5 transition-transform',
+                          isGroupCollapsed && '-rotate-90'
+                        )}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : (
+                    <p className="px-4 py-1.5 text-[11px] font-medium tracking-wider text-gray-400">
+                      {group.label}
+                    </p>
+                  )
+                ) : (
+                  <div className="mx-3 my-2 border-t border-gray-100" aria-hidden="true" />
+                )}
+
+                {!showLabel || !isGroupCollapsed ? (
+                  <div className="space-y-0.5 px-2.5">
+                    {visibleItems.map(item => {
+                      const Icon = item.icon
+                      const excluded = Boolean(
+                        item.excludePrefix && pathname.startsWith(item.excludePrefix)
+                      )
+                      return (
+                        <NavLink
+                          key={item.key}
+                          to={item.path}
+                          title={item.label}
+                          className={({ isActive }) => {
+                            const active = isActive && !excluded
+                            return clsx(
+                              'relative flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors',
+                              active
+                                ? 'bg-primary-50 font-medium text-primary-600'
+                                : 'text-gray-600 hover:bg-gray-100/80 hover:text-gray-900'
+                            )
+                          }}
+                        >
+                          {({ isActive }) => {
+                            const active = isActive && !excluded
+                            return (
+                              <>
+                                <Icon
+                                  className={clsx(
+                                    'h-4 w-4 shrink-0',
+                                    active ? 'text-primary-500' : 'text-gray-400'
+                                  )}
+                                  aria-hidden="true"
+                                />
+                                {showLabel ? <span className="truncate">{item.label}</span> : null}
+                                {showLabel && item.badge ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-normal text-gray-500"
+                                  >
+                                    {item.badge}
+                                  </span>
+                                ) : null}
+                              </>
+                            )
+                          }}
+                        </NavLink>
+                      )
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
         </nav>
 
         {!isMobile ? (

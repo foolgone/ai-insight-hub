@@ -404,12 +404,20 @@ export default function RagEvaluationDetail() {
       key: 'actions',
       title: '操作',
       render: (_, record) => (
-        <Link
-          to={`/rag-evaluations/${run.id}/cases/${record.itemId}`}
-          className="text-sm text-primary-600 hover:text-primary-700"
-        >
-          查看 Case
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to={`/rag-evaluations/${run.id}/cases/${record.itemId}`}
+            className="text-sm text-primary-600 hover:text-primary-700"
+          >
+            查看 Case
+          </Link>
+          <Link
+            to={`/rag-evaluations/playground?run_id=${run.id}&item_id=${record.itemId}`}
+            className="text-xs text-gray-600 hover:text-primary-600"
+          >
+            调试
+          </Link>
+        </div>
       ),
     },
   ]

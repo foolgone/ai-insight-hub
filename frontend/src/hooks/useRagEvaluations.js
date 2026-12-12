@@ -317,3 +317,10 @@ export function useRagRemediationPlanQuery(runId, options = {}) {
     ...options,
   })
 }
+
+/** 单题 Playground 即时重跑与评分诊断。 */
+export function useRunRagPlayground() {
+  return useMutation({
+    mutationFn: payload => ragApi.runRagPlayground(payload),
+  })
+}

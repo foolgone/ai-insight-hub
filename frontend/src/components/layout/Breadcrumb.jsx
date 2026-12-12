@@ -8,6 +8,7 @@ const ROOT_LABELS = {
   insights: '对话洞察',
   'qa-datasets': 'QA 数据集',
   'rag-evaluations': 'RAG 评测',
+  observability: '监控与链路',
   'knowledge-base': '知识库',
   reports: '报告中心',
   'audit-logs': '审计日志',
@@ -25,6 +26,12 @@ export function Breadcrumb() {
   const [root, child] = segments
   const rootLabel = ROOT_LABELS[root] || root
   const hasChild = Boolean(child)
+  const childLabel =
+    root === 'rag-evaluations' && child === 'playground'
+      ? '单题调试'
+      : root === 'rag-evaluations' && child === 'compare'
+        ? 'Run 对比'
+        : '详情'
 
   return (
     <nav
@@ -46,7 +53,7 @@ export function Breadcrumb() {
           <span className="text-gray-400" aria-hidden="true">
             /
           </span>
-          <span className="truncate text-gray-700">详情</span>
+          <span className="truncate text-gray-700">{childLabel}</span>
         </>
       ) : null}
     </nav>
