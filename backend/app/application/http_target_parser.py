@@ -67,24 +67,26 @@ TARGET_PRESETS: tuple[dict[str, Any], ...] = (
     {
         "preset_type": "weknora",
         "label": "WeKnora Agent Chat API",
-        "description": "适配外部 WeKnora HTTP 问答端点。",
+        "description": (
+            "适配外部 WeKnora `/api/v1/knowledge-chat/{session_id}` SSE 问答端点" "（自动提取最终答复与引用片段）。"
+        ),
         "http_method": "POST",
         "request_template": {
             "query": "{{query}}",
-            "top_k": "{{top_k}}",
+            "knowledge_base_ids": ["<your-kb-id>"],
         },
-        "response_format": "json",
-        "answer_path": "data.answer",
+        "response_format": "sse",
+        "answer_path": "data.final_content",
         "contexts_path": "data.references",
         "context_field_map": {
             "content": "content",
             "document_id": "knowledge_id",
-            "chunk_id": "chunk_id",
+            "chunk_id": "id",
             "title": "knowledge_title",
             "score": "score",
         },
         "sse_event_filter": None,
-        "header_hints": ["X-API-Key: your-key"],
+        "header_hints": ["Authorization: Bearer <token>", "X-API-Key: your-key"],
     },
     {
         "preset_type": "openai_compatible",

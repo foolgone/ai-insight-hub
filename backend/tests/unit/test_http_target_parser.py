@@ -254,3 +254,58 @@ def test_rag_targets_routes_serialize_snake_case() -> None:
             assert route.response_model_by_alias is False, f"{route.path} 未设置 snake_case 序列化"
             checked += 1
     assert checked == 7
+
+
+def test_weknora_preset_parses_live_sse_references_and_final_content() -> None:
+    preset = next(item for item in TARGET_PRESETS if item["preset_type"] == "weknora")
+    assert preset["response_format"] == "sse"
+    assert preset["answer_path"] == "data.final_content"
+    assert preset["contexts_path"] == "data.references"
+
+    ref_frame = json.dumps(
+        {
+            "response_type": "references",
+            "content": "",
+            "data": {
+                "references": [
+                    {
+                        "id": "chunk-1",
+                        "knowledge_id": "kb-doc-1",
+                        "knowledge_title": "cs_policy.md",
+                        "content": "满 99 元包邮",
+                        "score": 0.88,
+                    }
+                ]
+            },
+        },
+        ensure_ascii=False,
+    )
+    complete_frame = json.dumps(
+        {
+            "response_type": "complete",
+            "content": "",
+            "done": True,
+            "data": {"final_content": "订单实付满 99 元即可包邮。"},
+        },
+        ensure_ascii=False,
+    )
+    sse_payload = (
+        'event:message\ndata:{"response_type":"tool_call",'
+        '"content":"Calling tool: knowledge_search"}\n\n'
+        f"event:message\ndata:{ref_frame}\n\n"
+        f"event:message\ndata:{complete_frame}\n\n"
+    )
+    answer, raw_contexts, _ = parse_sse_stream(
+        sse_payload,
+        answer_path=preset["answer_path"],
+        contexts_path=preset["contexts_path"],
+        sse_event_filter=preset["sse_event_filter"],
+    )
+    assert answer == "订单实付满 99 元即可包邮。"
+    assert "Calling tool" not in (answer or "")
+    normalized = normalize_contexts(raw_contexts, preset["context_field_map"])
+    assert len(normalized) == 1
+    assert normalized[0]["chunk_id"] == "chunk-1"
+    assert normalized[0]["document_id"] == "kb-doc-1"
+    assert normalized[0]["title"] == "cs_policy.md"
+    assert normalized[0]["score"] == pytest.approx(0.88)
