@@ -5,9 +5,9 @@
 > **创建日期**：2026年10月28日  
 > **修订日期**：2026年10月28日  
 > **文档状态**：已按代码库核验 + 业务收敛拍板；实施与验收以本文为准  
-> **修正依据**：[17-BYOK勘误与修订实施计划](./17-BYOK勘误与修订实施计划.md)、[BYOK 业务收敛决策稿](../07-review/BYOK-业务收敛-v1.md)（v1 + 2026-10-28 拍板记录）  
+> **历史修订依据**：`17-BYOK勘误与修订实施计划`、`BYOK 业务收敛决策稿`（v1 + 2026-10-28 拍板记录，已归档清理）  
 > **关联需求**：[04-需求-用户自带LLM-API-Key（BYOK）](../01-requirements/04-需求-用户自带LLM-API-Key（BYOK）.md)（v0.3，已冻结）  
-> **关联架构**：[03-数据库设计](../03-architecture/03-数据库设计.md)、[04-API设计](../03-architecture/04-API设计.md)、[05-页面设计规范](../05-design/03-页面设计规范.md)
+> **关联架构**：[03-数据库设计](../03-architecture/03-数据库设计.md)、[01-系统架构](../03-architecture/01-系统架构.md)、[02-组件库设计规范](../05-design/02-组件库设计规范.md)
 
 ---
 
@@ -27,9 +27,9 @@ v1.0 的**方案骨架**保留（Fernet 加密、单表凭据、4 个 API、`key
 | 8 | key 校验注释与实现矛盾、`base_url` 422 而非 400 | Schema 只做基础约束，**语义校验统一 400** |
 | 9 | 未说明新增错误码/模型会打挂存量契约测试、未处理存量集成用例的 428 回归、未提 CI/测试环境开关 | **同步 `test_errors.py` / `test_models_schema.py`；`tests/conftest.py` 加 fallback autouse fixture；CI env 补 BYOK 变量** |
 | 10 | 时间写入用 aware datetime、脚本缺 sys.path bootstrap、审计/菜单/无障碍细节缺失 | 统一 `_now_naive()`；脚本显式 bootstrap；`mark_invalid` 按 rowcount 写审计；菜单条件渲染；显示按钮移出 `aria-hidden` slot |
-| 11 | 业务收敛（2026-10-28 拍板）：不建注册页、demo 验收不要求跑通 AI、逐页 guard 改全局 428、E2E 延后、demo 种子补 5 页 | 见 §11 v2.2 与 [业务收敛决策稿](../07-review/BYOK-业务收敛-v1.md) |
+| 11 | 业务收敛（2026-10-28 拍板）：不建注册页、demo 验收不要求跑通 AI、逐页 guard 改全局 428、E2E 延后、demo 种子补 5 页 | 见 §11 v2.2 拍板摘要 |
 
-> 逐条勘误（含行号、代码依据、S1/S2/S3 分级）见 [17 号文档](./17-BYOK勘误与修订实施计划.md)。
+> 逐条勘误记录已合入本文各章节。
 
 ---
 
@@ -61,7 +61,7 @@ v1.0 的**方案骨架**保留（Fernet 加密、单表凭据、4 个 API、`key
 | `backend/app/core/llm.py` | `LLMClient` 构造签名、异常族（`LLMAuthenticationError` / `LLMQuotaError` / `LLMRateLimitError`…） |
 | `backend/app/agents/base.py` | `invoke` 的 `try/except` 结构（**决定了 428 不能在这里抛**） |
 | `backend/app/core/cost_tracker.py` | `llm_calls` 唯一写入口；`get_daily_cost` 是降级唯一数据源 |
-| [01-开发规范](./01-开发规范.md) | 错误码/日志/类型注解/前端 API 调用规范 |
+| `AGENTS.md` / `backend/app/core/exceptions.py` | 错误码/分层契约/日志/类型注解/前端 API 调用规范 |
 
 ### 1.2 前置条件（开工前逐项确认）
 
@@ -2529,7 +2529,7 @@ A：`llm_calls.key_source='user'` 的行即用户 Key 调用（含估算成本�
 | v1.0 | 2026-10-28 | 初稿：M1–M4 四阶段、代码骨架、AC 表 |
 | v2.0 | 2026-10-28 | **按代码库全量核验修订**：① 428 改为 HTTP 守门 + worker 兜底（原方案会变成 202→failed）；② 错误码/异常类按项目白名单落地，禁用 `HTTPException(detail={})` 与 Pydantic 类校验产 422；③ 成本过滤改到 `CostTracker.get_daily_cost`，`key_source` 四层透传；④ 路由/依赖/Schema/服务路径全部对齐真实结构；⑤ 迁移 010 只建 demo 账号，业务数据移入可重置脚本；⑥ 前端改为 endpoints/api/hooks/Modal 四层；⑦ 测试 fixture、E2E 目录、CI 门禁按实际工程修正；⑧ AC-05/07/12/15 口径修订 |
 | v2.1 | 2026-10-28 | 并入独立对抗性校验结果：① 同步 `test_errors.py`（28 条码/允许 428）与 `test_models_schema.py`（16 张表）；② `tests/conftest.py` 加 `ALLOW_SERVER_KEY_FALLBACK=true` autouse fixture + CI env，保住存量 480 用例与 6 处 202 断言；③ 补 `LLMAuthenticationError` import、修正 `record_agent_invocation` kwarg；④ 统一 `_now_naive()` 写库（asyncpg 拒收 aware datetime）；⑤ seed 脚本补 `sys.path` bootstrap；⑥ `mark_invalid` 按 `rowcount` 写审计；⑦ UserMenu 按 `byok_enabled` 条件渲染；⑧ 显示/隐藏按钮移出 `Input.suffix` 的 `aria-hidden` 槽位；⑨ §7.3 mock factory 先保存真类避免递归；⑩ 迁移 010 `ON CONFLICT` 复位 `deleted_at`；⑪ 前端新增 5 个源文件的测试清单；⑫ 修正 §4.4"三处"、§3.7 笔误、AC-03 归属等一致性 |
-| v2.2 | 2026-10-28 | **业务收敛拍板落地**（决策稿 [BYOK-业务收敛-v1](../07-review/BYOK-业务收敛-v1.md)）：① 不建注册页、文案删"注册"，登录页直接展示 demo 账号 + 点击预填；② demo 验收口径改为"5 页有产出 + 点 AI 弹窗"，**不验收跑通 AI**；③ 5 处逐页 guard 改为**全局 428 拦截器 + 唯一 Modal Host**（改动从 5 页缩到 3 文件）；④ 独立 verify 端点**保留实现、前端不调用**（对齐冻结需求）；⑤ 审计只做最小写入、E2E 本期延后（AC-12 仍为现有 8 条）；⑥ demo 种子补到 5 页（评估/知识库/报告各 1 组，固定 uuid5，+0.3d）；⑦ 本期配 DeepSeek 单价；⑧ 工时 5.0 → **4.2 人日**（M3 1.0→0.6、M4 1.0→0.6） |
+| v2.2 | 2026-10-28 | **业务收敛拍板落地**（`BYOK-业务收敛-v1` 决策）：① 不建注册页、文案删"注册"，登录页直接展示 demo 账号 + 点击预填；② demo 验收口径改为"5 页有产出 + 点 AI 弹窗"，**不验收跑通 AI**；③ 5 处逐页 guard 改为**全局 428 拦截器 + 唯一 Modal Host**（改动从 5 页缩到 3 文件）；④ 独立 verify 端点**保留实现、前端不调用**（对齐冻结需求）；⑤ 审计只做最小写入、E2E 本期延后（AC-12 仍为现有 8 条）；⑥ demo 种子补到 5 页（评估/知识库/报告各 1 组，固定 uuid5，+0.3d）；⑦ 本期配 DeepSeek 单价；⑧ 工时 5.0 → **4.2 人日**（M3 1.0→0.6、M4 1.0→0.6） |
 | v2.3 | 2026-10-28 | **实现对齐**：迁移实际拆为 **009 建表 / 010 `key_source` / 011 demo 账号**（§3.6、§6.1、§2.4 同步）；前端 M3 落地（全局 428 + `APIKeyModalHost` + 菜单入口 + 登录页展示/预填 + `errorMessages` 3 条）；后端 4 端点/审计/`key_source` 四层透传实现完成；`.env.example`、CI、`requirements.txt` 同步；集成测试 `test_llm_credential_api.py` 7 条通过 |
 
 
