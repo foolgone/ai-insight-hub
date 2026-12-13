@@ -226,3 +226,22 @@ async def test_client_can_be_reused_and_closed() -> None:
         first = await llm.chat([{"role": "user", "content": "1"}])
         second = await llm.chat([{"role": "user", "content": "2"}])
     assert first.content == second.content == "你好"
+
+
+async def test_custom_base_url_strips_chat_completions_suffix() -> None:
+    captured_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_paths.append(request.url.path)
+        return _success("ok")
+
+    async with LLMClient(
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions/",
+        api_key="third-party-key-1234",
+        model="qwen-plus",
+        transport=httpx.MockTransport(handler),
+    ) as llm:
+        resp = await llm.chat([{"role": "user", "content": "hi"}])
+
+    assert resp.content == "ok"
+    assert captured_paths == ["/compatible-mode/v1/chat/completions"]

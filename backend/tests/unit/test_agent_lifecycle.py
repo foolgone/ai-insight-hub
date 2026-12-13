@@ -115,3 +115,63 @@ async def test_byok_client_is_closed_after_invoke(monkeypatch) -> None:
     assert created[0] is agent.llm
     assert created[0].closed == 0
     assert created[1].closed == 1
+
+
+@pytest.mark.asyncio
+async def test_byok_passes_custom_base_url_and_model_without_degradation_override(
+    monkeypatch,
+) -> None:
+    """第三方模型凭据需透传 base_url 与 model，且不被降级默认模型覆盖。"""
+    client_kwargs: list[dict[str, Any]] = []
+    chat_models: list[str | None] = []
+
+    class _CapturingLLM(_CountingLLM):
+        async def chat(
+            self, messages, *, model=None, temperature=None, max_tokens=None
+        ):  # noqa: ANN001, ANN202
+            chat_models.append(model)
+            return await super().chat(
+                messages, model=model, temperature=temperature, max_tokens=max_tokens
+            )
+
+    def _make_client(**kwargs: Any) -> _CapturingLLM:  # noqa: ANN401
+        client_kwargs.append(kwargs)
+        return _CapturingLLM()
+
+    class _CustomCredential:
+        api_key = "ark-key-12345678"
+        status = "active"
+        base_url = "https://ark.cn-beijing.volces.com/api/v3"
+        model = "doubao-1-5-pro-32k-250115"
+
+    class _CredentialResolver:
+        async def resolve_api_key(self, session, user_id):  # noqa: ANN001, ANN202
+            return _CustomCredential()
+
+        async def mark_invalid(self, user_id):  # noqa: ANN001, ANN202
+            return False
+
+    monkeypatch.setattr(agent_base, "LLMClient", _make_client)
+    monkeypatch.setattr(agent_base.settings, "ALLOW_SERVER_KEY_FALLBACK", False)
+    monkeypatch.setattr(agent_base.settings, "DEGRADED_LLM_MODEL", "deepseek-chat")
+    agent_base._LLM_CLIENTS.clear()
+
+    agent = _Agent(
+        AgentConfig(name="unit-agent", max_retries=0),
+        llm=None,
+        credentials=_CredentialResolver(),
+    )
+    monkeypatch.setattr(agent, "_resolve_level", lambda *_args, **_kwargs: _async_degraded())
+
+    result = await agent.invoke({"q": "hi"}, session=_Session(), user_id=uuid.uuid4())
+
+    assert result.success is True
+    assert client_kwargs[1]["base_url"] == "https://ark.cn-beijing.volces.com/api/v3"
+    assert client_kwargs[1]["model"] == "doubao-1-5-pro-32k-250115"
+    assert chat_models == ["doubao-1-5-pro-32k-250115"]
+
+
+async def _async_degraded():
+    from app.core.degradation import DegradationLevel
+
+    return DegradationLevel.DEGRADED

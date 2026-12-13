@@ -16,6 +16,8 @@ class ApiCredential:
 
     api_key: str
     status: str
+    base_url: str | None = None
+    model: str | None = None
 
 
 @runtime_checkable

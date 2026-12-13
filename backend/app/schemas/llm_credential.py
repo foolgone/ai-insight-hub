@@ -12,8 +12,8 @@ from pydantic import Field
 
 from app.schemas.base import BaseSchema, ORMSchema
 
-# DeepSeek Key：sk- 前缀 + 至少 9 位（总长 >= 12，满足 key_hint 前 5 后 4 不重叠）
-API_KEY_PATTERN = r"^sk-[A-Za-z0-9_-]{9,}$"
+# 通用 OpenAI 兼容 API Key：非空白、长度 8..200（兼容各方厂商 Key 格式）
+API_KEY_PATTERN = r"^\S{8,200}$"
 
 
 class CredentialIn(BaseSchema):
@@ -35,6 +35,8 @@ class CredentialStatus(ORMSchema):
     configured: bool = False
     provider: str = "deepseek"
     key_hint: str | None = None
+    base_url: str | None = None
+    model: str | None = None
     status: str | None = None
     verified_at: datetime | None = None
 

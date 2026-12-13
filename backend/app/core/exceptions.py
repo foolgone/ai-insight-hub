@@ -211,7 +211,7 @@ class LLMCredentialNotConfiguredError(AIInsightHubException):
     """未配置用户 Key 且未开启 fallback（428）。"""
 
     code = ErrorCode.LLM_CREDENTIAL_NOT_CONFIGURED
-    default_message = "请先配置您自己的 DeepSeek API Key"
+    default_message = "请先配置您的模型 API Key"
 
 
 class LLMCredentialInvalidError(AIInsightHubException):

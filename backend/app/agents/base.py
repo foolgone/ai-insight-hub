@@ -364,6 +364,8 @@ class BaseAgent(ABC):
         # 只有"有 user_id + session"且未开 fallback 时才要求用户 Key；
         # session 为 None 的 POC/单测路径保持现状（走 self.llm）。
         byok_key: str | None = None
+        cred_base_url: str | None = None
+        cred_model: str | None = None
         agent_llm = self.llm
         if not settings.ALLOW_SERVER_KEY_FALLBACK and user_id is not None and session is not None:
             if self.credentials is None:
@@ -375,8 +377,11 @@ class BaseAgent(ABC):
             if credential.status != "active":
                 raise LLMCredentialInvalidError()
             byok_key = credential.api_key
+            cred_base_url = getattr(credential, "base_url", None)
+            cred_model = getattr(credential, "model", None)
             agent_llm = LLMClient(
-                model=self.config.model,
+                model=cred_model or self.config.model,
+                base_url=cred_base_url,
                 timeout=self.config.timeout,
                 api_key=byok_key,
             )
@@ -397,7 +402,12 @@ class BaseAgent(ABC):
             level = await self._resolve_level(session, user_id)
             if DegradationManager.is_service_stopped(level):
                 raise AgentDegradedError("AI service stopped: daily cost limit reached")
-            model = DegradationManager.model_for_level(level, preferred_model=self.config.model)
+            if cred_base_url or cred_model:
+                model = (
+                    cred_model or self.config.model or ""
+                ).strip() or settings.DEFAULT_LLM_MODEL
+            else:
+                model = DegradationManager.model_for_level(level, preferred_model=self.config.model)
 
             messages = list(self._create_agent(sanitized_input))
             retry_config = RetryConfig(

@@ -157,7 +157,7 @@ describe('Settings', () => {
     const credTab = await screen.findByRole('tab', { name: '模型与语音凭据' })
     await user.click(credTab)
 
-    expect(screen.getByRole('heading', { name: '模型 API Key（DeepSeek）' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '模型 API Key（OpenAI 兼容）' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '语音转写（ASR）' })).toBeInTheDocument()
   })
 })

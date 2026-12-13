@@ -38,12 +38,16 @@ def _ensure_enabled() -> None:
         raise HTTPException(status_code=404, detail="BYOK is not enabled")
 
 
-def _validate_payload(payload: CredentialIn) -> None:
-    """Phase 1 语义校验：一律 400 ``LLM_CREDENTIAL_INVALID``（不走 Pydantic，避免 422）。"""
-    if payload.base_url and payload.base_url.strip():
-        raise LLMCredentialInvalidError("当前版本仅支持 DeepSeek 官方端点，不支持自定义 base_url")
-    if len(payload.api_key) < 12 or not _KEY_RE.match(payload.api_key):
-        raise LLMCredentialInvalidError("api_key 格式不符合要求（需 sk- 开头且长度足够）")
+def _validate_payload(payload: CredentialIn) -> tuple[str, str | None, str | None]:
+    """语义校验：一律 400 ``LLM_CREDENTIAL_INVALID``（不走 Pydantic，避免 422）。"""
+    api_key = (payload.api_key or "").strip()
+    if len(api_key) < 8 or not _KEY_RE.match(api_key):
+        raise LLMCredentialInvalidError("api_key 格式不符合要求（长度至少 8 位且不能包含空白字符）")
+    base_url = (payload.base_url or "").strip().rstrip("/") or None
+    if base_url is not None and not base_url.startswith(("http://", "https://")):
+        raise LLMCredentialInvalidError("base_url 必须以 http:// 或 https:// 开头")
+    model = (payload.model or "").strip() or None
+    return api_key, base_url, model
 
 
 async def _enforce_verify_rate_limit(user_id: uuid.UUID) -> None:
@@ -74,19 +78,24 @@ async def put_llm_credential(
     session: AsyncSession = Depends(get_db),
 ) -> CredentialStatus:
     _ensure_enabled()
-    _validate_payload(payload)
+    api_key, base_url, model = _validate_payload(payload)
     # 先确认加密密钥可用，避免白花一次 verify 的调用成本
     crypto.ensure_encryption_ready()
 
-    if not await credential_service.verify(payload.api_key):
-        raise LLMCredentialInvalidError("API Key 连通性校验未通过，请检查 Key 是否正确或余额是否充足")
+    ok, reason = await credential_service.verify_detailed(api_key, base_url=base_url, model=model)
+    if not ok:
+        raise LLMCredentialInvalidError(reason or "API Key 连通性校验未通过，请检查地址、模型与 Key 是否正确")
 
-    row = await credential_service.upsert(session, user_id=user.id, api_key=payload.api_key)
+    row = await credential_service.upsert(
+        session, user_id=user.id, api_key=api_key, base_url=base_url, model=model
+    )
     return CredentialStatus(
         byok_enabled=True,
         configured=True,
         provider=row.provider,
         key_hint=row.key_hint,
+        base_url=row.base_url,
+        model=row.model,
         status=row.status,
         verified_at=row.verified_at,
     )
@@ -133,10 +142,11 @@ async def verify_llm_credential(
     user: User = Depends(require_roles("admin", "user")),
 ) -> CredentialStatus:
     _ensure_enabled()
-    _validate_payload(payload)
+    api_key, base_url, model = _validate_payload(payload)
     await _enforce_verify_rate_limit(user.id)
-    if not await credential_service.verify(payload.api_key):
-        raise LLMCredentialInvalidError("API Key 无效或账户无余额")
+    ok, reason = await credential_service.verify_detailed(api_key, base_url=base_url, model=model)
+    if not ok:
+        raise LLMCredentialInvalidError(reason or "API Key 无效或账户无余额")
     return CredentialStatus(byok_enabled=True, configured=False)
 
 

@@ -135,6 +135,15 @@ class LLMResponse:
 _CONTEXT_LENGTH_HINTS = ("context length", "context_length", "maximum context", "too long")
 
 
+def _normalize_llm_base_url(base_url: str | None) -> str:
+    """规范化 OpenAI 兼容 base_url：去空白、尾部斜杠及误贴的 /chat/completions。"""
+    raw = (base_url or settings.DEEPSEEK_BASE_URL).strip().rstrip("/")
+    suffix = "/chat/completions"
+    if raw.lower().endswith(suffix):
+        raw = raw[: -len(suffix)].rstrip("/")
+    return raw or settings.DEEPSEEK_BASE_URL.rstrip("/")
+
+
 def _is_placeholder_key(value: str) -> bool:
     """占位 Key（如 ``your-deepseek-api-key-here``）视为未配置。"""
     return not value.strip() or value.strip().lower().startswith("your-")
@@ -142,7 +151,7 @@ def _is_placeholder_key(value: str) -> bool:
 
 # --------------------------------------------------------------------------- 客户端
 class LLMClient:
-    """DeepSeek（OpenAI 兼容协议）异步客户端。
+    """OpenAI 兼容协议异步客户端（支持 DeepSeek 及任意第三方 OpenAI 兼容服务）。
 
     用法::
 
@@ -160,8 +169,8 @@ class LLMClient:
         timeout: float | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._model = model or settings.DEFAULT_LLM_MODEL
-        self._base_url = (base_url or settings.DEEPSEEK_BASE_URL).rstrip("/")
+        self._model = (model or "").strip() or settings.DEFAULT_LLM_MODEL
+        self._base_url = _normalize_llm_base_url(base_url)
         self._api_key = settings.DEEPSEEK_API_KEY if api_key is None else api_key
         self._timeout = float(timeout if timeout is not None else settings.DEFAULT_TIMEOUT)
         self._transport = transport
@@ -199,7 +208,7 @@ class LLMClient:
 
     def _headers(self) -> dict[str, str]:
         if not self.is_configured:
-            raise LLMAuthenticationError("DEEPSEEK_API_KEY 未配置或仍为占位值，无法调用 LLM")
+            raise LLMAuthenticationError("LLM API Key 未配置或仍为占位值，无法调用 LLM")
         return {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
