@@ -72,7 +72,9 @@ describe('APIKeyModal', () => {
 
     expect(screen.getByText('sk-x…a1b2')).toBeInTheDocument()
     expect(screen.getByText('model qwen-plus')).toBeInTheDocument()
-    expect(screen.getByText('https://dashscope.aliyuncs.com/compatible-mode/v1')).toBeInTheDocument()
+    expect(
+      screen.getByText('https://dashscope.aliyuncs.com/compatible-mode/v1')
+    ).toBeInTheDocument()
     expect(screen.getByText(/已加密存储在服务器/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '删除 Key' })).toBeInTheDocument()
   })

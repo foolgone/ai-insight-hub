@@ -97,8 +97,8 @@ export function LlmKeyPanel({ isDemo = false }) {
   return (
     <div>
       <p className="mb-3 text-sm text-gray-600">
-        支持 DeepSeek、通义千问、火山方舟、硅基流动、智谱、OpenAI 等任意 OpenAI
-        兼容模型服务；Key 仅加密保存在本系统，不会明文回显。
+        支持 DeepSeek、通义千问、火山方舟、硅基流动、智谱、OpenAI 等任意 OpenAI 兼容模型服务；Key
+        仅加密保存在本系统，不会明文回显。
       </p>
 
       {isDemo ? (
