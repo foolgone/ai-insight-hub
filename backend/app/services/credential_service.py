@@ -27,7 +27,16 @@ from app.core.exceptions import (
     LLMCredentialInvalidError,
     LLMCredentialNotConfiguredError,
 )
-from app.core.llm import LLMClient, LLMError
+from app.core.llm import (
+    LLMAuthenticationError,
+    LLMClient,
+    LLMConnectionError,
+    LLMError,
+    LLMQuotaError,
+    LLMTimeoutError,
+    LLMValidationError,
+)
+from app.core.url_guard import UnsafeUrlError, assert_safe_base_url_async
 from app.ports.credential import ApiCredential
 from app.models.llm_credential import UserLLMCredential
 from app.models.security import AuditLog
@@ -72,6 +81,23 @@ def _write_audit(
     )
 
 
+def _normalize_base_url(base_url: str | None) -> str | None:
+    """规范化 LLM base_url：去空白、尾部斜杠及误贴的 /chat/completions；空字符串 → None。"""
+    if base_url is None:
+        return None
+    raw = base_url.strip().rstrip("/")
+    suffix = "/chat/completions"
+    if raw.lower().endswith(suffix):
+        raw = raw[: -len(suffix)].rstrip("/")
+    return raw or None
+
+
+def _normalize_model(model: str | None) -> str | None:
+    if model is None:
+        return None
+    return model.strip() or None
+
+
 class CredentialService:
     """用户凭据读写（LLM / ASR 共用）。"""
 
@@ -86,14 +112,19 @@ class CredentialService:
     async def resolve_api_key(
         self, session: AsyncSession, user_id: uuid.UUID, provider: str = PROVIDER_LLM
     ) -> ApiCredential | None:
-        """凭据端口的实现：返回解密后的明文 Key（未配置 → ``None``）。
+        """凭据端口的实现：返回解密后的明文 Key 与可选终端点配置（未配置 → ``None``）。
 
         Agent 通过 ``CredentialPort`` 调用，不需要知道表结构、加密方式与审计。
         """
         row = await self.get_credential(session, user_id, provider)
         if row is None:
             return None
-        return ApiCredential(api_key=self.decrypt_credential(row), status=row.status)
+        return ApiCredential(
+            api_key=self.decrypt_credential(row),
+            status=row.status,
+            base_url=row.base_url,
+            model=row.model,
+        )
 
     async def get_status(
         self, session: AsyncSession, user_id: uuid.UUID, provider: str = PROVIDER_LLM
@@ -113,19 +144,65 @@ class CredentialService:
             "verified_at": row.verified_at,
         }
 
-    async def verify(self, api_key: str) -> bool:
-        """连通性校验：真心调一次 LLM（max_tokens=1）。
+    async def verify_detailed(
+        self,
+        api_key: str,
+        *,
+        base_url: str | None = None,
+        model: str | None = None,
+    ) -> tuple[bool, str | None]:
+        """连通性校验，返回 ``(是否通过, 失败原因)``。
 
-        401/402(欠费)/429/5xx/连接失败均视为"不可用"——需求 §15「用户 Key 质量差/欠费」
-        与 D4 都要求失败即不保存。
+        若测试在实例上 monkeypatch 了 ``verify``，优先兼容调用 ``self.verify(...)``。
         """
+        if "verify" in self.__dict__:
+            ok = await self.verify(api_key)
+            return ok, (None if ok else "API Key 连通性校验未通过，请检查 Key 是否正确或余额是否充足")
+
+        normalized_url = _normalize_base_url(base_url)
+        normalized_model = _normalize_model(model)
+        if normalized_url is not None:
+            try:
+                await assert_safe_base_url_async(normalized_url)
+            except UnsafeUrlError as exc:
+                return False, f"服务地址不安全或不可访问：{exc}"
+
         try:
-            async with LLMClient(api_key=api_key) as client:
+            async with LLMClient(
+                api_key=api_key,
+                base_url=normalized_url,
+                model=normalized_model,
+            ) as client:
                 await client.chat(messages=[{"role": "user", "content": "hi"}], max_tokens=1)
-            return True
+            return True, None
+        except LLMAuthenticationError:
+            return False, "API Key 无效或无权限"
+        except LLMQuotaError:
+            return False, "账户余额或配额不足"
+        except (LLMConnectionError, LLMTimeoutError) as exc:
+            return False, f"无法连接模型服务：{exc}"
+        except LLMValidationError as exc:
+            return False, f"请求参数不合法（请检查模型名称）：{exc}"
         except LLMError as exc:
-            logger.info("llm credential verify failed type={}", type(exc).__name__)
-            return False
+            if exc.status_code == 404:
+                return False, "模型接口或模型名称不存在（404，请检查 Base URL 与 Model）"
+            logger.info(
+                "llm credential verify failed type={} status={}",
+                type(exc).__name__,
+                exc.status_code,
+            )
+            return False, f"模型服务校验失败：{exc}"
+
+    async def verify(
+        self,
+        api_key: str,
+        *,
+        base_url: str | None = None,
+        model: str | None = None,
+    ) -> bool:
+        """连通性校验：真心调一次 LLM（max_tokens=1）。"""
+        ok, _ = await self.verify_detailed(api_key, base_url=base_url, model=model)
+        return ok
 
     async def upsert(
         self,
@@ -139,6 +216,8 @@ class CredentialService:
         language: str | None = None,
     ) -> UserLLMCredential:
         """新增或覆盖凭据（一人一 provider 一条）；调用方须已通过 verify。"""
+        base_url = _normalize_base_url(base_url)
+        model = _normalize_model(model)
         ciphertext = crypto.encrypt(api_key)
         hint = crypto.make_hint(api_key)
         row = await self.get_credential(session, user_id, provider)

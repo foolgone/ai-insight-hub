@@ -272,7 +272,11 @@ class KnowledgeBaseRAGAdapter:
         if cred.status != "active":
             raise LLMCredentialInvalidError()
 
-        async with LLMClient(api_key=cred.api_key) as client:
+        async with LLMClient(
+            api_key=cred.api_key,
+            base_url=getattr(cred, "base_url", None),
+            model=getattr(cred, "model", None),
+        ) as client:
             response = await client.chat(messages, temperature=temperature)
         answer = (response.content or "").strip() or NO_MATCH_ANSWER
         usage = {

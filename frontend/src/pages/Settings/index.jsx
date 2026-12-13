@@ -212,7 +212,7 @@ export default function Settings() {
           <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
             <div className="mb-4 flex items-center gap-2 text-gray-900">
               <LuKey className="h-4 w-4 text-primary-500" aria-hidden="true" />
-              <h2 className="font-display text-base font-semibold">模型 API Key（DeepSeek）</h2>
+              <h2 className="font-display text-base font-semibold">模型 API Key（OpenAI 兼容）</h2>
             </div>
             <LlmKeyPanel isDemo={isDemoUser(user)} />
           </section>

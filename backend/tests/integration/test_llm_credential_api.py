@@ -60,7 +60,46 @@ async def test_put_get_delete_roundtrip(client, auth_headers):
     assert after.json()["configured"] is False
 
 
-async def test_base_url_rejected_without_verify(client, auth_headers, monkeypatch):
+async def test_custom_third_party_provider_roundtrip(client, auth_headers, monkeypatch):
+    captured: list[tuple[str, str | None, str | None]] = []
+
+    async def _ok_detailed(
+        api_key: str, *, base_url: str | None = None, model: str | None = None
+    ) -> tuple[bool, str | None]:
+        captured.append((api_key, base_url, model))
+        return True, None
+
+    monkeypatch.setattr(credential_service, "verify_detailed", _ok_detailed)
+    third_party_key = "ark_custom_token_123456"
+    response = await client.put(
+        "/api/v1/users/me/llm-credential",
+        json={
+            "api_key": third_party_key,
+            "base_url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+            "model": "doubao-1-5-pro-32k-250115",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["configured"] is True
+    assert body["base_url"] == "https://ark.cn-beijing.volces.com/api/v3"
+    assert body["model"] == "doubao-1-5-pro-32k-250115"
+    assert captured == [
+        (
+            third_party_key,
+            "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+            "doubao-1-5-pro-32k-250115",
+        )
+    ]
+
+    status = await client.get("/api/v1/users/me/llm-credential", headers=auth_headers)
+    assert status.status_code == 200
+    assert status.json()["base_url"] == "https://ark.cn-beijing.volces.com/api/v3"
+    assert status.json()["model"] == "doubao-1-5-pro-32k-250115"
+
+
+async def test_invalid_base_url_scheme_rejected_without_verify(client, auth_headers, monkeypatch):
     calls: list[str] = []
 
     async def _verify(api_key: str) -> bool:
@@ -70,7 +109,7 @@ async def test_base_url_rejected_without_verify(client, auth_headers, monkeypatc
     monkeypatch.setattr(credential_service, "verify", _verify)
     response = await client.put(
         "/api/v1/users/me/llm-credential",
-        json={"api_key": KEY, "base_url": "http://internal.evil.com"},
+        json={"api_key": KEY, "base_url": "ftp://internal.evil.com"},
         headers=auth_headers,
     )
     assert response.status_code == 400
@@ -78,10 +117,21 @@ async def test_base_url_rejected_without_verify(client, auth_headers, monkeypatc
     assert calls == []
 
 
+async def test_ssrf_base_url_rejected(client, auth_headers, monkeypatch):
+    monkeypatch.delattr(credential_service, "verify", raising=False)
+    response = await client.put(
+        "/api/v1/users/me/llm-credential",
+        json={"api_key": KEY, "base_url": "http://127.0.0.1:8000/v1", "model": "gpt-4o-mini"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "LLM_CREDENTIAL_INVALID"
+
+
 async def test_invalid_format_returns_400_not_422(client, auth_headers):
     response = await client.put(
         "/api/v1/users/me/llm-credential",
-        json={"api_key": "not-a-key"},
+        json={"api_key": "short"},
         headers=auth_headers,
     )
     assert response.status_code == 400

@@ -58,19 +58,48 @@ describe('APIKeyModal', () => {
     expect(screen.queryByRole('button', { name: '删除 Key' })).toBeNull()
   })
 
-  it('已配置时展示 key_hint 与删除入口', () => {
+  it('已配置时展示 key_hint、模型、服务地址与删除入口', () => {
     statusData = {
       byok_enabled: true,
       configured: true,
       key_hint: 'sk-x…a1b2',
+      base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen-plus',
       status: 'active',
       verified_at: '2026-10-28T00:00:00Z',
     }
     render(<APIKeyModal open onClose={() => {}} />)
 
     expect(screen.getByText('sk-x…a1b2')).toBeInTheDocument()
+    expect(screen.getByText('model qwen-plus')).toBeInTheDocument()
+    expect(
+      screen.getByText('https://dashscope.aliyuncs.com/compatible-mode/v1')
+    ).toBeInTheDocument()
     expect(screen.getByText(/已加密存储在服务器/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '删除 Key' })).toBeInTheDocument()
+  })
+
+  it('支持点击第三方厂商预设并提交非 sk- 前缀 Key', async () => {
+    statusData = { byok_enabled: true, configured: false }
+    saveMutation.mutateAsync.mockClear()
+    saveMutation.mutateAsync.mockResolvedValueOnce({ configured: true })
+    const user = userEvent.setup()
+    render(<APIKeyModal open onClose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: '通义千问 DashScope' }))
+    expect(screen.getByLabelText(/服务地址/)).toHaveValue(
+      'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    )
+    expect(screen.getByLabelText(/模型名称/)).toHaveValue('qwen-plus')
+
+    await user.type(screen.getByPlaceholderText('sk-xxxxxxxxxxxxxxxx'), 'dash-custom-123456')
+    await user.click(screen.getByRole('button', { name: '验证并保存' }))
+
+    expect(saveMutation.mutateAsync).toHaveBeenCalledWith({
+      apiKey: 'dash-custom-123456',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen-plus',
+    })
   })
 
   it('删除需要二次确认，确认后调用删除接口', async () => {

@@ -32,6 +32,17 @@ describe('凭据与类型 API 封装', () => {
       model: null,
     })
 
+    await llmApi.saveCredential({
+      apiKey: 'ark-token-123456',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+      model: 'doubao-1-5-pro-32k-250115',
+    })
+    expect(apiClient.put).toHaveBeenLastCalledWith('/users/me/llm-credential', {
+      api_key: 'ark-token-123456',
+      base_url: 'https://ark.cn-beijing.volces.com/api/v3',
+      model: 'doubao-1-5-pro-32k-250115',
+    })
+
     apiClient.delete.mockResolvedValue({})
     await llmApi.deleteCredential()
     expect(apiClient.delete).toHaveBeenCalledWith('/users/me/llm-credential')

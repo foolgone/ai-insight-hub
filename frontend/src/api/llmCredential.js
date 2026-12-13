@@ -8,12 +8,16 @@ export async function getCredentialStatus() {
 }
 
 /** 验证并保存（服务端强制连通性校验；失败返回 400，不入库）。 */
-export async function saveCredential(apiKey) {
-  const { data } = await apiClient.put(endpoints.users.llmCredential, {
-    api_key: apiKey,
-    base_url: null,
-    model: null,
-  })
+export async function saveCredential(input) {
+  const payload =
+    typeof input === 'string'
+      ? { api_key: input, base_url: null, model: null }
+      : {
+          api_key: input?.apiKey || '',
+          base_url: input?.baseUrl?.trim() || null,
+          model: input?.model?.trim() || null,
+        }
+  const { data } = await apiClient.put(endpoints.users.llmCredential, payload)
   return data
 }
 
