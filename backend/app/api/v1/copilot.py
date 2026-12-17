@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Body, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_llm_credential, require_roles
+from app.composition import enqueue
 from app.core.database import get_db
 from app.models import User
 from app.schemas.copilot import (
+    CopilotActionCardOut,
+    CopilotActionConfirmIn,
     CopilotConfigIn,
     CopilotConfigOut,
     CopilotMessageIn,
@@ -106,6 +109,51 @@ async def stream_copilot_message(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post(
+    "/actions/{action_id}/confirm",
+    response_model=CopilotActionCardOut,
+    summary="确认并执行 HITL 动作卡片（支持提交前微调参数）",
+)
+async def confirm_copilot_action(
+    action_id: str,
+    payload: CopilotActionConfirmIn = Body(default_factory=CopilotActionConfirmIn),
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CopilotActionCardOut:
+    if await copilot_service.requires_llm_credential_for_action(session, user, action_id):
+        await require_llm_credential(user=user, session=session)
+    outcome = await copilot_service.confirm_action(
+        session, user, action_id=action_id, payload=payload
+    )
+    if outcome.dispatch_rag_eval is not None:
+        run, task = outcome.dispatch_rag_eval
+        await enqueue.commit_and_dispatch(
+            session,
+            task,
+            enqueue.enqueue_rag_evaluation,
+            dispatch_id=str(run.id),
+            extra_targets=(run,),
+        )
+    else:
+        await session.commit()
+    return CopilotActionCardOut.model_validate(outcome.card)
+
+
+@router.post(
+    "/actions/{action_id}/cancel",
+    response_model=CopilotActionCardOut,
+    summary="取消待确认的 HITL 动作卡片",
+)
+async def cancel_copilot_action(
+    action_id: str,
+    user: User = Depends(require_roles(*WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> CopilotActionCardOut:
+    card = await copilot_service.cancel_action(session, user, action_id=action_id)
+    await session.commit()
+    return CopilotActionCardOut.model_validate(card)
 
 
 __all__ = ["router"]

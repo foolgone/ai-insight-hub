@@ -3,7 +3,9 @@ import { apiClient, ensureFreshAccessToken } from './client'
 import { openCredentialModal } from '../lib/credentialGate'
 import { getAccessToken } from '../lib/token'
 import {
+  cancelCopilotAction,
   clearCopilotSession,
+  confirmCopilotAction,
   getCopilotConfig,
   getCopilotSession,
   streamCopilotMessage,
@@ -77,6 +79,15 @@ describe('copilot API', () => {
     await clearCopilotSession('rag_run', 'run-1')
     expect(lastConfig.url).toBe('/copilot/sessions/rag_run/run-1')
     expect(lastConfig.method).toBe('delete')
+
+    await confirmCopilotAction('act-1', { top_k: 10 })
+    expect(lastConfig.url).toBe('/copilot/actions/act-1/confirm')
+    expect(lastConfig.method).toBe('post')
+    expect(JSON.parse(lastConfig.data)).toEqual({ payload_override: { top_k: 10 } })
+
+    await cancelCopilotAction('act-2')
+    expect(lastConfig.url).toBe('/copilot/actions/act-2/cancel')
+    expect(lastConfig.method).toBe('post')
   })
 
   it('streamCopilotMessage 解析 JSON 与纯文本 SSE 事件并支持空 body', async () => {

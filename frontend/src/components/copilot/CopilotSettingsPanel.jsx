@@ -7,7 +7,7 @@ import { useCopilotConfigQuery, useUpdateCopilotConfig } from '../../hooks/useCo
 
 const MODE_OPTIONS = [
   { value: 'readonly', label: '仅只读分析（推荐，0 副作用）' },
-  { value: 'hitl_draft', label: '允许确认动作卡片（Phase 5B 启用执行）' },
+  { value: 'hitl_draft', label: '允许确认动作卡片（人工确认后执行）' },
 ]
 
 function ModuleCard({ title, description, value, onChange }) {

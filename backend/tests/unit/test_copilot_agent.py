@@ -262,3 +262,70 @@ async def test_copilot_agent_passes_third_party_base_url_and_model(monkeypatch) 
     assert events[-1]["event"] == "done"
     assert captured[0]["base_url"] == "https://ark.cn-beijing.volces.com/api/v3"
     assert captured[0]["model"] == "doubao-1-5-pro-32k-250115"
+
+
+async def test_copilot_agent_emits_action_card_events_and_done_payload(monkeypatch) -> None:
+    recorder = _SpanRecorder()
+    monkeypatch.setattr(core_tracing, "_DEFAULT_RECORDER", recorder)
+
+    card = {
+        "action_id": "act-123",
+        "action_type": "rerun_badcases",
+        "title": "发起 Badcase 专项重跑（3 题）",
+        "summary": "调高 top_k 后回归",
+        "status": "pending",
+        "risk_level": "medium",
+        "payload": {"scope": "both", "top_k": 8},
+        "preview": {"matched_count": 3},
+    }
+
+    class _ActionTools(_FakeTools):
+        async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
+            self.calls.append((name, arguments))
+            return CopilotToolResult(
+                summary="已生成确认卡片",
+                data={"action_card": card},
+                action_cards=(card,),
+            )
+
+    llm = _FakeLLM(
+        [
+            LLMResponse(
+                content="",
+                usage=LLMUsage(10, 5),
+                model="deepseek-chat",
+                latency_ms=10,
+                tool_calls=(
+                    LLMToolCall(id="c1", name="propose_rerun_badcases", arguments='{"top_k":8}'),
+                ),
+            ),
+            LLMResponse(
+                content="已为您准备重跑卡片，请确认后执行。",
+                usage=LLMUsage(20, 8),
+                model="deepseek-chat",
+                latency_ms=12,
+                tool_calls=(),
+            ),
+        ]
+    )
+    agent = CopilotAgent(tool_port=_ActionTools(), llm=llm)  # type: ignore[arg-type]
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="rag_evaluation",
+            system_prompt="评测助手",
+            history=[],
+            user_message="帮我重跑 badcase",
+        )
+    ]
+
+    action_events = [e for e in events if e["event"] == "action_card"]
+    assert len(action_events) == 1
+    assert action_events[0]["data"]["action_id"] == "act-123"
+    assert events[-1]["event"] == "done"
+    assert len(events[-1]["data"]["action_cards"]) == 1
+    root_span = [s for s in recorder.spans if s.span_kind == "agent"][0]
+    assert root_span.attributes["copilot.action_card_count"] == 1

@@ -26,6 +26,18 @@ export async function clearCopilotSession(scopeType, scopeId) {
   await apiClient.delete(endpoints.copilot.session(scopeType, scopeId))
 }
 
+export async function confirmCopilotAction(actionId, payloadOverride = null) {
+  const { data } = await apiClient.post(endpoints.copilot.confirmAction(actionId), {
+    payload_override: payloadOverride,
+  })
+  return data
+}
+
+export async function cancelCopilotAction(actionId) {
+  const { data } = await apiClient.post(endpoints.copilot.cancelAction(actionId))
+  return data
+}
+
 /**
  * 发起多轮 Copilot SSE 对话；支持 401 单飞刷新与 428 触发 BYOK 弹窗。
  */

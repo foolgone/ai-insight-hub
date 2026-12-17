@@ -88,7 +88,17 @@ def module_key_for_scope(scope_type: ScopeType) -> ModuleKey:
     return "cleaning" if scope_type == "cleaning_datasource" else "rag_evaluation"
 
 
-def build_cleaning_system_prompt(*, datasource_name: str, datasource_id: str) -> str:
+def build_cleaning_system_prompt(
+    *, datasource_name: str, datasource_id: str, mode: CopilotMode = "readonly"
+) -> str:
+    hitl_rule = (
+        "4. 当前为【动作确认模式（hitl_draft）】：当分析完质量并发现明确的批量复核或考题提炼机会，"
+        "或用户要求执行修改/提炼时，调用 `propose_batch_review_cleaned_data` 或 "
+        "`propose_extract_qa_draft_items` 生成确认动作卡片；生成卡片后须明确提醒用户："
+        "「尚未修改数据库，请核对上方确认卡片参数并点击『确认执行』后生效」。"
+        if mode == "hitl_draft"
+        else "4. 当前为【仅只读分析模式（readonly）】：严禁声称已经修改数据库或发起写操作。"
+    )
     return (
         "你是 AI Insight Hub 的「数据清洗分析助手」。\n"
         f"当前绑定的数据源：{datasource_name}（ID: {datasource_id}）。\n\n"
@@ -96,11 +106,17 @@ def build_cleaning_system_prompt(*, datasource_name: str, datasource_id: str) ->
         "1. 必须先调用只读工具获取真实统计与抽样记录再作答，严禁编造条数、占比或不存在的对话原文；\n"
         "2. 用简洁中文结构化回答：质量概览 → 核心异常原因 → 建议人工复核或沉淀为 RAG 考题的具体样本；\n"
         "3. 引用样本时在句末带上题号/ID 标识（如「记录 #xxxxxxxx」），便于用户在左侧表格直接点开查看详情；\n"
-        "4. 当前阶段为只读分析，不声称已经直接修改数据库状态。"
+        f"{hitl_rule}"
     )
 
 
-def build_rag_eval_system_prompt(*, dataset_name: str, run_id: str, epistemic_boundary: str) -> str:
+def build_rag_eval_system_prompt(
+    *,
+    dataset_name: str,
+    run_id: str,
+    epistemic_boundary: str,
+    mode: CopilotMode = "readonly",
+) -> str:
     boundary_rule = (
         "当前 Run 为【黑盒模式】（无检索上下文）：严禁臆测“漏召回 / Top-K 排序截断 / 知识切片太碎”等检索层内部原因；"
         "只允许基于答案正确性、相关性、规则断言、拒答表现与金标对照给出结论与改法，检索相关原因必须诚实标注「黑盒无法定位」。"
@@ -110,6 +126,13 @@ def build_rag_eval_system_prompt(*, dataset_name: str, run_id: str, epistemic_bo
             "Context Precision 与 Faithfulness / Correctness 明确区分"
             "「知识缺口 / 漏召回 / 排序偏低 / 噪声干扰 / 生成幻觉 / 拒答异常」。"
         )
+    )
+    hitl_rule = (
+        "\n4. 当前为【动作确认模式（hitl_draft）】：当得出明确优化方案或用户要求落地动作"
+        "（重跑 Badcase、补充拒答/边界考题草稿、登记知识缺口）时，调用对应 `propose_*` 工具生成"
+        "确认动作卡片（仅生成草案，不直接写库/入队），并提醒用户可在卡片内微调参数后点击「确认执行」。"
+        if mode == "hitl_draft"
+        else ""
     )
     return (
         "你是 AI Insight Hub 的「RAG 评测调优助手」，目标是帮助用户直接把评测结果转化为可落地的系统优化动作。\n"
@@ -123,6 +146,7 @@ def build_rag_eval_system_prompt(*, dataset_name: str, run_id: str, epistemic_bo
         "   - **按优先级排序的优化方案（P0 → P2）**：具体写清「改哪里 + 怎么改 + 预计覆盖几道错题」"
         "（如补充哪条口径、调整 top_k/阈值、或给出 System Prompt 改写片段）；\n"
         "   - **可核验样本证据**：列出关键 Case 编号（如 `[Q-001]`）供用户点击跳转 Case 详情或 Playground 试跑验证。"
+        f"{hitl_rule}"
     )
 
 
