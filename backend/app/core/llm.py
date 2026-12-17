@@ -26,7 +26,7 @@ from loguru import logger
 
 from app.core.config import settings
 
-Message = Mapping[str, str]
+Message = Mapping[str, Any]
 
 
 # --------------------------------------------------------------------------- 异常
@@ -122,6 +122,15 @@ class LLMUsage:
 
 
 @dataclass(frozen=True)
+class LLMToolCall:
+    """一次 OpenAI 兼容函数/工具调用指令。"""
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
 class LLMResponse:
     """一次非流式调用的结果。"""
 
@@ -130,6 +139,7 @@ class LLMResponse:
     model: str
     latency_ms: float
     raw: dict[str, Any] = field(default_factory=dict)
+    tool_calls: tuple[LLMToolCall, ...] = ()
 
 
 _CONTEXT_LENGTH_HINTS = ("context length", "context_length", "maximum context", "too long")
@@ -223,6 +233,8 @@ class LLMClient:
         max_tokens: int | None,
         response_format: Mapping[str, Any] | None,
         stream: bool,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        tool_choice: str | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": model or self._model,
@@ -233,6 +245,10 @@ class LLMClient:
         }
         if response_format is not None:
             payload["response_format"] = dict(response_format)
+        if tools:
+            payload["tools"] = [dict(t) for t in tools]
+            if tool_choice is not None:
+                payload["tool_choice"] = tool_choice
         return payload
 
     # -- 调用 -------------------------------------------------------------
@@ -244,8 +260,10 @@ class LLMClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         response_format: Mapping[str, Any] | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        tool_choice: str | Mapping[str, Any] | None = None,
     ) -> LLMResponse:
-        """非流式调用，返回内容 + usage。"""
+        """非流式调用，返回内容、usage 与可选 tool_calls。"""
         headers = self._headers()
         payload = self._build_payload(
             messages,
@@ -254,6 +272,8 @@ class LLMClient:
             max_tokens=max_tokens,
             response_format=response_format,
             stream=False,
+            tools=tools,
+            tool_choice=tool_choice,
         )
         started = time.perf_counter()
         try:
@@ -268,15 +288,21 @@ class LLMClient:
 
         try:
             data = response.json()
-            content = data["choices"][0]["message"]["content"] or ""
+            msg = data["choices"][0]["message"]
+            content = msg.get("content") or ""
+            raw_calls = msg.get("tool_calls") or []
+            parsed_calls = tuple(
+                _parse_tool_call(item) for item in raw_calls if isinstance(item, Mapping)
+            )
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMResponseFormatError(f"LLM 响应结构非法：{exc}") from exc
 
         usage = LLMUsage.from_api(data.get("usage"))
         logger.debug(
-            "llm chat ok model={} tokens={} latency_ms={:.1f}",
+            "llm chat ok model={} tokens={} tool_calls={} latency_ms={:.1f}",
             data.get("model", payload["model"]),
             usage.total_tokens,
+            len(parsed_calls),
             latency_ms,
         )
         return LLMResponse(
@@ -285,6 +311,7 @@ class LLMClient:
             model=data.get("model") or payload["model"],
             latency_ms=latency_ms,
             raw=data,
+            tool_calls=parsed_calls,
         )
 
     async def stream(
@@ -355,6 +382,21 @@ class LLMClient:
         if status_code >= 500:
             raise LLMServerError(f"LLM 服务端错误（{status_code}）：{detail}", status_code=status_code)
         raise LLMError(f"LLM 调用失败（{status_code}）：{detail}", status_code=status_code)
+
+
+def _parse_tool_call(raw: Mapping[str, Any]) -> LLMToolCall:
+    raw_func = raw.get("function")
+    func: Mapping[str, Any] = raw_func if isinstance(raw_func, Mapping) else {}
+    args = func.get("arguments")
+    if isinstance(args, Mapping):
+        args_str = json.dumps(args, ensure_ascii=False)
+    else:
+        args_str = str(args or "{}")
+    return LLMToolCall(
+        id=str(raw.get("id") or ""),
+        name=str(func.get("name") or ""),
+        arguments=args_str,
+    )
 
 
 def _extract_error_message(body: str) -> str:

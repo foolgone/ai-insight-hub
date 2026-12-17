@@ -1,0 +1,137 @@
+"""Copilot 模块默认配置、提示词模板与快捷提问（Phase 5A）。"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.schemas.copilot import (
+    CopilotConfigOut,
+    CopilotMode,
+    CopilotModuleConfig,
+    ModuleKey,
+    ScopeType,
+)
+
+DEFAULT_CLEANING_PROMPTS: list[str] = [
+    "总结这批数据的整体质量与异常分布",
+    "挑出最值得人工复核的 10 条低分或异常对话",
+    "归纳高频业务问题，推荐适合沉淀为 RAG 考题的样本",
+]
+
+DEFAULT_RAG_EVAL_PROMPTS: list[str] = [
+    "直接给出本次评测的 Top 3 系统优化方案",
+    "拆分检索层与生成层问题，各自该怎么改？",
+    "对比基线，这次改动哪些提升了、哪些退化了？",
+    "专项排查拒答异常与越界回答",
+]
+
+
+def default_config() -> CopilotConfigOut:
+    return CopilotConfigOut(
+        cleaning=CopilotModuleConfig(
+            enabled=True,
+            mode="readonly",
+            custom_instructions="",
+            quick_prompts=list(DEFAULT_CLEANING_PROMPTS),
+        ),
+        rag_evaluation=CopilotModuleConfig(
+            enabled=True,
+            mode="readonly",
+            custom_instructions="",
+            quick_prompts=list(DEFAULT_RAG_EVAL_PROMPTS),
+        ),
+        sample_limit=20,
+        max_steps=6,
+    )
+
+
+def merge_config(
+    raw_modules: dict[str, Any] | None, *, sample_limit: int, max_steps: int
+) -> CopilotConfigOut:
+    base = default_config()
+    mods = raw_modules or {}
+
+    def _merge_mod(
+        default_mod: CopilotModuleConfig, override: Any, default_prompts: list[str]
+    ) -> CopilotModuleConfig:
+        if not isinstance(override, dict):
+            return default_mod
+        prompts = override.get("quick_prompts")
+        resolved_prompts = (
+            [str(p).strip() for p in prompts if str(p).strip()][:8]
+            if isinstance(prompts, list) and len(prompts) > 0
+            else list(default_prompts)
+        )
+        raw_mode = override.get("mode")
+        mode: CopilotMode = (
+            "hitl_draft"
+            if raw_mode == "hitl_draft"
+            else ("readonly" if raw_mode == "readonly" else default_mod.mode)
+        )
+        return CopilotModuleConfig(
+            enabled=bool(override.get("enabled", default_mod.enabled)),
+            mode=mode,
+            custom_instructions=str(override.get("custom_instructions") or "")[:1500],
+            quick_prompts=resolved_prompts,
+        )
+
+    return CopilotConfigOut(
+        cleaning=_merge_mod(base.cleaning, mods.get("cleaning"), DEFAULT_CLEANING_PROMPTS),
+        rag_evaluation=_merge_mod(
+            base.rag_evaluation, mods.get("rag_evaluation"), DEFAULT_RAG_EVAL_PROMPTS
+        ),
+        sample_limit=max(5, min(50, int(sample_limit))),
+        max_steps=max(1, min(10, int(max_steps))),
+    )
+
+
+def module_key_for_scope(scope_type: ScopeType) -> ModuleKey:
+    return "cleaning" if scope_type == "cleaning_datasource" else "rag_evaluation"
+
+
+def build_cleaning_system_prompt(*, datasource_name: str, datasource_id: str) -> str:
+    return (
+        "你是 AI Insight Hub 的「数据清洗分析助手」。\n"
+        f"当前绑定的数据源：{datasource_name}（ID: {datasource_id}）。\n\n"
+        "工作准则：\n"
+        "1. 必须先调用只读工具获取真实统计与抽样记录再作答，严禁编造条数、占比或不存在的对话原文；\n"
+        "2. 用简洁中文结构化回答：质量概览 → 核心异常原因 → 建议人工复核或沉淀为 RAG 考题的具体样本；\n"
+        "3. 引用样本时在句末带上题号/ID 标识（如「记录 #xxxxxxxx」），便于用户在左侧表格直接点开查看详情；\n"
+        "4. 当前阶段为只读分析，不声称已经直接修改数据库状态。"
+    )
+
+
+def build_rag_eval_system_prompt(*, dataset_name: str, run_id: str, epistemic_boundary: str) -> str:
+    boundary_rule = (
+        "当前 Run 为【黑盒模式】（无检索上下文）：严禁臆测“漏召回 / Top-K 排序截断 / 知识切片太碎”等检索层内部原因；"
+        "只允许基于答案正确性、相关性、规则断言、拒答表现与金标对照给出结论与改法，检索相关原因必须诚实标注「黑盒无法定位」。"
+        if epistemic_boundary == "blackbox_only"
+        else (
+            "当前 Run 为【灰盒模式】（具备检索上下文）：可基于 Hit Rate / Context Recall / MRR / "
+            "Context Precision 与 Faithfulness / Correctness 明确区分"
+            "「知识缺口 / 漏召回 / 排序偏低 / 噪声干扰 / 生成幻觉 / 拒答异常」。"
+        )
+    )
+    return (
+        "你是 AI Insight Hub 的「RAG 评测调优助手」，目标是帮助用户直接把评测结果转化为可落地的系统优化动作。\n"
+        f"当前评测数据集：{dataset_name}（Run ID: {run_id}）。\n\n"
+        f"【结论边界强约束】\n{boundary_rule}\n\n"
+        "【回答输出要求】\n"
+        "1. 不要大段重复界面上已经显示的平均分，直接输出高信息密度结论；\n"
+        "2. 必须先调用工具查询真实指标、Badcase 与单题细节，禁止编造题号或分数；\n"
+        "3. 当用户询问优化建议时，默认按以下结构输出：\n"
+        "   - **核心瓶颈定性**：明确主要问题属于知识库缺口、检索参数/重排还是生成 Prompt/拒答策略；\n"
+        "   - **按优先级排序的优化方案（P0 → P2）**：具体写清「改哪里 + 怎么改 + 预计覆盖几道错题」"
+        "（如补充哪条口径、调整 top_k/阈值、或给出 System Prompt 改写片段）；\n"
+        "   - **可核验样本证据**：列出关键 Case 编号（如 `[Q-001]`）供用户点击跳转 Case 详情或 Playground 试跑验证。"
+    )
+
+
+__all__ = [
+    "DEFAULT_CLEANING_PROMPTS",
+    "DEFAULT_RAG_EVAL_PROMPTS",
+    "build_cleaning_system_prompt",
+    "build_rag_eval_system_prompt",
+    "default_config",
+    "merge_config",
+    "module_key_for_scope",
+]

@@ -8,6 +8,7 @@ import {
   LuMail,
   LuMic,
   LuShield,
+  LuSparkles,
   LuUnlink,
 } from 'react-icons/lu'
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../api/auth'
 import { AsrKeyPanel } from '../../components/APIKeyModal/AsrKeyPanel'
 import { LlmKeyPanel } from '../../components/APIKeyModal/LlmKeyPanel'
+import { CopilotSettingsPanel } from '../../components/copilot/CopilotSettingsPanel'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Tabs } from '../../components/Tabs'
@@ -39,12 +41,17 @@ export default function Settings() {
   const { user } = useAuth()
   const { data: credentialStatus } = useCredentialStatusQuery({ enabled: Boolean(user) })
   const showCredentialsTab = credentialStatus?.byok_enabled !== false
+  const tabParam = searchParams.get('tab')
   const activeTab =
-    showCredentialsTab && searchParams.get('tab') === 'credentials' ? 'credentials' : 'account'
+    tabParam === 'copilot'
+      ? 'copilot'
+      : showCredentialsTab && tabParam === 'credentials'
+        ? 'credentials'
+        : 'account'
 
   const handleTabChange = nextTab => {
-    if (nextTab === 'credentials') {
-      setSearchParams({ tab: 'credentials' }, { replace: true })
+    if (nextTab === 'credentials' || nextTab === 'copilot') {
+      setSearchParams({ tab: nextTab }, { replace: true })
     } else {
       setSearchParams({}, { replace: true })
     }
@@ -186,12 +193,11 @@ export default function Settings() {
   )
   const providerNameMap = new Map(providers.map(p => [p.provider, p.name]))
 
-  const tabItems = showCredentialsTab
-    ? [
-        { key: 'account', label: '账号与安全' },
-        { key: 'credentials', label: '模型与语音凭据' },
-      ]
-    : [{ key: 'account', label: '账号与安全' }]
+  const tabItems = [
+    { key: 'account', label: '账号与安全' },
+    ...(showCredentialsTab ? [{ key: 'credentials', label: '模型与语音凭据' }] : []),
+    { key: 'copilot', label: 'AI 助手配置' },
+  ]
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -207,7 +213,15 @@ export default function Settings() {
 
       <Tabs items={tabItems} value={activeTab} onChange={handleTabChange} />
 
-      {activeTab === 'credentials' ? (
+      {activeTab === 'copilot' ? (
+        <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
+          <div className="mb-4 flex items-center gap-2 text-gray-900">
+            <LuSparkles className="h-4 w-4 text-primary-500" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold">平台 AI 助手配置</h2>
+          </div>
+          <CopilotSettingsPanel />
+        </section>
+      ) : activeTab === 'credentials' ? (
         <div className="space-y-6">
           <section className="rounded-xl border border-gray-200/80 bg-white p-6 shadow-sm">
             <div className="mb-4 flex items-center gap-2 text-gray-900">

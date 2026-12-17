@@ -43,6 +43,10 @@ EXPECTED_TABLES = {
     "agent_spans",
     # 第三方 RAG 被测目标（迁移 033，Phase 4 1A）
     "rag_targets",
+    # 平台可配置交互式 Copilot（迁移 034，Phase 5A）
+    "copilot_configs",
+    "copilot_sessions",
+    "copilot_messages",
 }
 
 
@@ -52,7 +56,7 @@ def _table(name: str):
 
 def test_all_tables_registered() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 29
+    assert len(Base.metadata.tables) == 32
 
 
 @pytest.mark.parametrize(

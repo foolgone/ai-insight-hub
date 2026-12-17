@@ -418,6 +418,58 @@ async def review_summary_for_datasource(
     }
 
 
+async def score_buckets_for_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID
+) -> dict[str, int]:
+    """统计有效清洗记录的质量分分布桶（<60 / 60-79 / 80+ / unscored）。"""
+    active = and_(
+        CleanedData.datasource_id == datasource_id,
+        CleanedData.review_status != "discarded",
+    )
+    row = (
+        await session.execute(
+            select(
+                func.count().filter(CleanedData.quality_score < 60).label("lt_60"),
+                func.count()
+                .filter(and_(CleanedData.quality_score >= 60, CleanedData.quality_score < 80))
+                .label("mid_60_79"),
+                func.count().filter(CleanedData.quality_score >= 80).label("gte_80"),
+                func.count().filter(CleanedData.quality_score.is_(None)).label("unscored"),
+            ).where(active)
+        )
+    ).one()
+    return {
+        "lt_60": int(row.lt_60 or 0),
+        "mid_60_79": int(row.mid_60_79 or 0),
+        "gte_80": int(row.gte_80 or 0),
+        "unscored": int(row.unscored or 0),
+    }
+
+
+async def issue_breakdown_for_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID
+) -> dict[str, int]:
+    """按问题标签统计出现次数（排除已丢弃记录）。"""
+    issue_col = func.unnest(CleanedData.issues).label("issue")
+    subq = (
+        select(issue_col)
+        .where(
+            CleanedData.datasource_id == datasource_id,
+            CleanedData.review_status != "discarded",
+            CleanedData.issues.is_not(None),
+        )
+        .subquery()
+    )
+    rows = (
+        await session.execute(
+            select(subq.c.issue, func.count().label("cnt"))
+            .group_by(subq.c.issue)
+            .order_by(func.count().desc())
+        )
+    ).all()
+    return {str(r.issue): int(r.cnt or 0) for r in rows if r.issue}
+
+
 __all__ = [
     "SORTABLE",
     "TRIAGE_GREEN_MIN_SCORE",
@@ -429,9 +481,11 @@ __all__ = [
     "get",
     "get_by_ids",
     "insert_ignore_conflicts",
+    "issue_breakdown_for_datasource",
     "list_for_analysis",
     "list_for_datasource",
     "load_evaluable",
     "review_summary_for_datasource",
+    "score_buckets_for_datasource",
     "stats_for_datasource",
 ]

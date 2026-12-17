@@ -16,6 +16,7 @@ Alembic ``autogenerate`` 依赖本包导入全部模型；**新增模型后必�
 from app.models.agent_span import AgentSpan
 from app.models.analysis import AnalysisResult, KnowledgeBase, KnowledgeGap
 from app.models.base import Base
+from app.models.copilot import CopilotConfig, CopilotMessage, CopilotSession
 from app.models.datasource import CleanedData, DataSource, RawData
 from app.models.datasource_type import DataSourceType
 from app.models.llm_call import LlmCall
@@ -39,6 +40,9 @@ __all__ = [
     "AuditOutbox",
     "Base",
     "CleanedData",
+    "CopilotConfig",
+    "CopilotMessage",
+    "CopilotSession",
     "DataSource",
     "DataSourceType",
     "KnowledgeBase",
