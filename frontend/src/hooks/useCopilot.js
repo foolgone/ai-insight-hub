@@ -54,3 +54,30 @@ export function useClearCopilotSession(scopeType, scopeId) {
     },
   })
 }
+
+export function useConfirmCopilotAction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ actionId, payloadOverride }) =>
+      copilotApi.confirmCopilotAction(actionId, payloadOverride),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: copilotKeys.all })
+      queryClient.invalidateQueries({ queryKey: ['rag-evaluations'] })
+      queryClient.invalidateQueries({ queryKey: ['cleaned-data'] })
+      queryClient.invalidateQueries({ queryKey: ['qa-datasets'] })
+      queryClient.invalidateQueries({ queryKey: ['knowledge'] })
+      notify.success('动作已执行')
+    },
+  })
+}
+
+export function useCancelCopilotAction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: actionId => copilotApi.cancelCopilotAction(actionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: copilotKeys.all })
+      notify.success('已取消该建议动作')
+    },
+  })
+}

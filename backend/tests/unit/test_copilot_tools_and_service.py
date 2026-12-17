@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 
-from app.core.exceptions import PermissionDeniedError
+from app.core.exceptions import AIInsightHubException, PermissionDeniedError
 from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
 from app.repositories import copilot as copilot_repo
-from app.schemas.copilot import CopilotConfigIn, CopilotModuleConfig
+from app.schemas.copilot import CopilotActionConfirmIn, CopilotConfigIn, CopilotModuleConfig
 from app.services.copilot import copilot_service
+from app.services.copilot.action_executor import execute_action_card
 from app.services.copilot.cleaning_tools import CleaningToolAdapter
 from app.services.copilot.defaults import merge_config
 from app.services.copilot.rag_eval_tools import RagEvalToolAdapter, _detect_epistemic_boundary
@@ -172,7 +174,7 @@ async def test_copilot_service_rejects_disabled_module(monkeypatch) -> None:
             scope_type="cleaning_datasource",
             scope_id=uuid.uuid4(),
             payload=SimpleNamespace(  # type: ignore[arg-type]
-                content="hi", sample_limit=None, max_steps=None, compare_run_id=None
+                content="hi", sample_limit=None, max_steps=None, compare_run_id=None, mode=None
             ),
         )
 
@@ -210,3 +212,288 @@ async def test_copilot_service_update_config(monkeypatch) -> None:
     assert out.cleaning.enabled is False
     assert out.sample_limit == 25
     assert out.max_steps == 5
+
+
+async def test_hitl_tool_exposure_and_blackbox_protection(monkeypatch) -> None:
+    run = _make_run(execution_mode="query", with_retrieval=False)
+    item_id = uuid.uuid4()
+    run.item_selection = {"item_ids": [str(item_id)]}
+    run.config_snapshot = {"thresholds": {"answer_correctness": 0.7}}
+    qa_item = SimpleNamespace(
+        id=item_id,
+        version_id=run.dataset_version_id,
+        item_key="Q-001",
+        query="退货谁出运费？",
+    )
+    fake_results = [
+        RagEvaluationResult(
+            id=uuid.uuid4(),
+            run_id=run.id,
+            dataset_item_id=item_id,
+            metric_name="answer_correctness",
+            metric_version="v3",
+            status="evaluated",
+            score=0.2,
+            details={},
+        )
+    ]
+
+    from app.services.copilot import rag_eval_tools as tool_mod
+
+    monkeypatch.setattr(tool_mod.eval_repo, "results_for_run", AsyncMock(return_value=fake_results))
+    monkeypatch.setattr(tool_mod.eval_repo, "list_case_reviews", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        tool_mod.qa_repo, "get_items_by_ids", AsyncMock(return_value={item_id: qa_item})
+    )
+    monkeypatch.setattr(tool_mod.qa_repo, "list_versions", AsyncMock(return_value=[]))
+
+    readonly_adapter = RagEvalToolAdapter(session=AsyncMock(), run=run, enable_hitl_actions=False)
+    assert all(not s.name.startswith("propose_") for s in readonly_adapter.list_tools())
+    blocked = await readonly_adapter.execute("propose_rerun_badcases", {})
+    assert blocked.is_error is True
+
+    hitl_adapter = RagEvalToolAdapter(session=AsyncMock(), run=run, enable_hitl_actions=True)
+    names = {s.name for s in hitl_adapter.list_tools()}
+    assert {
+        "propose_rerun_badcases",
+        "propose_add_qa_draft_items",
+        "propose_record_knowledge_gap",
+    } <= names
+
+    rerun_res = await hitl_adapter.execute(
+        "propose_rerun_badcases",
+        {"top_k": 8, "retrieval_mode": "vector", "hybrid_alpha": 0.4, "reason": "黑盒试跑"},
+    )
+    assert rerun_res.is_error is False
+    card = rerun_res.action_cards[0]
+    assert card["action_type"] == "rerun_badcases"
+    assert card["payload"]["top_k"] == 8
+    # 黑盒模式应剔除不可见检索内部参数
+    assert "retrieval_mode" not in card["payload"]
+    assert "hybrid_alpha" not in card["payload"]
+    assert card["preview"]["boundary_note"]
+
+    draft_res = await hitl_adapter.execute(
+        "propose_add_qa_draft_items",
+        {"items": [{"query": "能开发票吗？", "expected_behavior": "abstain"}]},
+    )
+    assert draft_res.action_cards[0]["action_type"] == "add_qa_draft_items"
+    assert draft_res.action_cards[0]["preview"]["will_create_draft"] is True
+
+
+async def test_cleaning_hitl_proposals_guard_and_preview(monkeypatch) -> None:
+    ds_id = uuid.uuid4()
+    rec_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    row = SimpleNamespace(
+        id=rec_id,
+        datasource_id=ds_id,
+        quality_score=88.0,
+        review_status="pending",
+        issues=[],
+        user_message="怎么申请售后退款？",
+        ai_response="在订单详情页点击申请售后。",
+    )
+    from app.services.copilot import cleaning_tools as c_mod
+
+    monkeypatch.setattr(c_mod.cleaned_repo, "get_by_ids", AsyncMock(return_value={rec_id: row}))
+    monkeypatch.setattr(
+        c_mod.qa_repo,
+        "list_datasets",
+        AsyncMock(return_value=([SimpleNamespace(id=uuid.uuid4(), name="现有数据集")], None)),
+    )
+
+    readonly = CleaningToolAdapter(session=AsyncMock(), datasource_id=ds_id, datasource_name="售后日志")
+    assert (await readonly.execute("propose_batch_review_cleaned_data", {})).is_error is True
+
+    hitl = CleaningToolAdapter(
+        session=AsyncMock(),
+        datasource_id=ds_id,
+        datasource_name="售后日志",
+        enable_hitl_actions=True,
+        user_id=user_id,
+    )
+    # 无筛选条件且无 record_ids 必须报错拒绝全表操作
+    no_filter = await hitl.execute(
+        "propose_batch_review_cleaned_data", {"review_status": "discarded"}
+    )
+    assert no_filter.is_error is True
+
+    ok_batch = await hitl.execute(
+        "propose_batch_review_cleaned_data",
+        {"review_status": "approved", "record_ids": [str(rec_id)]},
+    )
+    assert ok_batch.is_error is False
+    assert ok_batch.action_cards[0]["preview"]["matched_count"] == 1
+
+    ok_extract = await hitl.execute("propose_extract_qa_draft_items", {"record_ids": [str(rec_id)]})
+    assert ok_extract.is_error is False
+    assert ok_extract.action_cards[0]["preview"]["available_datasets"][0]["name"] == "现有数据集"
+
+
+async def test_action_executor_all_five_actions_and_service_confirm_cancel(monkeypatch) -> None:
+    from app.services.copilot import action_executor as exec_mod
+
+    user = SimpleNamespace(id=uuid.uuid4(), role="user")
+    run_id = uuid.uuid4()
+    ds_id = uuid.uuid4()
+    audit_mock = AsyncMock()
+    monkeypatch.setattr(exec_mod.audit_service, "record_high_risk", audit_mock)
+
+    rag_scope: Any = SimpleNamespace(scope_type="rag_run", scope_id=run_id)
+    ds_scope: Any = SimpleNamespace(scope_type="cleaning_datasource", scope_id=ds_id)
+    user_arg: Any = user
+
+    # 1) rerun_badcases
+    fake_run = SimpleNamespace(id=uuid.uuid4(), status="pending", total_items=4)
+    fake_task = SimpleNamespace(id=uuid.uuid4(), status="pending")
+    monkeypatch.setattr(
+        exec_mod.rag_evaluation_service,
+        "rerun_badcases",
+        AsyncMock(return_value=(fake_run, fake_task)),
+    )
+    out1 = await execute_action_card(
+        AsyncMock(),
+        user=user_arg,
+        scope_session=rag_scope,
+        card={
+            "action_id": str(uuid.uuid4()),
+            "action_type": "rerun_badcases",
+            "title": "t",
+            "summary": "s",
+            "payload": {"scope": "both", "top_k": 5},
+        },
+        payload_override={"top_k": 10},
+    )
+    assert out1.dispatch_rag_eval == (fake_run, fake_task)
+    assert out1.card["status"] == "executed"
+    assert out1.card["payload"]["top_k"] == 10
+
+    # 2) add_qa_draft_items (auto-create draft + insert)
+    qa_ds = SimpleNamespace(id=uuid.uuid4(), user_id=user.id, name="售后考卷")
+    draft_ver = SimpleNamespace(id=uuid.uuid4(), dataset_id=qa_ds.id, version=2, status="draft")
+    monkeypatch.setattr(exec_mod.qa_repo, "get_dataset", AsyncMock(return_value=qa_ds))
+    monkeypatch.setattr(exec_mod.qa_repo, "list_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        exec_mod.qa_dataset_service, "create_version", AsyncMock(return_value=draft_ver)
+    )
+    monkeypatch.setattr(
+        exec_mod.qa_repo, "insert_item_ignore_conflict", AsyncMock(return_value=True)
+    )
+    monkeypatch.setattr(exec_mod.qa_repo, "count_items", AsyncMock(return_value=1))
+    monkeypatch.setattr(exec_mod.qa_repo, "update_version_counts", AsyncMock())
+    out2 = await execute_action_card(
+        AsyncMock(),
+        user=user_arg,
+        scope_session=rag_scope,
+        card={
+            "action_id": str(uuid.uuid4()),
+            "action_type": "add_qa_draft_items",
+            "payload": {
+                "dataset_id": str(qa_ds.id),
+                "items": [{"query": "Q?", "expected_behavior": "abstain"}],
+            },
+        },
+    )
+    assert out2.card["result"]["inserted_count"] == 1
+    assert out2.card["result"]["created_draft_version"] is True
+
+    # 3) extract_qa_draft_items (create new dataset)
+    monkeypatch.setattr(exec_mod.qa_repo, "get_dataset_by_name", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        exec_mod.qa_dataset_service, "create_dataset", AsyncMock(return_value=qa_ds)
+    )
+    monkeypatch.setattr(exec_mod.qa_repo, "list_versions", AsyncMock(return_value=[draft_ver]))
+    out3 = await execute_action_card(
+        AsyncMock(),
+        user=user_arg,
+        scope_session=ds_scope,
+        card={
+            "action_id": str(uuid.uuid4()),
+            "action_type": "extract_qa_draft_items",
+            "payload": {"new_dataset_name": "清洗提炼", "items": [{"query": "Q2?"}]},
+        },
+    )
+    assert out3.card["result"]["inserted_count"] == 1
+    assert out3.card["result"]["created_draft_version"] is False
+
+    # 4) record_knowledge_gap
+    gap_obj = SimpleNamespace(id=uuid.uuid4(), datasource_id=ds_id, question="缺口问题")
+    monkeypatch.setattr(
+        exec_mod.rag_evaluation_service,
+        "promote_case_to_knowledge_gap",
+        AsyncMock(return_value=(gap_obj, SimpleNamespace())),
+    )
+    out4 = await execute_action_card(
+        AsyncMock(),
+        user=user_arg,
+        scope_session=rag_scope,
+        card={
+            "action_id": str(uuid.uuid4()),
+            "action_type": "record_knowledge_gap",
+            "payload": {"item_id": str(uuid.uuid4()), "priority": "high"},
+        },
+    )
+    assert out4.card["result"]["gap_id"] == str(gap_obj.id)
+
+    # 5) batch_review_cleaned_data
+    monkeypatch.setattr(
+        exec_mod.cleaning_service, "batch_review_cleaned_data", AsyncMock(return_value=3)
+    )
+    out5 = await execute_action_card(
+        AsyncMock(),
+        user=user_arg,
+        scope_session=ds_scope,
+        card={
+            "action_id": str(uuid.uuid4()),
+            "action_type": "batch_review_cleaned_data",
+            "payload": {"review_status": "approved", "record_ids": [str(uuid.uuid4())]},
+        },
+    )
+    assert out5.card["result"]["updated_count"] == 3
+    assert audit_mock.await_count == 5
+
+    # confirm_action / cancel_action 404 & 409 & success
+    monkeypatch.setattr(copilot_repo, "find_message_by_action_id", AsyncMock(return_value=None))
+    with pytest.raises(AIInsightHubException) as exc_404:
+        await copilot_service.cancel_action(AsyncMock(), user_arg, action_id="missing")
+    assert exc_404.value.status_code == 404
+
+    sess_obj = SimpleNamespace(scope_type="cleaning_datasource", scope_id=ds_id)
+    msg_obj = SimpleNamespace(
+        action_cards=[
+            {"action_id": "a1", "action_type": "batch_review_cleaned_data", "status": "executed"}
+        ]
+    )
+    monkeypatch.setattr(
+        copilot_repo, "find_message_by_action_id", AsyncMock(return_value=(sess_obj, msg_obj, 0))
+    )
+    monkeypatch.setattr(copilot_service, "_resolve_scope", AsyncMock(return_value=({}, "p", "t")))
+    monkeypatch.setattr(copilot_repo, "get_config", AsyncMock(return_value=None))
+    with pytest.raises(AIInsightHubException) as exc_409:
+        await copilot_service.confirm_action(
+            AsyncMock(),
+            user,  # type: ignore[arg-type]
+            action_id="a1",
+            payload=CopilotActionConfirmIn(),
+        )
+    assert exc_409.value.status_code == 409
+
+    # pending cancel
+    msg_pending = SimpleNamespace(
+        action_cards=[
+            {"action_id": "a2", "action_type": "batch_review_cleaned_data", "status": "pending"}
+        ]
+    )
+    monkeypatch.setattr(
+        copilot_repo,
+        "find_message_by_action_id",
+        AsyncMock(return_value=(sess_obj, msg_pending, 0)),
+    )
+    update_cards_mock = AsyncMock()
+    monkeypatch.setattr(copilot_repo, "update_message_action_cards", update_cards_mock)
+    cancelled = await copilot_service.cancel_action(
+        AsyncMock(), user, action_id="a2"  # type: ignore[arg-type]
+    )
+    assert cancelled["status"] == "cancelled"
+    assert update_cards_mock.await_count == 1

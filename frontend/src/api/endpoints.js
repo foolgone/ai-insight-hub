@@ -145,6 +145,8 @@ export const endpoints = {
     config: '/copilot/config',
     session: (scopeType, scopeId) => `/copilot/sessions/${scopeType}/${scopeId}`,
     messages: (scopeType, scopeId) => `/copilot/sessions/${scopeType}/${scopeId}/messages`,
+    confirmAction: actionId => `/copilot/actions/${actionId}/confirm`,
+    cancelAction: actionId => `/copilot/actions/${actionId}/cancel`,
   },
   demo: {
     seed: '/demo/seed',

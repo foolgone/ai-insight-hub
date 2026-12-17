@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.copilot_agent import CopilotAgent
 from app.core.database import SessionLocal
+from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import (
+    AIInsightHubException,
     DataSourceNotFoundError,
     PermissionDeniedError,
     RagEvaluationNotFoundError,
@@ -21,13 +23,16 @@ from app.repositories import copilot as copilot_repo
 from app.repositories import datasource as ds_repo
 from app.repositories import rag_evaluation as eval_repo
 from app.schemas.copilot import (
+    CopilotActionConfirmIn,
     CopilotConfigIn,
     CopilotConfigOut,
     CopilotMessageIn,
     CopilotMessageOut,
+    CopilotMode,
     CopilotSessionOut,
     ScopeType,
 )
+from app.services.copilot.action_executor import ActionExecutionOutcome, execute_action_card
 from app.services.copilot.cleaning_tools import CleaningToolAdapter
 from app.services.copilot.defaults import (
     build_cleaning_system_prompt,
@@ -104,6 +109,7 @@ class CopilotService:
         scope_type: ScopeType,
         scope_id: uuid.UUID,
         compare_run_id: uuid.UUID | None = None,
+        mode: CopilotMode = "readonly",
     ) -> tuple[dict[str, Any], str, str]:
         """校验归属并返回 (context_summary, system_prompt, session_title)。"""
         if scope_type == "cleaning_datasource":
@@ -113,7 +119,9 @@ class CopilotService:
                 "datasource_id": str(ds.id),
                 "datasource_name": ds.name,
             }
-            prompt = build_cleaning_system_prompt(datasource_name=ds.name, datasource_id=str(ds.id))
+            prompt = build_cleaning_system_prompt(
+                datasource_name=ds.name, datasource_id=str(ds.id), mode=mode
+            )
             return ctx, prompt, f"数据清洗 · {ds.name}"
 
         run = await self._require_run(session, user, scope_id)
@@ -136,6 +144,7 @@ class CopilotService:
             dataset_name=run.dataset_name,
             run_id=str(run.id),
             epistemic_boundary=boundary,
+            mode=mode,
         )
         return ctx, prompt, f"RAG 评测 · {run.dataset_name}"
 
@@ -208,6 +217,8 @@ class CopilotService:
 
         sample_limit = payload.sample_limit or cfg.sample_limit
         max_steps = payload.max_steps or cfg.max_steps
+        effective_mode: CopilotMode = payload.mode or mod_cfg.mode
+        enable_hitl_actions = effective_mode == "hitl_draft"
 
         ctx_summary, system_prompt, title = await self._resolve_scope(
             session,
@@ -215,6 +226,7 @@ class CopilotService:
             scope_type=scope_type,
             scope_id=scope_id,
             compare_run_id=payload.compare_run_id,
+            mode=effective_mode,
         )
         sess_row = await copilot_repo.get_or_create_session(
             session,
@@ -256,6 +268,8 @@ class CopilotService:
                         datasource_id=ds.id,
                         datasource_name=ds.name,
                         sample_limit=sample_limit,
+                        enable_hitl_actions=enable_hitl_actions,
+                        user_id=user_id,
                     )
                 else:
                     run = await eval_repo.get_run(stream_db, scope_id)
@@ -274,6 +288,7 @@ class CopilotService:
                         run=run,
                         compare_run=compare_run,
                         sample_limit=sample_limit,
+                        enable_hitl_actions=enable_hitl_actions,
                     )
 
                 agent = CopilotAgent(tool_port=tool_port, credentials=credential_service)
@@ -297,6 +312,7 @@ class CopilotService:
                             content=data.get("content") or "",
                             tool_calls=data.get("tool_calls") or [],
                             citations=data.get("citations") or [],
+                            action_cards=data.get("action_cards") or [],
                             token_usage=data.get("token_usage") or {},
                             model=data.get("model"),
                         )
@@ -305,6 +321,113 @@ class CopilotService:
                     yield _sse_frame(event_name, data)
 
         return _event_stream()
+
+    async def requires_llm_credential_for_action(
+        self, session: AsyncSession, user: User, action_id: str
+    ) -> bool:
+        """仅当确认的是 query 模式评测的 rerun_badcases 时，才校验 BYOK LLM 凭据。"""
+        found = await copilot_repo.find_message_by_action_id(
+            session, user_id=user.id, action_id=action_id, for_update=False
+        )
+        if found is None:
+            return False
+        sess, msg, idx = found
+        card = (msg.action_cards or [])[idx]
+        if card.get("action_type") != "rerun_badcases":
+            return False
+        if sess.scope_type != "rag_run":
+            return False
+        run = await eval_repo.get_run(session, sess.scope_id)
+        return bool(run is not None and run.execution_mode == "query")
+
+    async def confirm_action(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        action_id: str,
+        payload: CopilotActionConfirmIn,
+    ) -> ActionExecutionOutcome:
+        """锁定卡片并执行唯一一次已获人工确认的动作。"""
+        found = await copilot_repo.find_message_by_action_id(
+            session, user_id=user.id, action_id=action_id, for_update=True
+        )
+        if found is None:
+            raise AIInsightHubException(
+                "动作卡片不存在或无权访问",
+                code=FrameworkErrorCode.HTTP_ERROR,
+                status_code=404,
+            )
+        sess, msg, idx = found
+        cfg = await self.get_config(session, user)
+        mod_key = module_key_for_scope(sess.scope_type)  # type: ignore[arg-type]
+        mod_cfg = cfg.cleaning if mod_key == "cleaning" else cfg.rag_evaluation
+        if not mod_cfg.enabled:
+            raise PermissionDeniedError("当前模块的 AI 助手已关闭，无法执行动作")
+
+        await self._resolve_scope(
+            session,
+            user,
+            scope_type=sess.scope_type,  # type: ignore[arg-type]
+            scope_id=sess.scope_id,
+        )
+
+        cards = list(msg.action_cards or [])
+        card = dict(cards[idx])
+        if card.get("status") != "pending":
+            raise AIInsightHubException(
+                "该动作卡片已处理，不可重复执行",
+                code=FrameworkErrorCode.BAD_REQUEST,
+                status_code=409,
+            )
+
+        outcome = await execute_action_card(
+            session,
+            user=user,
+            scope_session=sess,
+            card=card,
+            payload_override=payload.payload_override,
+        )
+        cards[idx] = outcome.card
+        await copilot_repo.update_message_action_cards(session, msg, cards)
+        return outcome
+
+    async def cancel_action(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        action_id: str,
+    ) -> dict[str, Any]:
+        """取消待确认动作卡片（标记 cancelled，不产生写操作）。"""
+        found = await copilot_repo.find_message_by_action_id(
+            session, user_id=user.id, action_id=action_id, for_update=True
+        )
+        if found is None:
+            raise AIInsightHubException(
+                "动作卡片不存在或无权访问",
+                code=FrameworkErrorCode.HTTP_ERROR,
+                status_code=404,
+            )
+        sess, msg, idx = found
+        await self._resolve_scope(
+            session,
+            user,
+            scope_type=sess.scope_type,  # type: ignore[arg-type]
+            scope_id=sess.scope_id,
+        )
+        cards = list(msg.action_cards or [])
+        card = dict(cards[idx])
+        if card.get("status") != "pending":
+            raise AIInsightHubException(
+                "该动作卡片已处理，不可取消",
+                code=FrameworkErrorCode.BAD_REQUEST,
+                status_code=409,
+            )
+        card["status"] = "cancelled"
+        cards[idx] = card
+        await copilot_repo.update_message_action_cards(session, msg, cards)
+        return card
 
 
 copilot_service = CopilotService()

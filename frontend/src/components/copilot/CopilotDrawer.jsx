@@ -16,7 +16,9 @@ import { streamCopilotMessage } from '../../api/copilot'
 import { Button } from '../Button'
 import { Drawer } from '../Drawer'
 import { Popconfirm } from '../Popconfirm'
+import { Select } from '../Select'
 import { Markdown } from '../common/Markdown'
+import { CopilotActionCard } from './CopilotActionCard'
 import { copilotKeys, useClearCopilotSession, useCopilotSessionQuery } from '../../hooks/useCopilot'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { notify } from '../../lib/toast'
@@ -119,8 +121,10 @@ export function CopilotDrawer({
   const [streamTraces, setStreamTraces] = useState([])
   const [activeTools, setActiveTools] = useState([])
   const [streamCitations, setStreamCitations] = useState([])
+  const [streamActionCards, setStreamActionCards] = useState([])
   const [streamError, setStreamError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modeOverride, setModeOverride] = useState(null)
   const [sampleLimitOverride, setSampleLimitOverride] = useState(null)
   const [maxStepsOverride, setMaxStepsOverride] = useState(null)
 
@@ -131,10 +135,12 @@ export function CopilotDrawer({
   const messages = sessionData?.messages || []
   const quickPrompts = sessionData?.quick_prompts || []
   const contextSummary = sessionData?.context_summary || {}
+  const effectiveMode = modeOverride ?? sessionData?.mode ?? 'readonly'
   const effectiveSampleLimit = sampleLimitOverride ?? sessionData?.sample_limit ?? 20
   const effectiveMaxSteps = maxStepsOverride ?? sessionData?.max_steps ?? 6
 
   useEffect(() => {
+    setModeOverride(null)
     setSampleLimitOverride(null)
     setMaxStepsOverride(null)
     setStreamError('')
@@ -169,6 +175,7 @@ export function CopilotDrawer({
     setStreamTraces([])
     setActiveTools([])
     setStreamCitations([])
+    setStreamActionCards([])
     setStreaming(true)
 
     const controller = new AbortController()
@@ -181,6 +188,7 @@ export function CopilotDrawer({
         {
           content: text,
           ...(compareRunId ? { compare_run_id: compareRunId } : {}),
+          ...(modeOverride ? { mode: modeOverride } : {}),
           ...(sampleLimitOverride ? { sample_limit: sampleLimitOverride } : {}),
           ...(maxStepsOverride ? { max_steps: maxStepsOverride } : {}),
         },
@@ -196,10 +204,17 @@ export function CopilotDrawer({
               setStreamContent(prev => prev + (data?.text || ''))
             } else if (event === 'citations') {
               setStreamCitations(data?.citations || [])
+            } else if (event === 'action_card') {
+              if (data?.action_id) {
+                setStreamActionCards(prev =>
+                  prev.some(item => item.action_id === data.action_id) ? prev : [...prev, data]
+                )
+              }
             } else if (event === 'error') {
               setStreamError(data?.message || '助手执行失败')
             } else if (event === 'done') {
               if (data?.citations) setStreamCitations(data.citations)
+              if (data?.action_cards) setStreamActionCards(data.action_cards)
               if (data?.content) setStreamContent(data.content)
             }
           },
@@ -213,6 +228,7 @@ export function CopilotDrawer({
       setStreamTraces([])
       setActiveTools([])
       setStreamCitations([])
+      setStreamActionCards([])
     } catch (err) {
       if (err?.name !== 'AbortError') {
         const msg = getErrorMessage(err)
@@ -249,9 +265,20 @@ export function CopilotDrawer({
       <div className="flex h-full min-h-0 flex-col">
         {/* 上下文状态栏 & 快捷操作 */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-          <span className="rounded bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700">
-            {boundaryTag}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700">
+              {boundaryTag}
+            </span>
+            <span
+              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                effectiveMode === 'hitl_draft'
+                  ? 'bg-primary-50 text-primary-700'
+                  : 'bg-gray-100 text-gray-600'
+              }`}
+            >
+              {effectiveMode === 'hitl_draft' ? '动作确认' : '仅只读'}
+            </span>
+          </div>
           <div className="flex items-center gap-1.5">
             <Button
               variant="ghost"
@@ -293,7 +320,21 @@ export function CopilotDrawer({
                 前往设置页管理全局模块与指令 →
               </Link>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-3">
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <span className="text-gray-600">本次权限档位</span>
+                <div className="mt-1">
+                  <Select
+                    ariaLabel="本次会话权限档位"
+                    options={[
+                      { value: 'readonly', label: '仅只读分析' },
+                      { value: 'hitl_draft', label: '动作确认（HITL）' },
+                    ]}
+                    value={effectiveMode}
+                    onChange={setModeOverride}
+                  />
+                </div>
+              </div>
               <label className="block">
                 <span className="text-gray-600">单次抽样上限（5–50）</span>
                 <input
@@ -377,6 +418,9 @@ export function CopilotDrawer({
                 <ToolTraceStrip traces={msg.tool_calls || []} />
                 <Markdown>{msg.content}</Markdown>
                 <CitationChips citations={msg.citations || []} onCitationClick={onCitationClick} />
+                {(msg.action_cards || []).map(card => (
+                  <CopilotActionCard key={card.action_id} card={card} />
+                ))}
               </div>
             )
           )}
@@ -389,7 +433,11 @@ export function CopilotDrawer({
             </div>
           ) : null}
 
-          {streaming || streamContent || streamTraces.length > 0 || activeTools.length > 0 ? (
+          {streaming ||
+          streamContent ||
+          streamTraces.length > 0 ||
+          activeTools.length > 0 ||
+          streamActionCards.length > 0 ? (
             <div className="rounded-lg border border-primary-200/80 bg-white p-3.5 shadow-sm">
               <ToolTraceStrip traces={streamTraces} activeTools={activeTools} />
               {streamContent ? (
@@ -401,6 +449,17 @@ export function CopilotDrawer({
                 </p>
               )}
               <CitationChips citations={streamCitations} onCitationClick={onCitationClick} />
+              {streamActionCards.map(card => (
+                <CopilotActionCard
+                  key={card.action_id}
+                  card={card}
+                  onCardChange={updated =>
+                    setStreamActionCards(prev =>
+                      prev.map(item => (item.action_id === updated.action_id ? updated : item))
+                    )
+                  }
+                />
+              ))}
             </div>
           ) : null}
 

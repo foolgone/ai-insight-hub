@@ -13,6 +13,15 @@ ScopeType = Literal["cleaning_datasource", "rag_run"]
 ModuleKey = Literal["cleaning", "rag_evaluation"]
 CopilotMode = Literal["readonly", "hitl_draft"]
 CitationKind = Literal["cleaned_record", "rag_case"]
+CopilotActionType = Literal[
+    "rerun_badcases",
+    "add_qa_draft_items",
+    "record_knowledge_gap",
+    "batch_review_cleaned_data",
+    "extract_qa_draft_items",
+]
+CopilotActionStatus = Literal["pending", "executed", "cancelled", "failed"]
+CopilotActionRisk = Literal["low", "medium"]
 
 
 class CopilotModuleConfig(BaseSchema):
@@ -91,17 +100,50 @@ class CopilotSessionOut(BaseSchema):
     messages: list[CopilotMessageOut] = Field(default_factory=list)
 
 
+class CopilotActionCard(BaseSchema):
+    """HITL 人工确认动作卡片。"""
+
+    action_id: str
+    action_type: CopilotActionType
+    title: str
+    summary: str
+    status: CopilotActionStatus = "pending"
+    risk_level: CopilotActionRisk = "low"
+    payload: dict[str, Any] = Field(default_factory=dict)
+    preview: dict[str, Any] = Field(default_factory=dict)
+    result: dict[str, Any] | None = None
+    error_message: str | None = None
+    executed_at: str | None = None
+
+
+class CopilotActionConfirmIn(BaseSchema):
+    """确认执行 HITL 动作卡片入参，允许用户在卡片内微调参数后再执行。"""
+
+    payload_override: dict[str, Any] | None = None
+
+
+class CopilotActionCardOut(CopilotActionCard):
+    """确认或取消 HITL 动作卡片后的返回视图。"""
+
+
 class CopilotMessageIn(BaseSchema):
     """发起多轮对话入参。"""
 
     content: str = Field(min_length=1, max_length=4000)
     compare_run_id: uuid.UUID | None = None
+    mode: CopilotMode | None = None
     sample_limit: int | None = Field(default=None, ge=5, le=50)
     max_steps: int | None = Field(default=None, ge=1, le=10)
 
 
 __all__ = [
     "CitationKind",
+    "CopilotActionCard",
+    "CopilotActionCardOut",
+    "CopilotActionConfirmIn",
+    "CopilotActionRisk",
+    "CopilotActionStatus",
+    "CopilotActionType",
     "CopilotCitation",
     "CopilotConfigIn",
     "CopilotConfigOut",

@@ -62,6 +62,23 @@ def _iter_text_chunks(text: str, size: int = _STREAM_CHUNK_CHARS) -> list[str]:
     return [text[i : i + size] for i in range(0, len(text), size)]
 
 
+def _merge_action_cards(
+    existing: list[dict[str, Any]],
+    incoming: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    seen = {str(c.get("action_id") or "") for c in existing if c.get("action_id")}
+    added: list[dict[str, Any]] = []
+    for item in incoming:
+        aid = str(item.get("action_id") or "")
+        if not aid or aid in seen:
+            continue
+        seen.add(aid)
+        card = dict(item)
+        existing.append(card)
+        added.append(card)
+    return added
+
+
 def _merge_citations(
     existing: list[dict[str, Any]],
     incoming: Sequence[dict[str, Any]],
@@ -226,6 +243,7 @@ class CopilotAgent:
 
         tool_traces: list[dict[str, Any]] = []
         citations: list[dict[str, Any]] = []
+        action_cards: list[dict[str, Any]] = []
         usage_totals = {"input": 0, "output": 0}
         used_model = effective_model or client.model
         final_answer = ""
@@ -352,7 +370,10 @@ class CopilotAgent:
                     }
                     tool_traces.append(trace_entry)
                     _merge_citations(citations, res.citations)
+                    added_cards = _merge_action_cards(action_cards, res.action_cards)
                     yield {"event": "tool_result", "data": trace_entry}
+                    for card in added_cards:
+                        yield {"event": "action_card", "data": card}
 
                     await self._emit_span(
                         trace_id=trace_id,
@@ -407,6 +428,7 @@ class CopilotAgent:
                     "content": final_answer,
                     "tool_calls": tool_traces,
                     "citations": citations,
+                    "action_cards": action_cards,
                     "token_usage": token_usage,
                     "model": used_model,
                 },
@@ -454,6 +476,7 @@ class CopilotAgent:
                     "copilot.module": module_key,
                     "copilot.key_source": key_source,
                     "copilot.tool_count": len(tool_traces),
+                    "copilot.action_card_count": len(action_cards),
                 },
                 input_obj={"message": clean_user_msg},
                 output_obj={"content": final_answer[:1000], "citations": len(citations)},

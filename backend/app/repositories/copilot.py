@@ -153,12 +153,54 @@ async def add_message(
     return msg
 
 
+async def find_message_by_action_id(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    action_id: str,
+    for_update: bool = False,
+) -> tuple[CopilotSession, CopilotMessage, int] | None:
+    """按 action_id 反查归属用户的会话、消息与卡片下标（用于确认/取消幂等锁定）。"""
+    stmt = (
+        select(CopilotSession, CopilotMessage)
+        .join(CopilotMessage, CopilotMessage.session_id == CopilotSession.id)
+        .where(
+            CopilotSession.user_id == user_id,
+            CopilotMessage.action_cards.contains([{"action_id": action_id}]),
+        )
+    )
+    if for_update:
+        stmt = stmt.with_for_update(of=CopilotMessage)
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        return None
+    sess, msg = row[0], row[1]
+    cards = list(msg.action_cards or [])
+    for idx, card in enumerate(cards):
+        if isinstance(card, dict) and card.get("action_id") == action_id:
+            return sess, msg, idx
+    return None
+
+
+async def update_message_action_cards(
+    session: AsyncSession,
+    message: CopilotMessage,
+    action_cards: list[dict[str, Any]],
+) -> CopilotMessage:
+    """替换持久化消息内的 action_cards 并 flush（避免原地变更 JSONB 未触发脏检测）。"""
+    message.action_cards = [dict(c) for c in action_cards]
+    await session.flush()
+    return message
+
+
 __all__ = [
     "add_message",
     "delete_session_by_scope",
+    "find_message_by_action_id",
     "get_config",
     "get_or_create_session",
     "get_session_by_scope",
     "list_messages",
+    "update_message_action_cards",
     "upsert_config",
 ]

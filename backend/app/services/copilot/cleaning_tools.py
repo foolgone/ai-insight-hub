@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.pagination import PaginationParams
 from app.ports.copilot import CopilotToolPort, CopilotToolResult, CopilotToolSpec
 from app.repositories import cleaned_data as cleaned_repo
+from app.repositories import qa_dataset as qa_repo
 from app.repositories import task as task_repo
 
 
@@ -46,14 +47,18 @@ class CleaningToolAdapter(CopilotToolPort):
         datasource_id: uuid.UUID,
         datasource_name: str,
         sample_limit: int = 20,
+        enable_hitl_actions: bool = False,
+        user_id: uuid.UUID | None = None,
     ) -> None:
         self._session = session
         self._datasource_id = datasource_id
         self._datasource_name = datasource_name
         self._sample_limit = max(5, min(50, sample_limit))
+        self._enable_hitl_actions = enable_hitl_actions
+        self._user_id = user_id
 
     def list_tools(self) -> tuple[CopilotToolSpec, ...]:
-        return (
+        readonly_tools = (
             CopilotToolSpec(
                 name="get_cleaning_overview",
                 label="查询清洗质量概览",
@@ -108,6 +113,63 @@ class CleaningToolAdapter(CopilotToolPort):
                 parameters={"type": "object", "properties": {}},
             ),
         )
+        if not self._enable_hitl_actions:
+            return readonly_tools
+        hitl_tools = (
+            CopilotToolSpec(
+                name="propose_batch_review_cleaned_data",
+                label="生成批量复核清洗记录确认卡片",
+                description=(
+                    "按选中 record_ids 或明确筛选条件生成批量通过/丢弃清洗记录的确认卡片" "（仅生成卡片预览受影响条数，确认后才更新数据库）。"
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "review_status": {
+                            "type": "string",
+                            "enum": ["approved", "discarded"],
+                            "description": "目标审核状态（approved 通过 / discarded 丢弃）",
+                        },
+                        "record_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "显式指定的清洗记录 UUID 列表（与筛选条件二选一）",
+                        },
+                        "min_score": {"type": "number", "description": "筛选条件：最低质量分"},
+                        "max_score": {"type": "number", "description": "筛选条件：最高质量分"},
+                        "issue": {"type": "string", "description": "筛选条件：问题标签"},
+                        "current_review_status": {
+                            "type": "string",
+                            "enum": ["pending", "approved", "discarded"],
+                        },
+                        "search": {"type": "string", "description": "筛选条件：消息关键词"},
+                        "review_note": {"type": "string", "description": "批量审核备注"},
+                        "reason": {"type": "string", "description": "操作建议理由"},
+                    },
+                    "required": ["review_status"],
+                },
+            ),
+            CopilotToolSpec(
+                name="propose_extract_qa_draft_items",
+                label="生成提炼 QA 考题草稿确认卡片",
+                description=("从优质/典型清洗对话 record_ids 提炼 QA 考题草稿卡片，用户确认目标数据集后写入 draft 版本。"),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "record_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "1–20 条清洗记录 UUID",
+                        },
+                        "dataset_id": {"type": "string", "description": "可选目标 QA 数据集 UUID"},
+                        "new_dataset_name": {"type": "string", "description": "未选已有数据集时的新建名称"},
+                        "reason": {"type": "string", "description": "提炼理由"},
+                    },
+                    "required": ["record_ids"],
+                },
+            ),
+        )
+        return readonly_tools + hitl_tools
 
     async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
         if name == "get_cleaning_overview":
@@ -120,6 +182,17 @@ class CleaningToolAdapter(CopilotToolPort):
             return await self._record_detail(arguments)
         if name == "get_cleaning_tasks_summary":
             return await self._tasks_summary()
+        if name.startswith("propose_"):
+            if not self._enable_hitl_actions:
+                return CopilotToolResult(
+                    summary="当前为只读模式，禁止生成动作卡片",
+                    data={"error": "hitl actions disabled in readonly mode"},
+                    is_error=True,
+                )
+            if name == "propose_batch_review_cleaned_data":
+                return await self._propose_batch_review(arguments)
+            if name == "propose_extract_qa_draft_items":
+                return await self._propose_extract_qa_draft(arguments)
         return CopilotToolResult(
             summary=f"未知工具：{name}",
             data={"error": f"unknown tool: {name}"},
@@ -257,6 +330,195 @@ class CleaningToolAdapter(CopilotToolPort):
         return CopilotToolResult(
             summary=f"最近共 {len(items)} 条处理任务",
             data={"tasks": items},
+        )
+
+    async def _propose_batch_review(self, args: dict[str, Any]) -> CopilotToolResult:
+        review_status = args.get("review_status")
+        if review_status not in ("approved", "discarded"):
+            return CopilotToolResult(
+                summary="review_status 必须为 approved 或 discarded",
+                data={"error": "invalid review_status"},
+                is_error=True,
+            )
+
+        raw_ids = args.get("record_ids")
+        filters: dict[str, Any] = {}
+        for key in ("min_score", "max_score", "issue", "current_review_status", "search"):
+            val = args.get(key)
+            if val is not None and val != "":
+                filters[key] = val
+
+        review_note = _clip(str(args["review_note"]), 300) if args.get("review_note") else None
+        reason = _clip(str(args.get("reason") or "根据清洗质量分析发起批量复核"), 240)
+
+        if isinstance(raw_ids, list) and raw_ids:
+            parsed_ids: list[uuid.UUID] = []
+            for raw in raw_ids[:200]:
+                try:
+                    parsed_ids.append(uuid.UUID(str(raw)))
+                except ValueError:
+                    return CopilotToolResult(
+                        summary=f"无效的 record_id：{raw}",
+                        data={"error": "invalid UUID"},
+                        is_error=True,
+                    )
+            rows_map = await cleaned_repo.get_by_ids(self._session, parsed_ids)
+            valid_ids = [
+                str(rid)
+                for rid in parsed_ids
+                if rid in rows_map and rows_map[rid].datasource_id == self._datasource_id
+            ]
+            if not valid_ids:
+                return CopilotToolResult(
+                    summary="未找到属于当前数据源的有效清洗记录",
+                    data={"error": "no matching records"},
+                    is_error=True,
+                )
+            matched_count = len(valid_ids)
+            payload: dict[str, Any] = {
+                "mode": "ids",
+                "review_status": review_status,
+                "record_ids": valid_ids,
+                "review_note": review_note,
+            }
+        else:
+            if not filters:
+                return CopilotToolResult(
+                    summary="禁止无条件全量批量审核，请至少指定 record_ids 或一项筛选条件",
+                    data={"error": "record_ids or filters required"},
+                    is_error=True,
+                )
+            _, pagination = await cleaned_repo.list_for_datasource(
+                self._session,
+                self._datasource_id,
+                params=PaginationParams(page=1, limit=1),
+                quality_score_min=filters.get("min_score"),
+                quality_score_max=filters.get("max_score"),
+                issue=filters.get("issue"),
+                search=filters.get("search"),
+                review_status=filters.get("current_review_status"),
+            )
+            matched_count = int(pagination.total)
+            if matched_count <= 0:
+                return CopilotToolResult(
+                    summary="当前筛选条件未命中任何清洗记录",
+                    data={"error": "no matching records", "filters": filters},
+                    is_error=True,
+                )
+            payload = {
+                "mode": "filter",
+                "review_status": review_status,
+                "filters": filters,
+                "review_note": review_note,
+            }
+
+        action_word = "通过" if review_status == "approved" else "丢弃"
+        card = {
+            "action_id": str(uuid.uuid4()),
+            "action_type": "batch_review_cleaned_data",
+            "title": f"批量{action_word} {matched_count} 条清洗记录",
+            "summary": reason,
+            "status": "pending",
+            "risk_level": "medium",
+            "payload": payload,
+            "preview": {
+                "matched_count": matched_count,
+                "datasource_name": self._datasource_name,
+                "reason": reason,
+            },
+        }
+        return CopilotToolResult(
+            summary=f"已生成批量{action_word} {matched_count} 条记录的确认卡片（待确认）",
+            data={"action_card": card},
+            action_cards=(card,),
+        )
+
+    async def _propose_extract_qa_draft(self, args: dict[str, Any]) -> CopilotToolResult:
+        raw_ids = args.get("record_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return CopilotToolResult(
+                summary="record_ids 不能为空",
+                data={"error": "record_ids required"},
+                is_error=True,
+            )
+
+        parsed_ids: list[uuid.UUID] = []
+        for raw in raw_ids[:20]:
+            try:
+                parsed_ids.append(uuid.UUID(str(raw)))
+            except ValueError:
+                return CopilotToolResult(
+                    summary=f"无效的 record_id：{raw}",
+                    data={"error": "invalid UUID"},
+                    is_error=True,
+                )
+
+        rows_map = await cleaned_repo.get_by_ids(self._session, parsed_ids)
+        items: list[dict[str, Any]] = []
+        citations = []
+        for rid in parsed_ids:
+            row = rows_map.get(rid)
+            if row is None or row.datasource_id != self._datasource_id:
+                continue
+            q = (row.user_message or "").strip()
+            if not q:
+                continue
+            items.append(
+                {
+                    "record_id": str(row.id),
+                    "query": q[:1000],
+                    "gold_answer": (row.ai_response or "").strip()[:2000] or None,
+                    "quality_score": row.quality_score,
+                }
+            )
+            citations.append(_record_citation(row))
+
+        if not items:
+            return CopilotToolResult(
+                summary="选中的记录中无可用作考题的有效对话",
+                data={"error": "no valid records"},
+                is_error=True,
+            )
+
+        available_datasets: list[dict[str, str]] = []
+        if self._user_id is not None:
+            ds_rows, _ = await qa_repo.list_datasets(
+                self._session,
+                user_id=self._user_id,
+                keyword=None,
+                params=PaginationParams(page=1, limit=10),
+            )
+            available_datasets = [{"id": str(d.id), "name": d.name} for d in ds_rows]
+
+        dataset_id = str(args.get("dataset_id") or "").strip() or None
+        new_dataset_name = (
+            str(args.get("new_dataset_name") or "").strip() or f"数据清洗考题集 · {self._datasource_name}"
+        )
+        reason = _clip(str(args.get("reason") or "从高价值清洗对话提炼 RAG 评测考题草稿"), 240)
+        card = {
+            "action_id": str(uuid.uuid4()),
+            "action_type": "extract_qa_draft_items",
+            "title": f"提炼 {len(items)} 条对话为 QA 考题草稿",
+            "summary": reason,
+            "status": "pending",
+            "risk_level": "low",
+            "payload": {
+                "dataset_id": dataset_id,
+                "new_dataset_name": new_dataset_name,
+                "items": items,
+            },
+            "preview": {
+                "datasource_name": self._datasource_name,
+                "item_count": len(items),
+                "available_datasets": available_datasets,
+                "reason": reason,
+            },
+        }
+        return CopilotToolResult(
+            summary=f"已生成提炼 {len(items)} 条 QA 考题草稿的确认卡片（待确认）",
+            data={"action_card": card},
+            citations=tuple(citations),
+            action_cards=(card,),
         )
 
 

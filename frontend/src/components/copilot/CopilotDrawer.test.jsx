@@ -32,6 +32,8 @@ vi.mock('../../hooks/useCopilot', () => ({
   },
   useCopilotSessionQuery: () => ({ data: sessionMock, isLoading: false }),
   useClearCopilotSession: () => ({ mutateAsync: clearMutateAsync, isPending: false }),
+  useConfirmCopilotAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelCopilotAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 vi.mock('../../api/copilot', () => ({
@@ -243,5 +245,61 @@ describe('CopilotDrawer', () => {
     sessionMock = { ...sessionMock, enabled: false }
     renderDrawer()
     expect(screen.getByText(/当前模块的 AI 助手已停用/)).toBeInTheDocument()
+  })
+
+  it('支持在微调面板切换为动作确认模式并流式渲染持久化 action_card', async () => {
+    const actionCard = {
+      action_id: 'act-stream-1',
+      action_type: 'record_knowledge_gap',
+      title: '登记知识缺口 · Q-001',
+      summary: '知识盲区需补录',
+      status: 'pending',
+      risk_level: 'low',
+      payload: { item_id: 'item-1', priority: 'high' },
+      preview: { item_key: 'Q-001', query: '退款多久到账？' },
+    }
+    streamCopilotMessage.mockImplementationOnce(async (_st, _sid, _payload, { onEvent }) => {
+      onEvent({ event: 'action_card', data: actionCard })
+      onEvent({
+        event: 'done',
+        data: { content: '请核对卡片后确认。', action_cards: [actionCard] },
+      })
+    })
+
+    const user = userEvent.setup()
+    renderDrawer()
+
+    await user.click(screen.getByRole('button', { name: '微调' }))
+    await user.click(screen.getByRole('combobox', { name: '本次会话权限档位' }))
+    await user.click(screen.getByRole('option', { name: '动作确认（HITL）' }))
+
+    const textarea = screen.getByPlaceholderText(/追问系统优化方案/)
+    await user.type(textarea, '生成知识缺口卡片{Enter}')
+
+    await waitFor(() => {
+      expect(streamCopilotMessage).toHaveBeenCalledWith(
+        'rag_run',
+        'run-1',
+        expect.objectContaining({ mode: 'hitl_draft', content: '生成知识缺口卡片' }),
+        expect.any(Object)
+      )
+    })
+
+    sessionMock = {
+      ...sessionMock,
+      mode: 'hitl_draft',
+      messages: [
+        {
+          id: 'm-card',
+          role: 'assistant',
+          content: '请核对卡片后确认。',
+          tool_calls: [],
+          citations: [],
+          action_cards: [actionCard],
+        },
+      ],
+    }
+    renderDrawer()
+    expect(screen.getByText('登记知识缺口 · Q-001')).toBeInTheDocument()
   })
 })

@@ -5,9 +5,11 @@ import * as copilotApi from '../api/copilot'
 import { notify } from '../lib/toast'
 import {
   copilotKeys,
+  useCancelCopilotAction,
   useClearCopilotSession,
   useCopilotConfigQuery,
   useCopilotSessionQuery,
+  useConfirmCopilotAction,
   useUpdateCopilotConfig,
 } from './useCopilot'
 
@@ -16,6 +18,8 @@ vi.mock('../api/copilot', () => ({
   updateCopilotConfig: vi.fn(),
   getCopilotSession: vi.fn(),
   clearCopilotSession: vi.fn(),
+  confirmCopilotAction: vi.fn(),
+  cancelCopilotAction: vi.fn(),
 }))
 
 vi.mock('../lib/toast', () => ({
@@ -119,5 +123,32 @@ describe('useCopilot hooks', () => {
     expect(copilotApi.clearCopilotSession).toHaveBeenCalledWith('rag_run', 'run-1')
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: copilotKeys.all })
     expect(notify.success).toHaveBeenCalledWith('对话记录已清空')
+  })
+
+  it('确认执行与取消 HITL 动作卡片后刷新关联查询并提示', async () => {
+    copilotApi.confirmCopilotAction.mockResolvedValueOnce({ status: 'executed' })
+    copilotApi.cancelCopilotAction.mockResolvedValueOnce({ status: 'cancelled' })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    const { result } = renderHook(
+      () => ({
+        confirm: useConfirmCopilotAction(),
+        cancel: useCancelCopilotAction(),
+      }),
+      { wrapper: createWrapper(queryClient) }
+    )
+
+    await act(async () => {
+      await result.current.confirm.mutateAsync({ actionId: 'a1', payloadOverride: { top_k: 8 } })
+    })
+    expect(copilotApi.confirmCopilotAction).toHaveBeenCalledWith('a1', { top_k: 8 })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['rag-evaluations'] })
+    expect(notify.success).toHaveBeenCalledWith('动作已执行')
+
+    await act(async () => {
+      await result.current.cancel.mutateAsync('a2')
+    })
+    expect(copilotApi.cancelCopilotAction).toHaveBeenCalledWith('a2')
+    expect(notify.success).toHaveBeenCalledWith('已取消该建议动作')
   })
 })

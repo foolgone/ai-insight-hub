@@ -8,12 +8,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PaginationParams
+from app.models.qa_dataset import QaDatasetItem
 from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
 from app.ports.copilot import CopilotToolPort, CopilotToolResult, CopilotToolSpec
 from app.repositories import knowledge_gaps as gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as eval_repo
 from app.repositories import rag_trace as trace_repo
+from app.schemas.rag_evaluation import PromptTemplate, RetrievalMode, SynthesisMode
+from app.services.rag_evaluation_service import TERMINAL_RUN_STATUSES, select_badcase_item_ids
 
 RETRIEVAL_METRICS = frozenset(
     {
@@ -107,14 +110,16 @@ class RagEvalToolAdapter(CopilotToolPort):
         run: RagEvaluationRun,
         compare_run: RagEvaluationRun | None = None,
         sample_limit: int = 20,
+        enable_hitl_actions: bool = False,
     ) -> None:
         self._session = session
         self._run = run
         self._compare_run = compare_run
         self._sample_limit = max(5, min(50, sample_limit))
+        self._enable_hitl_actions = enable_hitl_actions
 
     def list_tools(self) -> tuple[CopilotToolSpec, ...]:
-        return (
+        readonly_tools = (
             CopilotToolSpec(
                 name="get_run_summary",
                 label="获取评测汇总与结论边界",
@@ -177,6 +182,100 @@ class RagEvalToolAdapter(CopilotToolPort):
                 parameters={"type": "object", "properties": {}},
             ),
         )
+        if not self._enable_hitl_actions:
+            return readonly_tools
+        hitl_tools = (
+            CopilotToolSpec(
+                name="propose_rerun_badcases",
+                label="生成 Badcase 专项重跑确认卡片",
+                description=("根据诊断结论生成可编辑的 Badcase 专项重跑草案卡片（仅生成确认卡片，不会立即入队）。"),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "scope": {
+                            "type": "string",
+                            "enum": ["both", "gate_failed", "review_failed"],
+                            "description": "回归范围（默认 both）",
+                        },
+                        "item_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "可选显式指定的 dataset_item_id 列表",
+                        },
+                        "top_k": {"type": "integer", "description": "建议 top_k（1–50）"},
+                        "retrieval_mode": {
+                            "type": "string",
+                            "enum": ["hybrid", "vector", "keyword"],
+                            "description": "检索模式（仅灰盒/内置可生效）",
+                        },
+                        "hybrid_alpha": {"type": "number", "description": "混合检索权重（0–1）"},
+                        "score_threshold": {"type": "number", "description": "分数阈值（0–1）"},
+                        "synthesis_mode": {
+                            "type": "string",
+                            "enum": ["extractive", "llm"],
+                        },
+                        "temperature": {"type": "number", "description": "生成温度（0–1）"},
+                        "prompt_template": {
+                            "type": "string",
+                            "enum": ["strict_grounded", "concise_cs", "custom"],
+                        },
+                        "system_prompt": {"type": "string", "description": "自定义系统提示词"},
+                        "reason": {"type": "string", "description": "建议说明"},
+                    },
+                },
+            ),
+            CopilotToolSpec(
+                name="propose_add_qa_draft_items",
+                label="生成补充考题草稿确认卡片",
+                description=("生成待人工确认的新增 QA 考题（正常问答/拒答/边界探针）卡片，确认后写入当前数据集的 draft 版本。"),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {"type": "string"},
+                                    "gold_answer": {"type": "string"},
+                                    "expected_behavior": {
+                                        "type": "string",
+                                        "enum": ["answer", "abstain"],
+                                    },
+                                    "probe_type": {"type": "string"},
+                                    "category": {"type": "string"},
+                                    "difficulty": {"type": "string"},
+                                    "gold_evidence_text": {"type": "string"},
+                                },
+                                "required": ["query"],
+                            },
+                            "description": "1–10 条建议补充的考题",
+                        },
+                        "reason": {"type": "string", "description": "补充理由"},
+                    },
+                    "required": ["items"],
+                },
+            ),
+            CopilotToolSpec(
+                name="propose_record_knowledge_gap",
+                label="生成登记知识缺口确认卡片",
+                description="针对确定存在知识盲区的 Badcase 生成登记知识缺口确认卡片，确认后写入知识盲区台账。",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "item_id": {"type": "string", "description": "对应的 dataset_item_id（UUID）"},
+                        "priority": {
+                            "type": "string",
+                            "enum": ["high", "medium", "low"],
+                            "description": "优先级（默认 high）",
+                        },
+                        "reason": {"type": "string", "description": "缺口判断依据"},
+                    },
+                    "required": ["item_id"],
+                },
+            ),
+        )
+        return readonly_tools + hitl_tools
 
     async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
         if name == "get_run_summary":
@@ -189,6 +288,19 @@ class RagEvalToolAdapter(CopilotToolPort):
             return await self._compare_runs(arguments)
         if name == "get_calibration_and_gaps":
             return await self._calibration_and_gaps()
+        if name.startswith("propose_"):
+            if not self._enable_hitl_actions:
+                return CopilotToolResult(
+                    summary="当前为只读模式，禁止生成动作卡片",
+                    data={"error": "hitl actions disabled in readonly mode"},
+                    is_error=True,
+                )
+            if name == "propose_rerun_badcases":
+                return await self._propose_rerun_badcases(arguments)
+            if name == "propose_add_qa_draft_items":
+                return await self._propose_add_qa_draft_items(arguments)
+            if name == "propose_record_knowledge_gap":
+                return await self._propose_record_knowledge_gap(arguments)
         return CopilotToolResult(
             summary=f"未知工具：{name}",
             data={"error": f"unknown tool: {name}"},
@@ -566,6 +678,254 @@ class RagEvalToolAdapter(CopilotToolPort):
                 "root_causes": dict(root_counts),
                 "knowledge_gaps": gap_counts,
             },
+        )
+
+    async def _propose_rerun_badcases(self, args: dict[str, Any]) -> CopilotToolResult:
+        if self._run.status not in TERMINAL_RUN_STATUSES:
+            return CopilotToolResult(
+                summary="原评测尚未结束，暂不可生成重跑草案",
+                data={"error": "run not terminal", "status": self._run.status},
+                is_error=True,
+            )
+
+        scope = str(args.get("scope") or "both")
+        if scope not in ("both", "gate_failed", "review_failed"):
+            scope = "both"
+
+        explicit_ids: list[uuid.UUID] | None = None
+        raw_ids = args.get("item_ids")
+        if isinstance(raw_ids, list) and raw_ids:
+            parsed_ids: list[uuid.UUID] = []
+            for raw in raw_ids:
+                try:
+                    parsed_ids.append(uuid.UUID(str(raw)))
+                except ValueError:
+                    return CopilotToolResult(
+                        summary=f"无效的 item_id：{raw}",
+                        data={"error": "invalid UUID"},
+                        is_error=True,
+                    )
+            explicit_ids = parsed_ids
+
+        results = await eval_repo.results_for_run(self._session, self._run.id)
+        reviews = await eval_repo.list_case_reviews(self._session, self._run.id)
+        try:
+            selected_ids = select_badcase_item_ids(
+                self._run,
+                results,
+                reviews,
+                scope=scope,
+                explicit_item_ids=explicit_ids,
+            )
+        except Exception as exc:  # noqa: BLE001
+            return CopilotToolResult(
+                summary=f"筛选 Badcase 失败：{exc}",
+                data={"error": str(exc)},
+                is_error=True,
+            )
+
+        if not selected_ids:
+            return CopilotToolResult(
+                summary="当前 Run 没有命中可重跑的 Badcase",
+                data={"error": "no matching badcases", "scope": scope},
+                is_error=True,
+            )
+
+        boundary, _ = _detect_epistemic_boundary(self._run, results)
+        item_map = await qa_repo.get_items_by_ids(self._session, selected_ids[:6])
+        sample_keys = [
+            item_map[iid].item_key if iid in item_map else str(iid)[:8] for iid in selected_ids[:6]
+        ]
+
+        payload: dict[str, Any] = {"scope": scope}
+        if explicit_ids:
+            payload["item_ids"] = [str(iid) for iid in selected_ids]
+
+        if isinstance(args.get("top_k"), int) and 1 <= args["top_k"] <= 50:
+            payload["top_k"] = args["top_k"]
+        if (
+            isinstance(args.get("temperature"), (int, float))
+            and 0 <= float(args["temperature"]) <= 1
+        ):
+            payload["temperature"] = round(float(args["temperature"]), 2)
+        if args.get("synthesis_mode") in ("extractive", "llm"):
+            val_syn: SynthesisMode = args["synthesis_mode"]
+            payload["synthesis_mode"] = val_syn
+        if args.get("prompt_template") in ("strict_grounded", "concise_cs", "custom"):
+            val_tpl: PromptTemplate = args["prompt_template"]
+            payload["prompt_template"] = val_tpl
+        if isinstance(args.get("system_prompt"), str) and args["system_prompt"].strip():
+            payload["system_prompt"] = args["system_prompt"].strip()[:2000]
+
+        boundary_note: str | None = None
+        if boundary == "blackbox_only":
+            if any(
+                args.get(k) is not None
+                for k in ("retrieval_mode", "hybrid_alpha", "score_threshold")
+            ):
+                boundary_note = "黑盒模式下已忽略外部系统不可见的检索内部参数（retrieval_mode/alpha/threshold）"
+        else:
+            if args.get("retrieval_mode") in ("hybrid", "vector", "keyword"):
+                val_ret: RetrievalMode = args["retrieval_mode"]
+                payload["retrieval_mode"] = val_ret
+            if (
+                isinstance(args.get("hybrid_alpha"), (int, float))
+                and 0 <= float(args["hybrid_alpha"]) <= 1
+            ):
+                payload["hybrid_alpha"] = round(float(args["hybrid_alpha"]), 2)
+            if (
+                isinstance(args.get("score_threshold"), (int, float))
+                and 0 <= float(args["score_threshold"]) <= 1
+            ):
+                payload["score_threshold"] = round(float(args["score_threshold"]), 2)
+
+        reason = _clip(str(args.get("reason") or "针对低分与失败样本调参专项回归"), 240)
+        card = {
+            "action_id": str(uuid.uuid4()),
+            "action_type": "rerun_badcases",
+            "title": f"发起 Badcase 专项重跑（{len(selected_ids)} 题）",
+            "summary": reason,
+            "status": "pending",
+            "risk_level": "medium",
+            "payload": payload,
+            "preview": {
+                "matched_count": len(selected_ids),
+                "sample_item_keys": sample_keys,
+                "epistemic_boundary": boundary,
+                "boundary_note": boundary_note,
+                "reason": reason,
+            },
+        }
+        return CopilotToolResult(
+            summary=f"已生成 Badcase 专项重跑确认卡片（命中 {len(selected_ids)} 题，待确认）",
+            data={"action_card": card},
+            action_cards=(card,),
+        )
+
+    async def _propose_add_qa_draft_items(self, args: dict[str, Any]) -> CopilotToolResult:
+        raw_items = args.get("items")
+        if not isinstance(raw_items, list) or not raw_items:
+            return CopilotToolResult(
+                summary="items 不能为空",
+                data={"error": "items required"},
+                is_error=True,
+            )
+
+        normalized: list[dict[str, Any]] = []
+        for entry in raw_items[:10]:
+            if not isinstance(entry, dict):
+                continue
+            q = str(entry.get("query") or "").strip()
+            if not q:
+                continue
+            eb = entry.get("expected_behavior")
+            normalized.append(
+                {
+                    "query": q[:1000],
+                    "gold_answer": str(entry.get("gold_answer") or "").strip()[:2000] or None,
+                    "expected_behavior": eb if eb in ("answer", "abstain") else "answer",
+                    "probe_type": str(entry.get("probe_type") or "").strip() or None,
+                    "category": str(entry.get("category") or "").strip()[:80] or None,
+                    "difficulty": str(entry.get("difficulty") or "").strip()[:20] or None,
+                    "gold_evidence_text": str(entry.get("gold_evidence_text") or "").strip()[:2000]
+                    or None,
+                }
+            )
+        if not normalized:
+            return CopilotToolResult(
+                summary="未包含有效问题（query 不能为空）",
+                data={"error": "no valid items"},
+                is_error=True,
+            )
+
+        if self._run.dataset_id is None:
+            return CopilotToolResult(
+                summary="当前评测未绑定 QA 数据集，无法补充考题草稿",
+                data={"error": "missing dataset_id"},
+                is_error=True,
+            )
+
+        versions = await qa_repo.list_versions(self._session, self._run.dataset_id)
+        draft = next((v for v in versions if v.status == "draft"), None)
+        reason = _clip(str(args.get("reason") or "补充高频错题/拒答边界考题草稿"), 240)
+        card = {
+            "action_id": str(uuid.uuid4()),
+            "action_type": "add_qa_draft_items",
+            "title": f"补充 {len(normalized)} 条 QA 考题草稿",
+            "summary": reason,
+            "status": "pending",
+            "risk_level": "low",
+            "payload": {
+                "dataset_id": str(self._run.dataset_id),
+                "items": normalized,
+            },
+            "preview": {
+                "dataset_name": self._run.dataset_name,
+                "item_count": len(normalized),
+                "has_existing_draft": draft is not None,
+                "target_draft_version": draft.version if draft is not None else None,
+                "will_create_draft": draft is None,
+                "reason": reason,
+            },
+        }
+        return CopilotToolResult(
+            summary=f"已生成补充 {len(normalized)} 条考题草稿的确认卡片（待确认）",
+            data={"action_card": card},
+            action_cards=(card,),
+        )
+
+    async def _propose_record_knowledge_gap(self, args: dict[str, Any]) -> CopilotToolResult:
+        raw_id = str(args.get("item_id") or "").strip()
+        try:
+            item_id = uuid.UUID(raw_id)
+        except ValueError:
+            return CopilotToolResult(
+                summary="item_id 格式非法",
+                data={"error": "invalid UUID"},
+                is_error=True,
+            )
+        item: QaDatasetItem | None = await qa_repo.get_item(self._session, item_id)
+        if item is None or item.version_id != self._run.dataset_version_id:
+            return CopilotToolResult(
+                summary="Case 条目不属于当前评测 Run",
+                data={"error": "item not in run"},
+                is_error=True,
+            )
+        priority = args.get("priority")
+        if priority not in ("high", "medium", "low"):
+            priority = "high"
+        raw_ds = (self._run.retrieval_config or {}).get("datasource_id")
+        reason = _clip(str(args.get("reason") or "评测发现知识库缺少对应口径，建议登记为知识缺口"), 240)
+        card = {
+            "action_id": str(uuid.uuid4()),
+            "action_type": "record_knowledge_gap",
+            "title": f"登记知识缺口 · {item.item_key}",
+            "summary": reason,
+            "status": "pending",
+            "risk_level": "low",
+            "payload": {
+                "item_id": str(item.id),
+                "priority": priority,
+                "datasource_id": str(raw_ds) if raw_ds else None,
+            },
+            "preview": {
+                "item_key": item.item_key,
+                "query": _clip(item.query, 200),
+                "reason": reason,
+            },
+        }
+        return CopilotToolResult(
+            summary=f"已生成登记知识缺口确认卡片（{item.item_key}，待确认）",
+            data={"action_card": card},
+            citations=(
+                _case_citation(
+                    run_id=self._run.id,
+                    item_id=item.id,
+                    item_key=item.item_key,
+                    scores={},
+                ),
+            ),
+            action_cards=(card,),
         )
 
 

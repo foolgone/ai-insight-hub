@@ -55,7 +55,7 @@ describe('CopilotSettingsPanel', () => {
 
     // 修改 RAG 评测助手权限档位
     await user.click(screen.getByRole('combobox', { name: 'RAG 评测调优助手权限档位' }))
-    await user.click(screen.getByRole('option', { name: '允许确认动作卡片（Phase 5B 启用执行）' }))
+    await user.click(screen.getByRole('option', { name: '允许确认动作卡片（人工确认后执行）' }))
 
     // 修改业务补充指令与快捷提问
     const instructionAreas = screen.getAllByPlaceholderText(/电商售后知识库/)

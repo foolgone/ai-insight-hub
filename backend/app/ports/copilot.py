@@ -32,6 +32,7 @@ class CopilotToolResult:
     summary: str
     data: dict[str, Any]
     citations: tuple[dict[str, Any], ...] = ()
+    action_cards: tuple[dict[str, Any], ...] = ()
     is_error: bool = False
 
 
