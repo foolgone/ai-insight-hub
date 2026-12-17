@@ -1,101 +1,130 @@
-# 29 · Phase 5：RAG 体检诊断 Agent 探索与演进计划
+# 29 · Phase 5：可配置交互式平台 Copilot 探索与演进计划
 
-> 状态：探索规划草案（待产品边界决策后进入详细设计与实施）
-> 日期：2026-12-13
-> 关联：`24-Phase3A-Agent监控与链路追踪底座方案.md`、`25-Phase3B-RAG评测飞轮闭环方案.md`、`26-Phase4-第三方RAG知识库体检与优化框架方案.md`、`AGENTS.md`
-> 背景：Phase 1–4 已建成「QA 考题集 → 通用外部接入（黑盒/灰盒 HTTP + BYO-Traces）→ 自适应指标与诊断 → 整改清单 → Playground 单题重跑与纵向回归」的完整评测数据底座。本文沉淀在此基础上引入 Agent 能力的探索思路、候选方向评估、工程分层契约及分阶段演进路线。
-
----
-
-## 1. 背景与引入动机
-
-当前系统的评测与诊断主要依赖**确定性规则矩阵 + 单题单次 LLM Judge 打分**，在工程上已能稳定给出指标、症状标签、灰盒根因和按动作分桶的整改清单。但围绕「让客户通过一次体检直接知道如何高效改系统」的目标，仍存在三类单次规则引擎难以解决的瓶颈：
-
-1. **缺少跨题归纳能力**：一次 Run 往往产出几十条 Badcase，它们背后究竟是同一类知识库口径缺失、同一种切片策略失配，还是某条 System Prompt 指令冲突，目前仍需要人工逐条翻看合并。
-2. **缺少主动实验与反证能力**：系统目前严格“点一下跑一次”，不会在发现疑点后主动换参数（如调大 `top_k`、切换混合权重或精简 Prompt）做对照验证再下结论。
-3. **建议与执行动作之间仍有断点**：整改清单目前停留在可导出的结构化文本，尚未进一步自动起草可确认的新增考题、知识盲区条目或回归任务。
-
-因此，引入 Agent 的核心定位不是再造一个孤立聊天框，而是**在既有可信评测底座之上，补齐“跨题聚合诊断 + 主动求证 + 动作草稿”三块智能化能力**。
+> **状态**：定稿实施中（技术栈已拍板：**方案 A — 全自研薄 ReAct 循环**，Phase 5A 实施中）  
+> **日期**：2026-12-17  
+> **关联**：[`13-ADR-001-移除LangChain与LangGraph.md`](./13-ADR-001-移除LangChain与LangGraph.md)、[`24-Phase3A-Agent监控与链路追踪底座方案.md`](./24-Phase3A-Agent监控与链路追踪底座方案.md)、[`25-Phase3B-RAG评测飞轮闭环方案.md`](./25-Phase3B-RAG评测飞轮闭环方案.md)、[`26-Phase4-第三方RAG知识库体检与优化框架方案.md`](./26-Phase4-第三方RAG知识库体检与优化框架方案.md)、[`AGENTS.md`](../../AGENTS.md)  
+> **背景**：Phase 1–4 已建成「QA 考题集 → 通用外部接入（黑盒/灰盒 HTTP + BYO-Traces + 第三方 OpenAI 兼容 BYOK）→ 自适应指标与诊断 → Playground 单题重跑与纵向回归 → Observability 链路追踪」的完整底座。本文基于产品边界拍板、业界标杆调研及技术栈重估，沉淀面向 **数据清洗 + RAG 评测** 的可配置交互式 Copilot 演进方案。
 
 ---
 
-## 2. 候选方向评估矩阵
+## 1. 产品定位与已拍板边界
 
-围绕当前业务主线（给第三方 RAG 知识库做体检与持续优化），评估以下 5 个可选方向：
+不做贴在侧边的空白聊天框，而是建设 **「一套通用交互底座 + 模块化可插拔技能包（Skill Profiles）」的平台级 Copilot**：
 
-| 方向 | Agent 核心职责 | 业务价值 | 风险与代价 | 优先级建议 |
-| --- | --- | --- | --- | --- |
-| **A. 体检诊断 Agent** | 读取单次 Run 的全部指标、Badcase、Trace 与人工复核记录，跨题聚类归因，输出带证据引用的诊断报告与优先级整改路线图 | 把“几十条分散错题”压缩成“3 个核心问题”，最直接放大体检价值 | **低**：纯只读分析，不改写业务数据 | **P0（首选首期）** |
-| **B. 调参实验 Agent** | 针对典型 Badcase 簇，自动组合不同 `top_k`、检索模式、Prompt 模板调用单题 Playground 进行验证对比，给出实测推荐配置 | 把手工反复试跑调参自动化，以实测数据支撑改进建议 | **中**：多次调用被测系统与 Judge，需严格 Token 与次数预算 | **P1（三期接入）** |
-| **C. 考题生成 Agent** | 基于清洗后的真实客服对话与知识点，自动合成具备区分度的探针考题（尤其拒答负样本、多跳题、口语改写题与断言规则） | 缓解高质量体检卷出题成本高、边界题不足的问题 | **中**：生成样本需人工抽检把关，避免考题自身失真 | **P2（后续扩展）** |
-| **D. 对话式问答助手** | 支持自然语言追问（如“这次相比上轮退化在哪里”“哪类探针最弱”），调用只读工具查询后带数据作答 | 降低非技术/运营人员查看报告的门槛 | **中**：纯自由对话容易产生看似合理但无数据依据的臆断 | **P1（作为 A 的交互外壳）** |
-| **E. 评测尺子复核 Agent** | 对边界分、低置信度或疑似误判的 Judge 结果做二次复核，并与 `rag_case_reviews` 人工复核对齐提示偏差 | 持续提升评测裁判自身可信度 | **中**：需控制双倍 Judge 成本 | **P2（可观测校准补充）** |
-
-**路线选型结论**：优先落地 **A（体检诊断 Agent）**，配合 **D（面向该诊断报告的追问交互外壳）**；待诊断闭环跑顺后再在预算护栏下接入 **B（调参实验 Agent）**。
-
----
-
-## 3. 架构设计原则与分层落点（对齐 `AGENTS.md`）
-
-### 3.1 复用既有 Agent 基座与链路追踪
-- 新 Agent 统一继承平台现有 `BaseAgent`（位于 `app/agents/`），直接复用 **BYOK 凭据解析、指数退避重试、单次成本统计、超限降级、结构化输出校验与 Phase 3A Span 链路追踪**；
-- 诊断过程产生的模型调用、Tool Span 与成本自动接入「监控与链路」和成本看板，避免另起炉灶。
-
-### 3.2 严格遵守单向分层与端口隔离
-按仓库分层契约（`api → tasks → services → application → agents → repositories → ports → models → schemas → core`）：
-- `app/agents/` **禁止直接依赖 `app/services/` 或访问数据库**；
-- 在 `app/ports/` 定义抽象的数据访问与试跑端口（如 `RagDiagnosisToolPort`），仅暴露受限且白名单化的能力：
-  1. 读取指定 Run 汇总、分探针表现与结论边界；
-  2. 分页读取 Run 下 Badcase 明细、单个 Case 上下文/Trace 与历史对比 Diff；
-  3. 读取历史人工复核与已有知识缺口；
-  4. （后期可选）受配额限制调用单题 Playground 重跑能力；
-- 具体实现放在 `app/services/` 侧，通过 `app/composition/` 组合根注入 Agent。保持 `lint-imports` 5 条契约 0 违约。
-
-### 3.3 权限分级演进（先只读，再起草，不做全自动）
-1. **阶段 1（只读建议）**：Agent 只产出诊断报告与整改建议，对既有评测结果、数据集与知识库做 **0 写操作**。
-2. **阶段 2（起草 + 人工确认）**：Agent 可生成结构化的「知识缺口草稿 / 新增探针考题草稿 / Badcase 专项回归参数草案」，必须经用户在前端点击确认后再落库或入队。
-3. **明确红线（Non-Goals）**：不做自动修改被测外部 RAG 系统、不做自动发布考卷、不做无预算上限的无人值守循环调用。
-
-### 3.4 证据约束与结论边界继承
-- **强制证据绑定**：诊断报告的每一项结论与整改建议都必须附带可追溯证据（具体 `item_key` / `dataset_item_id`、指标得分、引用片段摘要或回答节选），严禁无依据的空泛总结。
-- **继承黑盒不越权原则**：当被测 Run 处于 `blackbox` 模式（`has_contexts=False`）时，System Prompt 与 Schema 校验同时约束 Agent **严禁臆测“漏召回 / Top-K 排序截断 / 切片问题”**，必须在报告中保留相同的结论边界声明，证据不足时诚实输出「无法判断 / 需灰盒或核查知识库」。
-
-### 3.5 编排策略：确定性流水线优先于开放自由规划
-- 主体采用 **“固定工作流管线内嵌 LLM 节点”**（例如：`拉取聚合与 Badcase 上下文 → 聚类归纳共性问题 → 结合黑盒/灰盒边界定责与排优先级 → 生成结构化报告与证据校验`），而不是让 LLM 自由决定任意步数与任意工具调用。
-- 固定管线的优势：输出稳定、Token 消耗可预测、单测可构造确定性回归样本、不容易陷入无效工具死循环。
-- **异步执行**：诊断可能遍历数十条样本，统一通过 Celery 异步任务执行并关联 `Task` 进度表，避免阻塞 Web 请求；生成的报告独立持久化落表，支持随时回看与 Markdown/JSON 导出。
+1. **两大核心使用场景**：
+   - **数据清洗模块（`/data-cleaning`）**：面向数据准备人员，用真实统计与抽样明细回答「这批数据质量如何、问题分布在哪、哪些样本值得沉淀为 RAG 考题」。
+   - **RAG 评测模块（`/rag-evaluations/:runId` 及 `/rag-evaluations/compare`）**：面向调优与交付人员，跳过逐条翻表，直接输出 **「系统瓶颈定性 + 按优先级排序的优化方案（知识库 / 检索 / Prompt / 拒答）+ 可点证据锚点」**。
+2. **模块化可配置**：用户可在全局设置及抽屉顶部按模块开关助手、切换权限模式（只读 / HITL 确认动作卡片）、填写业务补充指令、配置抽样深度与快捷提问。
+3. **按业务对象独立存历史**：
+   - RAG 评测：按 `run_id` 独立保存聊天记录（重进自动恢复，支持一键清空）；
+   - 数据清洗：按 `datasource_id` 独立保存聊天记录（与页面数据源切换心智一致）。
+4. **明确不做（Non-Goals）**：
+   - 不做复杂报告导出，不耦合「报告中心」；
+   - 不做无人工确认的静默改库、自动修改外部 RAG 系统或自动发布考卷；
+   - 不允许在黑盒模式（`has_contexts=False`）下臆测“漏召回 / 切片太碎”。
 
 ---
 
-## 4. 风险护栏与可信度闭环
+## 2. 业界标杆调研与设计借鉴
 
-1. **Token 与调用预算上限**：每次诊断任务设置最大上下文条数（如按症状/探针抽样或分层代表样本上限）、最大步骤数与最大 Token 预算，触发阈值时截断尾部样本并明确标注“已基于代表性样本抽样归纳”，复用现有成本降级策略。
-2. **诊断模型与 Judge 模型解耦**：单题 Judge 追求快、稳、低成本（如轻量 Flash 模型），而跨题归纳与根因推理对综合分析要求更高，支持在配置上与 Judge 模型独立选择。
-3. **Agent 自身校准闭环**：诊断报告中的每条根因聚类与整改建议均提供 **「采纳 / 不采纳（附原因）」** 一键反馈按钮，沉淀诊断采纳率指标，持续校准诊断 Prompt 与抽样策略。
+| 标杆产品 | 核心定位 | 关键交互与能力亮点 | 对本项目的直接启发 |
+| --- | --- | --- | --- |
+| **Braintrust Loop** | 评测与 Prompt 优化内置助手 | 自然语言查实验失败模式、跨 Run 对比归因、基于错题生成 Prompt 修订建议、将失败日志转为评测数据集 | 评测助手的核心价值不是“播报分数”，而是从 Badcase 直接推导“改哪里（知识/检索/Prompt）” |
+| **LangSmith Polly + Insights Agent** | 全工作台嵌入式调试助手 + 自动聚类引擎 | 右侧常驻抽屉随页面上下文自动切换；Insights Agent 聚出高频失败模式，Polly 支持多轮追问与执行动作 | 必须解决冷启动不知道问什么：**一键触发高频诊断（自动聚合）+ 多轮追问深挖** |
+| **Arize Alyx** | AI 工程师调试 Agent | 自动解析嵌套 Trace 树，区分 RAG 瓶颈（语料缺失 vs 召回噪声 vs 生成合成失败），减少人工翻 JSON | 结合现有灰盒/黑盒分层指标，必须做严格定责与黑盒边界保护 |
+| **Databricks Assistant / Hex Magic** | 数据清洗与质量分析 Copilot | **对话式数据画像**：锚定真实 Schema 与异常标签查分布、定位脏数据样本并支持表格/抽屉实时核验 | 数据清洗助手绝不让 LLM “估数”——统计全走确定性查询工具，LLM 只解读异常并带出可核验原记录 |
 
----
-
-## 5. 分阶段演进路线（Phase 5）
-
-### Phase 5A：只读「体检诊断 Agent」MVP
-- **后端**：定义诊断端口与 Pydantic 输出契约；实现 `RagDiagnosisAgent`（继承 `BaseAgent`）与固定四步诊断流水线；增加诊断报告表与异步 Celery 任务入口；提供触发诊断、查询报告与提交采纳反馈接口。
-- **前端**：在 Run 详情页新增「智能诊断」卡片/抽屉，展示跨题聚类问题（按影响题数与严重度排序）、绑定 Case 证据跳转（点击直达 Case 详情或 Playground）、结论边界提示及「采纳/不采纳」反馈按钮。
-
-### Phase 5B：动作草稿闭环 + 追问外壳
-- 允许基于已采纳的诊断建议，一键预填并确认执行以下动作：
-  - 一键转入知识库缺口台账；
-  - 一键生成针对性探针考题草稿（进入 QA 数据集 `draft` 版本）；
-  - 一键预填发起「Badcase 专项回归」Run；
-- 提供基于本次诊断上下文的轻量追问区（受限只读工具，必须带引用回答）。
-
-### Phase 5C：受预算约束的「调参实验 Agent」
-- 在 `knowledge_base` 或支持参数透传的目标上，针对诊断出的检索/生成薄弱项自动提出 2–3 组候选调参假设，调用单题 Playground 对代表性 Badcase 进行对比试跑（设定单次实验最大试跑次数与 Token 上限），输出实测对比结论供用户决定是否发起全量回归。
+结合业界 Agentic UX 共识，交互上统一采用 **4 个标准模式**：
+1. **工具调用透明化（Legible Tool Calls）**：可折叠实时步骤条替代黑盒 `Thinking...`；
+2. **内联可点击证据（Verifiable Citations）**：回答中的题号/记录渲染为可点击胶囊，点击直达详情或 Playground；
+3. **高风险动作人工门禁（HITL Confirmation Cards）**：写库/入队操作仅输出结构化确认卡片，用户可编辑并点击「确认执行」才生效；
+4. **可配置技能包（Configurable Skills）**：按模块隔离并挂载工具集，避免工具过多导致选错与 Token 浪费。
 
 ---
 
-## 6. 待定产品决策（进入详细设计前需确认）
+## 3. 模块化能力与交互设计（数据清洗 + RAG 评测）
 
-在正式启动 Phase 5A 开发前，需确认以下 3 个边界问题：
-1. **核心发力重心**：优先强化“帮人看懂结果、压缩归纳结论”（A + D），还是更快推进“自动试跑调参、生成考题”（B + C）？
-2. **主要使用角色**：主要面向平台内部研发/评测工程师使用，还是直接交付给客户侧业务运营人员操作（决定交互复杂度与对话式外壳的权重）？
-3. **单次诊断成本预期**：单次 Run 生成一份深度诊断报告可接受的调用耗时与 Token 成本预算区间（决定默认抽样上限与推荐模型档位）。
+### 3.1 双模块能力矩阵
+
+| 维度 | 模块 A：数据清洗助手 | 模块 B：RAG 评测调优助手 |
+| --- | --- | --- |
+| **挂载页面** | `/data-cleaning`（数据清洗页） | `/rag-evaluations/:runId`（Run 详情页）与 `/rag-evaluations/compare`（基线对比页） |
+| **会话绑定粒度** | `scope_type='cleaning_datasource'`，`scope_id=datasource_id` | `scope_type='rag_run'`，`scope_id=run_id`（对比页绑定 `target_run_id`） |
+| **L1 只读工具集（确定性查库，0 副作用）** | 1. `get_cleaning_overview`（总数、分数段分布、复核占比）<br>2. `get_issue_breakdown`（`duplicate` / `pii_redacted` / `empty_ai_response` / `structure_unparsed` 等统计）<br>3. `sample_cleaned_records`（按分数段/问题类型/关键词抽样）<br>4. `get_cleaned_record_detail`（单条清洗前后原文与打分理由）<br>5. `get_cleaning_tasks_summary`（最近清洗/转写任务失败原因与进度） | 1. `get_run_summary`（全量指标、黑盒/灰盒模式、结论边界声明）<br>2. `list_badcases`（按指标/阈值/探针类型/根因筛选低分样本）<br>3. `get_case_detail`（单题 `query`、`answer`、`retrieved_contexts`、`gold_evidence`、Judge 评语）<br>4. `compare_runs`（与基线 Run 逐题涨跌 Diff）<br>5. `get_calibration_and_gaps`（人工复核校准偏差与历史知识缺口） |
+| **核心输出结构** | 用真实数据说明质量分布、异常结构与高价值考题候选样本 | ① **核心瓶颈定性**（严守黑盒/灰盒边界）<br>② **P0–P2 系统优化方案**（补知识口径 / 调检索 `top_k` 与重排 / 改 Prompt 片段 / 补拒答规则 + 预计覆盖错题数）<br>③ **可点证据锚点** |
+| **内置快捷提问** | • `总结这批数据的整体质量与异常分布`<br>• `挑出最值得人工复核的 10 条低分/异常对话`<br>• `归纳高频业务问题，推荐适合沉淀为 RAG 考题的样本` | • `直接给出本次评测的 Top 3 系统优化方案`<br>• `拆分检索层与生成层问题，各自该怎么改？`<br>• `对比基线，这次改动哪些提升了、哪些退化了？`<br>• `专项排查拒答异常与越界回答` |
+| **证据点击联动** | 点击 `[清洗记录 #id · 42分]` → 左侧直接打开 `CleanedDataDrawer` | 点击 `[Q-014 · F=0.20]` → 跳转 `CaseDetail` 或一键带入 `Playground` 单题重跑 |
+| **二期 HITL 确认动作卡片** | • `批量标记复核状态`（展示命中条件与条数）<br>• `提炼选中样本为 QA 考题草稿`（写入 `draft` 版本） | • `发起 Badcase 专项重跑`（预填题目与建议参数）<br>• `补充拒答/边界探针考题草稿`<br>• `登记知识库缺口条目` |
+
+### 3.2 可配置体系（双入口：设置页全局默认 + 抽屉顶部即时微调）
+
+1. **设置页「AI 助手配置」Tab（全局默认）**：
+   - 模块开关：独立开启/关闭 `数据清洗助手`、`RAG 评测助手`（关闭后隐藏对应页面入口）；
+   - 权限模式：`仅只读分析（默认）` / `允许生成确认动作卡片（HITL）`；
+   - 按模块独立配置 **业务补充指令（Custom Instructions）**（如场景术语、优先关注的指标与改写风格）；
+   - 自定义快捷提问 Chips；
+   - 预算与抽样上限：`sample_limit`（默认 `20`，可调 `10–50`）、`max_steps`（默认 `6`，可调 `3–10`）。
+2. **抽屉顶部小齿轮（即时微调）**：支持在当前页快速切换权限档位、临时覆盖抽样条数并查看当前上下文边界。
+
+---
+
+## 4. 工程架构与分层落点（对齐 `AGENTS.md`）
+
+严格保持 `api → tasks → services → application → agents → repositories → ports → models → schemas → core` 单向分层与 `lint-imports` 0 违约：
+
+1. **LLM 工具调用扩展**（`app/core/llm.py`）：
+   - 为自研 `LLMClient` 补齐 OpenAI 标准 `tools` 入参与 `tool_calls` 响应解析（非流式与流式），复用现有第三方 OpenAI 兼容 BYOK 能力；
+   - **弱模型自动降级兜底**：当部分第三方小模型不支持原生 `tools`（返回 400）时，自动降级为「服务端预拉取当前模块核心摘要 + 单轮流式解读」，保证任意第三方模型均可用。
+2. **数据模型（迁移 `034`，3 张表，零侵入旧表）**：
+   - `copilot_configs`：按 `user_id` 存模块开关、权限档位、Custom Instructions、预算配置与自定义快捷提问（JSONB）；
+   - `copilot_sessions`：`UNIQUE (user_id, scope_type, scope_id)`，绑定 `cleaning_datasource` 或 `rag_run`；
+   - `copilot_messages`：存 `role`、`content`、`tool_calls`（轨迹摘要）、`citations`（证据锚点 JSONB）、`action_cards`（待确认/已执行/已取消状态）与 Token 消耗。
+3. **分层模块落点**：
+   - `app/ports/copilot.py`：定义 `CopilotToolPort` Protocol 与统一 Tool Schema（`agents` 不直接依赖 `services` / DB）；
+   - `app/agents/copilot_agent.py`：继承 `BaseAgent`，复用 BYOK 解析、重试、成本统计、限额降级与 `agent_spans` 链路追踪（`/observability` 可见完整瀑布流）；
+   - `app/services/copilot/`：`registry.py`（技能包注册表）、`cleaning_tools.py`、`rag_eval_tools.py`、`copilot_service.py`（配置、会话、SSE 推送与 HITL 动作执行）；
+   - `app/api/v1/copilot.py`：
+     - `GET / PUT /api/v1/copilot/config`
+     - `GET / DELETE /api/v1/copilot/sessions/{scope_type}/{scope_id}`
+     - `POST /api/v1/copilot/sessions/{scope_type}/{scope_id}/messages`（SSE：`tool_start` / `tool_result` / `token` / `citations` / `action_card` / `done`）
+     - `POST /api/v1/copilot/actions/{action_id}/confirm`（Phase 5B）
+4. **前端组件**：
+   - 新增通用 `CopilotDrawer` 组件（步骤条、流式 Markdown + 证据胶囊、快捷 Chips、HITL 确认卡片、设置弹层），挂载于 `DataCleaning/index.jsx`、`RagEvaluations/Detail.jsx`、`RagEvaluations/Compare.jsx` 与 `Settings/index.jsx`。
+
+---
+
+## 5. 技术选型评估：是否引入 LangChain / LangGraph（对照 ADR-001 §7）
+
+根据 [`13-ADR-001-移除LangChain与LangGraph.md`](./13-ADR-001-移除LangChain与LangGraph.md) 第 7 节，此前约定「出现 **ReAct 多轮工具调用** 或 **长时人工中断恢复（HITL checkpoint）**」时可重新评估是否引入 LangGraph。结合本仓库现状评估如下：
+
+| 方案 | LangChain（LLM 客户端 / 链） | LangGraph（图状态机） | 优点 | 代价与风险 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| **完全不引入 LangChain** | ❌ 不引入 | — | 保留已落地的多厂商第三方 BYOK、SSRF 防护、usage 直读、cost 统计与 `LLMClient` | 需在 `LLMClient` 补 ~60 行 `tools`/`tool_calls` 解析 | **必选：绝不回退引入 LangChain** |
+| **方案 A：全自研薄 ReAct 循环** | ❌ | ❌ | 0 新增依赖；~120 行代码完成有界 Tool 循环 + PG `copilot_sessions`/`action_cards` 持久化（HITL 本质是待确认卡片状态流转，不需要跨进程挂起恢复 Python 栈帧）；完全贴合 1.9 GB 云机与 `lint-imports` 契约 | 若未来要做“多 Agent 自由路由 + 长时分支回溯/时间旅行”，扩展性弱于状态图 | **推荐（Phase 5A / 5B 首选）** |
+| **方案 B：仅引 LangGraph 作内部编排** | ❌ | ✅（仅 `langgraph`，不引 `langchain-deepseek` 等） | 原生 `StateGraph` / `interrupt()` / `PostgresSaver`，适合未来多子 Agent 协作与简历/技术展示标准图编排 | 需新增 `langgraph` + `langchain-core` 依赖（~30MB 镜像体积），`PostgresSaver` 需与现有 Alembic/异步 `AsyncSession` 隔离或同步配置，且需新增 `ADR-002` | **备选（若明确希望用 LangGraph，仅封装在 `app/agents/copilot_graph.py` 内部）** |
+
+**落地建议**：
+- **无论选 A 还是 B，都不应再引入 `langchain` 模型封装**（会破坏刚完成的第三方 BYOK、`BaseAgent` 成本统计与测试桩）。
+- 仅就本系统 Phase 5A/5B 而言，**方案 A（零框架自研薄循环）性价比最高**；若团队或项目有明确诉求要把“LangGraph 有状态编排 + HITL”跑进生产，应采用 **方案 B（`LLMClient` + `langgraph` 最小图编排，封装在 `agents/` 内部不泄露契约）**。
+
+---
+
+## 6. 分阶段演进路线与落地护栏
+
+### 演进里程碑
+
+- **Phase 5A（可配置双模块交互 MVP）**：
+  - `LLMClient` 补齐 `tools` / `tool_calls` 及弱模型自动降级兜底；
+  - 迁移 `034`（`copilot_configs`、`copilot_sessions`、`copilot_messages`）+ `CopilotAgent` + 数据清洗 & RAG 评测 10 个只读工具 + SSE 接口；
+  - 前端 `CopilotDrawer` 挂载数据清洗页与 RAG 评测详情/对比页，支持按对象独立历史、可点证据跳转与设置页模块配置。
+- **Phase 5B（HITL 确认动作卡片闭环）**：
+  - 上线确认动作卡片与 `actions/{id}/confirm` 接口：评测页支持「发起 Badcase 专项重跑 / 补充拒答考题草稿 / 记知识缺口」，清洗页支持「批量标记复核 / 提炼 QA 考题草稿」。
+- **Phase 5C（对话内 Playground 自动调参求证）**：
+  - 接入受预算保护的 `run_playground_probe` 工具，针对代表性 Badcase 自动试跑 2–3 组参数（`top_k` / 检索模式 / Prompt），以实测对比结论支持优化建议。
+
+### 四条关键避坑护栏
+
+1. **按模块严格隔离工具集**：清洗页仅暴露清洗工具，评测页仅暴露评测工具，避免模型在 10+ 工具间误选并降低 Token 成本。
+2. **统计靠 SQL、归因靠 LLM**：总量、占比、均值、分组分布由后端工具确定性计算，LLM 只接收精确摘要与分层抽样明细，杜绝模型“心算编数”。
+3. **黑盒边界下沉到工具返回**：黑盒 Run 的工具直接返回 `epistemic_boundary: "blackbox_only"` 与禁止推断清单，防止多轮追问下越界归因到检索层。
+4. **第三方模型工具调用兼容兜底**：通过 `BaseAgent` + 自定义 `LLMClient` 应对不同第三方模型对 `tools` 支持度差异，确保任意已接入模型稳定可用。

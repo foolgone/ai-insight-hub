@@ -141,6 +141,11 @@ export const endpoints = {
     traceDetail: traceId => `/observability/traces/${traceId}`,
     promoteDatasetItem: traceId => `/observability/traces/${traceId}/promote-dataset-item`,
   },
+  copilot: {
+    config: '/copilot/config',
+    session: (scopeType, scopeId) => `/copilot/sessions/${scopeType}/${scopeId}`,
+    messages: (scopeType, scopeId) => `/copilot/sessions/${scopeType}/${scopeId}/messages`,
+  },
   demo: {
     seed: '/demo/seed',
     reset: '/demo/reset',

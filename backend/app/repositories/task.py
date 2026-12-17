@@ -152,6 +152,19 @@ async def find_running_for_raw(
     return rows.scalars().first()
 
 
+async def list_recent_for_datasource(
+    session: AsyncSession, datasource_id: uuid.UUID, *, limit: int = 10
+) -> list[Task]:
+    """查询指定数据源最近的异步处理任务。"""
+    rows = await session.execute(
+        select(Task)
+        .where(Task.datasource_id == datasource_id)
+        .order_by(Task.created_at.desc())
+        .limit(limit)
+    )
+    return list(rows.scalars().all())
+
+
 __all__ = [
     "SORTABLE",
     "count_active_by_type",
@@ -161,6 +174,7 @@ __all__ = [
     "get_by_ids",
     "get_latest_completed",
     "list_by_datasource_and_type",
+    "list_recent_for_datasource",
     "list_recent_for_stream",
     "list_tasks",
 ]

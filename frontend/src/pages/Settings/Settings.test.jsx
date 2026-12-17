@@ -34,6 +34,31 @@ vi.mock('../../hooks/useAsrCredential', () => ({
   useDeleteAsrCredential: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
 }))
 
+const updateCopilotMock = vi.fn()
+
+vi.mock('../../hooks/useCopilot', () => ({
+  useCopilotConfigQuery: () => ({
+    data: {
+      cleaning: {
+        enabled: true,
+        mode: 'readonly',
+        custom_instructions: '',
+        quick_prompts: ['总结清洗质量'],
+      },
+      rag_evaluation: {
+        enabled: true,
+        mode: 'readonly',
+        custom_instructions: '',
+        quick_prompts: ['给出 Top 3 优化方案'],
+      },
+      sample_limit: 20,
+      max_steps: 6,
+    },
+    isLoading: false,
+  }),
+  useUpdateCopilotConfig: () => ({ mutateAsync: updateCopilotMock, isPending: false }),
+}))
+
 const USER = { id: 'u1', email: 'dev@example.com', name: 'Dev', role: 'user' }
 
 function renderSettings(path = '/settings') {
@@ -159,5 +184,25 @@ describe('Settings', () => {
 
     expect(screen.getByRole('heading', { name: '模型 API Key（OpenAI 兼容）' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '语音转写（ASR）' })).toBeInTheDocument()
+  })
+
+  it('可切换至「AI 助手配置」标签页并保存模块设置', async () => {
+    fetchAccountIdentities.mockResolvedValue({
+      has_password: true,
+      email: 'dev@example.com',
+      is_verified: true,
+      identities: [],
+    })
+    updateCopilotMock.mockResolvedValueOnce({})
+    const user = userEvent.setup()
+    renderSettings()
+
+    await user.click(await screen.findByRole('tab', { name: 'AI 助手配置' }))
+    expect(screen.getByRole('heading', { name: '平台 AI 助手配置' })).toBeInTheDocument()
+    expect(screen.getByText('数据清洗助手')).toBeInTheDocument()
+    expect(screen.getByText('RAG 评测调优助手')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '保存 AI 助手配置' }))
+    expect(updateCopilotMock).toHaveBeenCalledTimes(1)
   })
 })

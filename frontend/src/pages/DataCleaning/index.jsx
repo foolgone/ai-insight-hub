@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { LuCheck, LuDownload, LuPlus, LuRefreshCw, LuX, LuZap } from 'react-icons/lu'
+import { LuCheck, LuDownload, LuPlus, LuRefreshCw, LuSparkles, LuX, LuZap } from 'react-icons/lu'
 import { Badge } from '../../components/Badge'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Button } from '../../components/Button'
@@ -21,6 +21,9 @@ import { CleanedDataDrawer } from '../../components/cleaning/CleanedDataDrawer'
 import { CreateCleaningModal } from '../../components/cleaning/CreateCleaningModal'
 import { QuickTriageModal } from '../../components/cleaning/QuickTriageModal'
 import { RawDataPanel } from '../../components/cleaning/RawDataPanel'
+import { CopilotDrawer } from '../../components/copilot/CopilotDrawer'
+import { getCleanedData } from '../../api/cleaning'
+import { useCopilotConfigQuery } from '../../hooks/useCopilot'
 import {
   cleanedDataKeys,
   useBatchReviewCleanedData,
@@ -125,6 +128,8 @@ export default function DataCleaning() {
   const [taskPage, setTaskPage] = useState(1)
   const [createOpen, setCreateOpen] = useState(false)
   const [selectedResult, setSelectedResult] = useState(null)
+  const [copilotOpen, setCopilotOpen] = useState(false)
+  const { data: copilotConfig } = useCopilotConfigQuery()
 
   const [resultPage, setResultPage] = useState(1)
   const [resultPageSize, setResultPageSize] = useState(20)
@@ -528,6 +533,15 @@ export default function DataCleaning() {
             >
               刷新
             </Button>
+            {currentDatasourceId && copilotConfig?.cleaning?.enabled !== false ? (
+              <Button
+                variant="outline"
+                icon={<LuSparkles className="h-4 w-4" />}
+                onClick={() => setCopilotOpen(true)}
+              >
+                AI 数据助手
+              </Button>
+            ) : null}
             <Button
               icon={<LuPlus className="h-4 w-4" />}
               onClick={() => setCreateOpen(true)}
@@ -1122,6 +1136,29 @@ export default function DataCleaning() {
         onOpenDetail={item => setSelectedResult(item)}
         submitting={reviewMutation.isPending}
       />
+      {currentDatasourceId ? (
+        <CopilotDrawer
+          open={copilotOpen}
+          onClose={() => setCopilotOpen(false)}
+          scopeType="cleaning_datasource"
+          scopeId={currentDatasourceId}
+          title="数据清洗 AI 助手"
+          onCitationClick={async cit => {
+            if (cit?.kind !== 'cleaned_record' || !cit?.id) return
+            const localHit = cleanedItems.find(item => item.id === cit.id)
+            if (localHit) {
+              setSelectedResult(localHit)
+              return
+            }
+            try {
+              const detail = await getCleanedData(currentDatasourceId, cit.id)
+              setSelectedResult(detail)
+            } catch (err) {
+              notify.error(getErrorMessage(err))
+            }
+          }}
+        />
+      ) : null}
     </section>
   )
 }

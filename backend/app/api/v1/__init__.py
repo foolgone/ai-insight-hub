@@ -6,6 +6,7 @@ from app.api.v1 import (
     asr_credential,
     audit_logs,
     auth,
+    copilot,
     cost,
     dashboard,
     datasource_types,
@@ -39,6 +40,7 @@ router.include_router(rag.router, prefix="/rag", tags=["RAG 评测"])
 router.include_router(rag_targets.router, prefix="/rag/targets", tags=["RAG 评测"])
 router.include_router(rag_evaluations.router, prefix="/rag/evaluations", tags=["RAG 评测"])
 router.include_router(observability.router, prefix="/observability", tags=["可观测与链路"])
+router.include_router(copilot.router, prefix="/copilot", tags=["AI 助手"])
 router.include_router(tasks.router, prefix="/tasks", tags=["任务"])
 router.include_router(dashboard.router, prefix="/dashboard", tags=["仪表盘"])
 router.include_router(cost.router, prefix="/cost", tags=["成本"])

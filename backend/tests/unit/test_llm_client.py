@@ -245,3 +245,55 @@ async def test_custom_base_url_strips_chat_completions_suffix() -> None:
 
     assert resp.content == "ok"
     assert captured_paths == ["/compatible-mode/v1/chat/completions"]
+
+
+async def test_chat_sends_tools_and_parses_tool_calls() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "qwen-plus",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_run_summary",
+                                        "arguments": '{"limit": 10}',
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 8},
+            },
+        )
+
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "get_run_summary",
+                "description": "获取汇总",
+                "parameters": {"type": "object", "properties": {}},
+            },
+        }
+    ]
+    async with _client(handler) as llm:
+        resp = await llm.chat([{"role": "user", "content": "总结"}], tools=tools)
+
+    assert captured["tools"] == tools
+    assert resp.content == ""
+    assert len(resp.tool_calls) == 1
+    assert resp.tool_calls[0].id == "call_1"
+    assert resp.tool_calls[0].name == "get_run_summary"
+    assert resp.tool_calls[0].arguments == '{"limit": 10}'

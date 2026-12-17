@@ -1,0 +1,264 @@
+"""Phase 5A CopilotAgent 单元测试（有界 ReAct 循环、弱模型降级、Span 链路与 BYOK）。"""
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import pytest
+
+from app.agents.copilot_agent import CopilotAgent
+from app.core import tracing as core_tracing
+from app.core.exceptions import LLMCredentialNotConfiguredError
+from app.core.llm import LLMResponse, LLMToolCall, LLMUsage, LLMValidationError
+from app.ports.copilot import CopilotToolPort, CopilotToolResult, CopilotToolSpec
+from app.ports.credential import ApiCredential
+
+pytestmark = pytest.mark.unit
+
+
+class _FakeTools(CopilotToolPort):
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.fallback_called = False
+
+    def list_tools(self) -> tuple[CopilotToolSpec, ...]:
+        return (
+            CopilotToolSpec(
+                name="get_run_summary",
+                label="获取评测汇总",
+                description="读取汇总",
+                parameters={"type": "object", "properties": {}},
+            ),
+        )
+
+    async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
+        self.calls.append((name, arguments))
+        return CopilotToolResult(
+            summary="共 10 题",
+            data={"total": 10},
+            citations=({"kind": "rag_case", "id": "item-1", "label": "Q001 · C=0.20", "meta": {}},),
+        )
+
+    async def build_fallback_context(self) -> dict[str, Any]:
+        self.fallback_called = True
+        return {"total": 10, "mode": "fallback"}
+
+
+class _FakeLLM:
+    def __init__(self, responses: list[Any], stream_chunks: list[str] | None = None) -> None:
+        self.model = "fake-model"
+        self._responses = list(responses)
+        self._stream_chunks = list(stream_chunks or ["降级", "结论"])
+        self.chat_calls: list[dict[str, Any]] = []
+
+    async def chat(
+        self, messages, *, model=None, temperature=None, tools=None, **_kwargs
+    ):  # noqa: ANN001, ANN202
+        self.chat_calls.append({"messages": list(messages), "tools": tools, "model": model})
+        nxt = self._responses.pop(0)
+        if isinstance(nxt, BaseException):
+            raise nxt
+        return nxt
+
+    async def stream(self, messages, *, model=None, temperature=None):  # noqa: ANN001, ANN202
+        for ch in self._stream_chunks:
+            yield ch
+
+    async def aclose(self) -> None:
+        return None
+
+
+class _SpanRecorder:
+    def __init__(self) -> None:
+        self.spans: list[Any] = []
+
+    async def record_span(self, span: Any) -> None:
+        self.spans.append(span)
+
+    async def flush(self) -> None:
+        return None
+
+
+async def test_copilot_agent_react_loop_and_spans(monkeypatch) -> None:
+    recorder = _SpanRecorder()
+    monkeypatch.setattr(core_tracing, "_DEFAULT_RECORDER", recorder)
+
+    tools = _FakeTools()
+    llm = _FakeLLM(
+        [
+            LLMResponse(
+                content="",
+                usage=LLMUsage(10, 5),
+                model="deepseek-chat",
+                latency_ms=10,
+                tool_calls=(LLMToolCall(id="c1", name="get_run_summary", arguments="{}"),),
+            ),
+            LLMResponse(
+                content="建议优先补充退货口径。",
+                usage=LLMUsage(20, 10),
+                model="deepseek-chat",
+                latency_ms=12,
+                tool_calls=(),
+            ),
+        ]
+    )
+    agent = CopilotAgent(tool_port=tools, llm=llm)  # type: ignore[arg-type]
+
+    events: list[dict[str, Any]] = []
+    async for ev in agent.stream_turn(
+        session=None,
+        user_id=uuid.uuid4(),
+        module_key="rag_evaluation",
+        system_prompt="系统提示",
+        history=[],
+        user_message="给我优化方案",
+        custom_instructions="关注退货问题",
+        max_steps=4,
+    ):
+        events.append(ev)
+
+    names = [e["event"] for e in events]
+    assert "tool_start" in names
+    assert "tool_result" in names
+    assert "token" in names
+    assert "citations" in names
+    assert names[-1] == "done"
+
+    done_data = events[-1]["data"]
+    assert done_data["content"] == "建议优先补充退货口径。"
+    assert done_data["token_usage"] == {"input": 30, "output": 15, "total": 45}
+    assert len(done_data["citations"]) == 1
+    assert tools.calls == [("get_run_summary", {})]
+    assert any(
+        "关注退货问题" in m["content"] for m in llm.chat_calls[0]["messages"] if m["role"] == "system"
+    )
+    assert len(recorder.spans) == 2
+    assert {s.span_kind for s in recorder.spans} == {"tool", "agent"}
+
+
+async def test_copilot_agent_falls_back_when_tools_unsupported() -> None:
+    tools = _FakeTools()
+    llm = _FakeLLM(
+        [LLMValidationError("tools is not supported", status_code=400)], stream_chunks=["离线", "汇总"]
+    )
+    agent = CopilotAgent(tool_port=tools, llm=llm)  # type: ignore[arg-type]
+
+    events: list[dict[str, Any]] = []
+    async for ev in agent.stream_turn(
+        session=None,
+        user_id=None,
+        module_key="cleaning",
+        system_prompt="清洗助手",
+        history=[],
+        user_message="总结质量",
+    ):
+        events.append(ev)
+
+    assert tools.fallback_called is True
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["content"] == "离线汇总"
+
+
+async def test_copilot_agent_max_steps_forces_final_synthesis() -> None:
+    tools = _FakeTools()
+    loop_resp = LLMResponse(
+        content="",
+        usage=LLMUsage(5, 5),
+        model="m",
+        latency_ms=5,
+        tool_calls=(LLMToolCall(id="c1", name="get_run_summary", arguments="{}"),),
+    )
+    llm = _FakeLLM([loop_resp, loop_resp], stream_chunks=["收敛", "建议"])
+    agent = CopilotAgent(tool_port=tools, llm=llm)  # type: ignore[arg-type]
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="rag_evaluation",
+            system_prompt="评测助手",
+            history=[],
+            user_message="怎么改",
+            max_steps=2,
+        )
+    ]
+    assert len(tools.calls) == 2
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["content"] == "收敛建议"
+
+
+async def test_copilot_agent_requires_byok_when_fallback_disabled(monkeypatch) -> None:
+    from app.agents import copilot_agent as mod
+
+    monkeypatch.setattr(mod.settings, "ALLOW_SERVER_KEY_FALLBACK", False)
+
+    class _EmptyCreds:
+        async def resolve_api_key(self, session, user_id):  # noqa: ANN001, ANN202
+            return None
+
+        async def mark_invalid(self, user_id):  # noqa: ANN001, ANN202
+            return False
+
+    agent = CopilotAgent(tool_port=_FakeTools(), credentials=_EmptyCreds())
+    with pytest.raises(LLMCredentialNotConfiguredError):
+        async for _ in agent.stream_turn(
+            session=object(),
+            user_id=uuid.uuid4(),
+            module_key="rag_evaluation",
+            system_prompt="sys",
+            history=[],
+            user_message="hi",
+        ):
+            pass
+
+
+async def test_copilot_agent_passes_third_party_base_url_and_model(monkeypatch) -> None:
+    from app.agents import copilot_agent as mod
+
+    monkeypatch.setattr(mod.settings, "ALLOW_SERVER_KEY_FALLBACK", False)
+    captured: list[dict[str, Any]] = []
+
+    class _CapturingLLM(_FakeLLM):
+        def __init__(self, **kwargs: Any) -> None:
+            captured.append(kwargs)
+            super().__init__(
+                [
+                    LLMResponse(
+                        content="ok",
+                        usage=LLMUsage(1, 1),
+                        model=kwargs.get("model") or "m",
+                        latency_ms=1,
+                    )
+                ]
+            )
+
+    class _Creds:
+        async def resolve_api_key(self, session, user_id):  # noqa: ANN001, ANN202
+            return ApiCredential(
+                api_key="ark-key-123456",
+                status="active",
+                base_url="https://ark.cn-beijing.volces.com/api/v3",
+                model="doubao-1-5-pro-32k-250115",
+            )
+
+        async def mark_invalid(self, user_id):  # noqa: ANN001, ANN202
+            return False
+
+    monkeypatch.setattr(mod, "LLMClient", _CapturingLLM)
+    agent = CopilotAgent(tool_port=_FakeTools(), credentials=_Creds())
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=object(),
+            user_id=uuid.uuid4(),
+            module_key="cleaning",
+            system_prompt="sys",
+            history=[],
+            user_message="hi",
+        )
+    ]
+    assert events[-1]["event"] == "done"
+    assert captured[0]["base_url"] == "https://ark.cn-beijing.volces.com/api/v3"
+    assert captured[0]["model"] == "doubao-1-5-pro-32k-250115"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LuArrowLeft,
   LuArrowLeftRight,
@@ -8,6 +8,7 @@ import {
   LuFileText,
   LuInfo,
   LuRefreshCw,
+  LuSparkles,
 } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -22,6 +23,8 @@ import { MetricGuideDrawer } from '../../components/rag/MetricGuideDrawer'
 import { MetricHeaderLabel, MetricTooltip } from '../../components/rag/MetricHint'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { ComparisonReportModal } from '../../components/reports/ComparisonReportModal'
+import { CopilotDrawer } from '../../components/copilot/CopilotDrawer'
+import { useCopilotConfigQuery } from '../../hooks/useCopilot'
 import {
   useAllDatasetItemsQuery,
   useAllRagEvaluationResultsQuery,
@@ -78,9 +81,12 @@ function formatDelta(delta) {
 }
 
 export default function RagEvaluationCompare() {
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [reportOpen, setReportOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [copilotOpen, setCopilotOpen] = useState(false)
+  const { data: copilotConfig } = useCopilotConfigQuery()
   const currentDatasourceId = useDatasourceStore(state => state.currentId)
   const baseId = params.get('base') || ''
   const targetId = params.get('target') || ''
@@ -416,6 +422,15 @@ export default function RagEvaluationCompare() {
             >
               生成报告
             </Button>
+            {targetId && copilotConfig?.rag_evaluation?.enabled !== false ? (
+              <Button
+                variant="primary"
+                icon={<LuSparkles className="h-4 w-4" />}
+                onClick={() => setCopilotOpen(true)}
+              >
+                AI 对比诊断
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               icon={<LuRefreshCw className="h-4 w-4" />}
@@ -785,6 +800,23 @@ export default function RagEvaluationCompare() {
       />
 
       <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      {targetId ? (
+        <CopilotDrawer
+          open={copilotOpen}
+          onClose={() => setCopilotOpen(false)}
+          scopeType="rag_run"
+          scopeId={targetId}
+          compareRunId={baseId || null}
+          title="RAG 对比诊断助手"
+          onCitationClick={cit => {
+            if (cit?.kind === 'rag_case' && cit?.id) {
+              setCopilotOpen(false)
+              navigate(`/rag-evaluations/${cit.meta?.run_id || targetId}/cases/${cit.id}`)
+            }
+          }}
+        />
+      ) : null}
     </section>
   )
 }
