@@ -265,7 +265,7 @@ export function CopilotDrawer({
               <Popconfirm
                 title="清空当前对话记录？"
                 description="仅删除当前数据源/Run 下的历史消息，不影响业务数据。"
-                confirmText="确认清空"
+                okText="确认清空"
                 onConfirm={() => clearMutation.mutateAsync()}
               >
                 <Button

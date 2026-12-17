@@ -20,8 +20,8 @@ function ModuleCard({ title, description, value, onChange }) {
         </div>
         <Switch
           checked={Boolean(value.enabled)}
-          onChange={enabled => onChange({ ...value, enabled })}
-          ariaLabel={`启用${title}`}
+          onCheckedChange={enabled => onChange({ ...value, enabled })}
+          label={`启用${title}`}
         />
       </div>
 
