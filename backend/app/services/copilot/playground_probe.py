@@ -203,7 +203,9 @@ async def execute_playground_probe(
     snap = dict(run.config_snapshot or {})
     tuning = dict(snap.get("tuning") or {})
 
-    target_id = _parse_uuid(ret_cfg.get("target_id") or snap.get("target_id"))
+    target_id = _parse_uuid(
+        getattr(run, "target_id", None) or ret_cfg.get("target_id") or snap.get("target_id")
+    )
     if run.adapter == "http_target" and target_id is None:
         return (
             CopilotToolResult(
@@ -214,16 +216,9 @@ async def execute_playground_probe(
             0,
         )
 
+    # knowledge_base 运行时不强制要求快照里写死 datasource_id；未显式指定时交由
+    # KnowledgeBaseAdapter._resolve_datasource_id 自动回落到当前用户的默认知识库数据源。
     datasource_id = _parse_uuid(ret_cfg.get("datasource_id") or snap.get("datasource_id"))
-    if run.adapter == "knowledge_base" and datasource_id is None:
-        return (
-            CopilotToolResult(
-                summary="该 knowledge_base Run 缺少 datasource_id 快照，无法执行 Playground 试跑",
-                data={"error": "missing datasource_id"},
-                is_error=True,
-            ),
-            0,
-        )
 
     parent_results = await eval_repo.results_for_item(
         session, run_id=run.id, dataset_item_id=qa_item.id

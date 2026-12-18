@@ -700,3 +700,73 @@ async def test_rag_eval_playground_probe_variants_budget_and_blackbox(monkeypatc
     )
     assert merged.rag_evaluation.allow_playground_probe is False
     assert merged.cleaning.allow_playground_probe is False
+
+
+async def test_rag_eval_playground_probe_knowledge_base_without_datasource_id(
+    monkeypatch,
+) -> None:
+    """knowledge_base Run 缺少 datasource_id 快照时应允许交由适配器回落默认数据源。"""
+    from contextlib import asynccontextmanager
+
+    from app.services.copilot import playground_probe as probe_mod
+
+    kb_run = _make_run(execution_mode="query", with_retrieval=False)
+    kb_run.adapter = "knowledge_base"
+    kb_run.retrieval_config = {"split": "test", "top_k": 5, "precision_mode": "at_k"}
+    kb_run.config_snapshot = {}
+
+    item_id = uuid.uuid4()
+    qa_item = SimpleNamespace(
+        id=item_id,
+        version_id=kb_run.dataset_version_id,
+        item_key="Q-NODS",
+        query="测试默认数据源回落？",
+    )
+
+    class _FakeSession:
+        @asynccontextmanager
+        async def begin_nested(self):  # noqa: ANN202
+            yield self
+
+    captured_payloads: list[Any] = []
+
+    async def _fake_run_playground(session, *, user, payload):  # noqa: ANN001, ANN202
+        captured_payloads.append(payload)
+        return SimpleNamespace(
+            trace_id=uuid.uuid4(),
+            execution_status="success",
+            error_message=None,
+            answer="回落默认知识库成功回答",
+            retrieved_contexts=[{"content": "默认片段"}],
+            metrics={"answer_correctness": SimpleNamespace(status="evaluated", score=0.88)},
+            symptom_tag=None,
+            auto_root_cause=None,
+            total_latency_ms=150,
+            latency_ms=120,
+        )
+
+    monkeypatch.setattr(probe_mod.qa_repo, "get_item_by_key", AsyncMock(return_value=qa_item))
+    monkeypatch.setattr(probe_mod.eval_repo, "results_for_item", AsyncMock(return_value=[]))
+    monkeypatch.setattr(probe_mod.eval_repo, "results_for_run", AsyncMock(return_value=[]))
+    monkeypatch.setattr(probe_mod.trace_repo, "get_trace", AsyncMock(return_value=None))
+    monkeypatch.setattr(probe_mod.rag_playground_service, "run_playground", _fake_run_playground)
+
+    adapter = RagEvalToolAdapter(
+        session=_FakeSession(),  # type: ignore[arg-type]
+        run=kb_run,
+        user=SimpleNamespace(id=uuid.uuid4(), role="user"),  # type: ignore[arg-type]
+        allow_playground_probe=True,
+    )
+    res = await adapter.execute(
+        "run_playground_probe",
+        {
+            "item_id_or_key": "Q-NODS",
+            "variants": [{"label": "默认回落组", "top_k": 10}],
+        },
+    )
+    assert res.is_error is False
+    assert res.probe_report is not None
+    assert len(captured_payloads) == 1
+    assert captured_payloads[0].adapter == "knowledge_base"
+    assert captured_payloads[0].datasource_id is None
+    assert res.probe_report["winner_label"] == "默认回落组"
