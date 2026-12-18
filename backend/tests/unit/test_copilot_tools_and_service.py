@@ -513,3 +513,190 @@ def test_all_api_routes_enforce_snake_case_response_model_by_alias() -> None:
         and route.response_model_by_alias
     ]
     assert violations == [], f"以下路由缺失 response_model_by_alias=False: {violations}"
+
+
+async def test_rag_eval_playground_probe_variants_budget_and_blackbox(monkeypatch) -> None:
+    from contextlib import asynccontextmanager
+
+    from app.services.copilot import playground_probe as probe_mod
+
+    ds_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    user_arg: Any = SimpleNamespace(id=uuid.uuid4(), role="user")
+
+    # 1) byo_traces 与 allow_playground_probe=False 均不暴露 run_playground_probe
+    byo_run = _make_run(execution_mode="query", with_retrieval=False)
+    byo_run.adapter = "byo_traces"
+    byo_adapter = RagEvalToolAdapter(
+        session=AsyncMock(), run=byo_run, user=user_arg, allow_playground_probe=True
+    )
+    assert "run_playground_probe" not in {s.name for s in byo_adapter.list_tools()}
+
+    kb_run = _make_run(execution_mode="query", with_retrieval=True)
+    kb_run.adapter = "knowledge_base"
+    kb_run.retrieval_config = {"datasource_id": str(ds_id), "top_k": 5}
+    disabled_adapter = RagEvalToolAdapter(
+        session=AsyncMock(), run=kb_run, user=user_arg, allow_playground_probe=False
+    )
+    assert "run_playground_probe" not in {s.name for s in disabled_adapter.list_tools()}
+    disabled_res = await disabled_adapter.execute(
+        "run_playground_probe", {"item_id_or_key": "Q-001", "variants": [{"label": "A"}]}
+    )
+    assert disabled_res.is_error is True
+
+    # 2) 灰盒 knowledge_base 试跑 2 组参数（其中 1 组异常，1 组胜出），验证 Nested Savepoint + 预算消耗
+    qa_item = SimpleNamespace(
+        id=item_id,
+        version_id=kb_run.dataset_version_id,
+        item_key="Q-001",
+        query="七天无理由退货谁出运费？",
+    )
+    parent_results = [
+        RagEvaluationResult(
+            id=uuid.uuid4(),
+            run_id=kb_run.id,
+            dataset_item_id=item_id,
+            metric_name="answer_correctness",
+            metric_version="v3",
+            status="evaluated",
+            score=0.4,
+            details={},
+        )
+    ]
+
+    class _FakeSession:
+        def __init__(self) -> None:
+            self.nested_entered = 0
+
+        @asynccontextmanager
+        async def begin_nested(self):  # noqa: ANN202
+            self.nested_entered += 1
+            yield self
+
+    fake_session = _FakeSession()
+    monkeypatch.setattr(probe_mod.qa_repo, "get_item_by_key", AsyncMock(return_value=qa_item))
+    monkeypatch.setattr(
+        probe_mod.eval_repo, "results_for_item", AsyncMock(return_value=parent_results)
+    )
+    monkeypatch.setattr(
+        probe_mod.eval_repo, "results_for_run", AsyncMock(return_value=parent_results)
+    )
+    monkeypatch.setattr(probe_mod.trace_repo, "get_trace", AsyncMock(return_value=None))
+
+    call_idx = 0
+
+    async def _fake_run_playground(session, *, user, payload):  # noqa: ANN001, ANN202
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            return SimpleNamespace(
+                trace_id=uuid.uuid4(),
+                execution_status="success",
+                error_message=None,
+                answer="新版回答：质量问题卖家承担，七天无理由买家承担。",
+                retrieved_contexts=[{"content": "c1"}],
+                metrics={
+                    "answer_correctness": SimpleNamespace(status="evaluated", score=0.9),
+                    "faithfulness": SimpleNamespace(status="evaluated", score=0.95),
+                },
+                symptom_tag=None,
+                auto_root_cause=None,
+                total_latency_ms=320,
+                latency_ms=280,
+            )
+        raise RuntimeError("模拟单组失败")
+
+    monkeypatch.setattr(probe_mod.rag_playground_service, "run_playground", _fake_run_playground)
+
+    enabled_adapter = RagEvalToolAdapter(
+        session=fake_session,  # type: ignore[arg-type]
+        run=kb_run,
+        user=user_arg,
+        allow_playground_probe=True,
+    )
+    assert "run_playground_probe" in {s.name for s in enabled_adapter.list_tools()}
+
+    res = await enabled_adapter.execute(
+        "run_playground_probe",
+        {
+            "item_id_or_key": "Q-001",
+            "variants": [
+                {"label": "方案A：top_k=10", "top_k": 10},
+                {"label": "方案B：失败组", "top_k": 20},
+            ],
+        },
+    )
+    assert res.is_error is False
+    assert res.probe_report is not None
+    assert fake_session.nested_entered == 2
+    assert res.probe_report["winner_label"] == "方案A：top_k=10"
+    assert res.probe_report["variants"][0]["deltas"]["answer_correctness"] == pytest.approx(0.5)
+    assert res.probe_report["variants"][1]["status"] == "error"
+    assert res.probe_report["probes_used"] == 2
+
+    # 第 2 次调用只剩 1 组预算，第 3 次预算耗尽报错
+    monkeypatch.setattr(
+        probe_mod.rag_playground_service,
+        "run_playground",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                trace_id=uuid.uuid4(),
+                execution_status="success",
+                error_message=None,
+                answer="ok",
+                retrieved_contexts=[],
+                metrics={"answer_correctness": SimpleNamespace(status="evaluated", score=0.7)},
+                symptom_tag=None,
+                auto_root_cause=None,
+                total_latency_ms=100,
+                latency_ms=90,
+            )
+        ),
+    )
+    res2 = await enabled_adapter.execute(
+        "run_playground_probe",
+        {
+            "item_id_or_key": "Q-001",
+            "variants": [{"label": "C1"}, {"label": "C2"}],
+        },
+    )
+    assert res2.probe_report is not None
+    assert len(res2.probe_report["variants"]) == 1
+    assert res2.probe_report["probes_used"] == 3
+
+    res3 = await enabled_adapter.execute(
+        "run_playground_probe",
+        {"item_id_or_key": "Q-001", "variants": [{"label": "D"}]},
+    )
+    assert res3.is_error is True
+
+    # 3) 黑盒 http_target 自动忽略内部检索参数并写入 boundary_note
+    bb_run = _make_run(execution_mode="query", with_retrieval=False)
+    bb_run.dataset_version_id = kb_run.dataset_version_id
+    bb_run.adapter = "http_target"
+    bb_run.retrieval_config = {"target_id": str(uuid.uuid4())}
+    bb_adapter = RagEvalToolAdapter(
+        session=fake_session,  # type: ignore[arg-type]
+        run=bb_run,
+        user=user_arg,
+        allow_playground_probe=True,
+    )
+    bb_res = await bb_adapter.execute(
+        "run_playground_probe",
+        {
+            "item_id_or_key": "Q-001",
+            "variants": [{"label": "黑盒试跑", "top_k": 8, "retrieval_mode": "vector"}],
+        },
+    )
+    assert bb_res.is_error is False
+    assert bb_res.probe_report is not None
+    assert bb_res.probe_report["epistemic_boundary"] == "blackbox_only"
+    assert bb_res.probe_report["boundary_note"]
+    assert "retrieval_mode" not in bb_res.probe_report["variants"][0]["params"]
+
+    # 4) merge_config 保留 allow_playground_probe
+    merged = merge_config(
+        {"rag_evaluation": {"allow_playground_probe": False}}, sample_limit=20, max_steps=6
+    )
+    assert merged.rag_evaluation.allow_playground_probe is False
+    assert merged.cleaning.allow_playground_probe is False

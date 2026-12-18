@@ -17,8 +17,10 @@ import { Button } from '../Button'
 import { Drawer } from '../Drawer'
 import { Popconfirm } from '../Popconfirm'
 import { Select } from '../Select'
+import { Switch } from '../Switch'
 import { Markdown } from '../common/Markdown'
 import { CopilotActionCard } from './CopilotActionCard'
+import { CopilotProbeCard } from './CopilotProbeCard'
 import { copilotKeys, useClearCopilotSession, useCopilotSessionQuery } from '../../hooks/useCopilot'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { notify } from '../../lib/toast'
@@ -125,6 +127,7 @@ export function CopilotDrawer({
   const [streamError, setStreamError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [modeOverride, setModeOverride] = useState(null)
+  const [allowProbeOverride, setAllowProbeOverride] = useState(null)
   const [sampleLimitOverride, setSampleLimitOverride] = useState(null)
   const [maxStepsOverride, setMaxStepsOverride] = useState(null)
 
@@ -136,11 +139,13 @@ export function CopilotDrawer({
   const quickPrompts = sessionData?.quick_prompts || []
   const contextSummary = sessionData?.context_summary || {}
   const effectiveMode = modeOverride ?? sessionData?.mode ?? 'readonly'
+  const effectiveAllowProbe = allowProbeOverride ?? sessionData?.allow_playground_probe ?? true
   const effectiveSampleLimit = sampleLimitOverride ?? sessionData?.sample_limit ?? 20
   const effectiveMaxSteps = maxStepsOverride ?? sessionData?.max_steps ?? 6
 
   useEffect(() => {
     setModeOverride(null)
+    setAllowProbeOverride(null)
     setSampleLimitOverride(null)
     setMaxStepsOverride(null)
     setStreamError('')
@@ -189,6 +194,7 @@ export function CopilotDrawer({
           content: text,
           ...(compareRunId ? { compare_run_id: compareRunId } : {}),
           ...(modeOverride ? { mode: modeOverride } : {}),
+          ...(allowProbeOverride !== null ? { allow_playground_probe: allowProbeOverride } : {}),
           ...(sampleLimitOverride ? { sample_limit: sampleLimitOverride } : {}),
           ...(maxStepsOverride ? { max_steps: maxStepsOverride } : {}),
         },
@@ -362,6 +368,15 @@ export function CopilotDrawer({
                 />
               </label>
             </div>
+            {scopeType === 'rag_run' ? (
+              <div className="mt-2.5 border-t border-gray-200/70 pt-2">
+                <Switch
+                  checked={Boolean(effectiveAllowProbe)}
+                  onCheckedChange={setAllowProbeOverride}
+                  label="允许对话内 Playground 实测求证（单轮最多 3 组）"
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -417,6 +432,11 @@ export function CopilotDrawer({
               >
                 <ToolTraceStrip traces={msg.tool_calls || []} />
                 <Markdown>{msg.content}</Markdown>
+                {(msg.tool_calls || [])
+                  .filter(t => t?.probe_report)
+                  .map((t, idx) => (
+                    <CopilotProbeCard key={`probe-${msg.id}-${idx}`} report={t.probe_report} />
+                  ))}
                 <CitationChips citations={msg.citations || []} onCitationClick={onCitationClick} />
                 {(msg.action_cards || []).map(card => (
                   <CopilotActionCard key={card.action_id} card={card} />
@@ -449,6 +469,11 @@ export function CopilotDrawer({
                 </p>
               )}
               <CitationChips citations={streamCitations} onCitationClick={onCitationClick} />
+              {streamTraces
+                .filter(t => t?.probe_report)
+                .map((t, idx) => (
+                  <CopilotProbeCard key={`stream-probe-${idx}`} report={t.probe_report} />
+                ))}
               {streamActionCards.map(card => (
                 <CopilotActionCard
                   key={card.action_id}

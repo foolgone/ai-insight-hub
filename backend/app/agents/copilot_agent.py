@@ -361,13 +361,15 @@ class CopilotAgent:
                             is_error=True,
                         )
                     tool_ms = int((time.perf_counter() - t_tool) * 1000)
-                    trace_entry = {
+                    trace_entry: dict[str, Any] = {
                         "name": tc.name,
                         "label": label,
                         "status": "error" if res.is_error else "ok",
                         "summary": res.summary,
                         "duration_ms": tool_ms,
                     }
+                    if res.probe_report is not None:
+                        trace_entry["probe_report"] = res.probe_report
                     tool_traces.append(trace_entry)
                     _merge_citations(citations, res.citations)
                     added_cards = _merge_action_cards(action_cards, res.action_cards)

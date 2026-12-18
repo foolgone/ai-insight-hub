@@ -29,6 +29,7 @@ class CopilotModuleConfig(BaseSchema):
 
     enabled: bool = True
     mode: CopilotMode = "readonly"
+    allow_playground_probe: bool = True
     custom_instructions: str = Field(default="", max_length=1500)
     quick_prompts: list[str] = Field(default_factory=list, max_length=8)
 
@@ -93,6 +94,7 @@ class CopilotSessionOut(BaseSchema):
     module_key: ModuleKey
     enabled: bool = True
     mode: CopilotMode = "readonly"
+    allow_playground_probe: bool = True
     sample_limit: int = 20
     max_steps: int = 6
     context_summary: dict[str, Any] = Field(default_factory=dict)
@@ -132,6 +134,7 @@ class CopilotMessageIn(BaseSchema):
     content: str = Field(min_length=1, max_length=4000)
     compare_run_id: uuid.UUID | None = None
     mode: CopilotMode | None = None
+    allow_playground_probe: bool | None = None
     sample_limit: int | None = Field(default=None, ge=5, le=50)
     max_steps: int | None = Field(default=None, ge=1, le=10)
 

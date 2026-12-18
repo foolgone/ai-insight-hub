@@ -329,3 +329,65 @@ async def test_copilot_agent_emits_action_card_events_and_done_payload(monkeypat
     assert len(events[-1]["data"]["action_cards"]) == 1
     root_span = [s for s in recorder.spans if s.span_kind == "agent"][0]
     assert root_span.attributes["copilot.action_card_count"] == 1
+
+
+async def test_copilot_agent_forwards_probe_report_on_tool_result(monkeypatch) -> None:
+    recorder = _SpanRecorder()
+    monkeypatch.setattr(core_tracing, "_DEFAULT_RECORDER", recorder)
+
+    probe_report = {
+        "item_key": "Q-001",
+        "winner_label": "方案 B",
+        "variants": [{"label": "方案 B", "scores": {"answer_correctness": 0.9}}],
+    }
+
+    class _ProbeTools(_FakeTools):
+        async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
+            self.calls.append((name, arguments))
+            return CopilotToolResult(
+                summary="已完成 1 组 Playground 实测",
+                data={"probe_report": probe_report},
+                probe_report=probe_report,
+            )
+
+    llm = _FakeLLM(
+        [
+            LLMResponse(
+                content="",
+                usage=LLMUsage(10, 5),
+                model="deepseek-chat",
+                latency_ms=10,
+                tool_calls=(
+                    LLMToolCall(
+                        id="c1", name="run_playground_probe", arguments='{"item_id_or_key":"Q-001"}'
+                    ),
+                ),
+            ),
+            LLMResponse(
+                content="实测对比表明方案 B 更优。",
+                usage=LLMUsage(20, 8),
+                model="deepseek-chat",
+                latency_ms=12,
+                tool_calls=(),
+            ),
+        ]
+    )
+    agent = CopilotAgent(tool_port=_ProbeTools(), llm=llm)  # type: ignore[arg-type]
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="rag_evaluation",
+            system_prompt="评测助手",
+            history=[],
+            user_message="试跑一组参数看看效果",
+        )
+    ]
+
+    tool_res_events = [e for e in events if e["event"] == "tool_result"]
+    assert len(tool_res_events) == 1
+    assert tool_res_events[0]["data"]["probe_report"] == probe_report
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["tool_calls"][0]["probe_report"] == probe_report

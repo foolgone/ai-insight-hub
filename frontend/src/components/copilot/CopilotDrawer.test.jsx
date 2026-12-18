@@ -302,4 +302,92 @@ describe('CopilotDrawer', () => {
     renderDrawer()
     expect(screen.getByText('登记知识缺口 · Q-001')).toBeInTheDocument()
   })
+
+  it('支持关闭对话内 Playground 实测并渲染流式与持久化 probe_report 对比卡片', async () => {
+    const probeReport = {
+      item_key: 'Q-002',
+      query: '运费谁承担？',
+      epistemic_boundary: 'graybox_full',
+      winner_label: '方案A',
+      probes_used: 1,
+      probes_budget: 3,
+      baseline: { scores: { answer_correctness: 0.3 } },
+      variants: [
+        {
+          label: '方案A',
+          params: { top_k: 10 },
+          status: 'ok',
+          scores: { answer_correctness: 0.9 },
+          deltas: { answer_correctness: 0.6 },
+          latency_ms: 210,
+        },
+      ],
+    }
+
+    streamCopilotMessage.mockImplementationOnce(async (_st, _sid, _payload, { onEvent }) => {
+      onEvent({
+        event: 'tool_result',
+        data: {
+          name: 'run_playground_probe',
+          label: 'Playground 实测调参对比',
+          status: 'ok',
+          summary: '完成实测',
+          duration_ms: 210,
+          probe_report: probeReport,
+        },
+      })
+      onEvent({
+        event: 'done',
+        data: {
+          content: '实测验证方案A有效。',
+          tool_calls: [{ name: 'run_playground_probe', probe_report: probeReport }],
+        },
+      })
+    })
+
+    const user = userEvent.setup()
+    renderDrawer()
+
+    await user.click(screen.getByRole('button', { name: '微调' }))
+    await user.click(
+      screen.getByRole('switch', { name: '允许对话内 Playground 实测求证（单轮最多 3 组）' })
+    )
+
+    const textarea = screen.getByPlaceholderText(/追问系统优化方案/)
+    await user.type(textarea, '先试跑看看{Enter}')
+
+    await waitFor(() => {
+      expect(streamCopilotMessage).toHaveBeenCalledWith(
+        'rag_run',
+        'run-1',
+        expect.objectContaining({ allow_playground_probe: false, content: '先试跑看看' }),
+        expect.any(Object)
+      )
+    })
+
+    sessionMock = {
+      ...sessionMock,
+      messages: [
+        {
+          id: 'm-probe',
+          role: 'assistant',
+          content: '实测验证方案A有效。',
+          tool_calls: [
+            {
+              name: 'run_playground_probe',
+              label: 'Playground 实测调参对比',
+              status: 'ok',
+              summary: '完成实测',
+              duration_ms: 210,
+              probe_report: probeReport,
+            },
+          ],
+          citations: [],
+          action_cards: [],
+        },
+      ],
+    }
+    renderDrawer()
+    expect(screen.getByText('Playground 实测对比 · Q-002')).toBeInTheDocument()
+  })
 })

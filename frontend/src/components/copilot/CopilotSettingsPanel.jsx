@@ -10,7 +10,7 @@ const MODE_OPTIONS = [
   { value: 'hitl_draft', label: '允许确认动作卡片（人工确认后执行）' },
 ]
 
-function ModuleCard({ title, description, value = {}, onChange }) {
+function ModuleCard({ title, description, value = {}, onChange, showProbeToggle = false }) {
   return (
     <div className="space-y-4 rounded-lg border border-gray-200 p-4">
       <div className="flex items-start justify-between gap-4">
@@ -35,6 +35,17 @@ function ModuleCard({ title, description, value = {}, onChange }) {
             onChange={mode => onChange({ ...value, mode })}
           />
         </div>
+        {showProbeToggle ? (
+          <div className="flex items-end pb-1">
+            <Switch
+              checked={Boolean(value.allow_playground_probe ?? true)}
+              onCheckedChange={allow_playground_probe =>
+                onChange({ ...value, allow_playground_probe })
+              }
+              label="允许对话内 Playground 实测求证（单轮最多 3 组）"
+            />
+          </div>
+        ) : null}
       </div>
 
       <div>
@@ -111,6 +122,7 @@ export function CopilotSettingsPanel() {
         description="挂载于「RAG 评测详情 / 对比页」，按 Run 独立保存历史，直接输出瓶颈定性与优化方案。"
         value={form.rag_evaluation || {}}
         onChange={rag_evaluation => setForm(prev => ({ ...prev, rag_evaluation }))}
+        showProbeToggle
       />
 
       <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2">

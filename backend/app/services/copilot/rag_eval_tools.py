@@ -8,14 +8,18 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PaginationParams
-from app.models.qa_dataset import QaDatasetItem
-from app.models.rag_evaluation import RagEvaluationResult, RagEvaluationRun
+from app.models import QaDatasetItem, RagEvaluationResult, RagEvaluationRun, User
 from app.ports.copilot import CopilotToolPort, CopilotToolResult, CopilotToolSpec
 from app.repositories import knowledge_gaps as gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as eval_repo
 from app.repositories import rag_trace as trace_repo
 from app.schemas.rag_evaluation import PromptTemplate, RetrievalMode, SynthesisMode
+from app.services.copilot.playground_probe import (
+    MAX_PROBES_PER_TURN,
+    SUPPORTED_PROBE_ADAPTERS,
+    execute_playground_probe,
+)
 from app.services.rag_evaluation_service import TERMINAL_RUN_STATUSES, select_badcase_item_ids
 
 RETRIEVAL_METRICS = frozenset(
@@ -111,15 +115,20 @@ class RagEvalToolAdapter(CopilotToolPort):
         compare_run: RagEvaluationRun | None = None,
         sample_limit: int = 20,
         enable_hitl_actions: bool = False,
+        user: User | None = None,
+        allow_playground_probe: bool = True,
     ) -> None:
         self._session = session
         self._run = run
         self._compare_run = compare_run
         self._sample_limit = max(5, min(50, sample_limit))
         self._enable_hitl_actions = enable_hitl_actions
+        self._user = user
+        self._allow_playground_probe = allow_playground_probe
+        self._probe_runs_used = 0
 
     def list_tools(self) -> tuple[CopilotToolSpec, ...]:
-        readonly_tools = (
+        readonly_list: list[CopilotToolSpec] = [
             CopilotToolSpec(
                 name="get_run_summary",
                 label="获取评测汇总与结论边界",
@@ -181,7 +190,65 @@ class RagEvalToolAdapter(CopilotToolPort):
                 description="汇总当前 Run 的人工复核根因分布、Judge 校准偏差及关联数据源未关闭的知识缺口。",
                 parameters={"type": "object", "properties": {}},
             ),
-        )
+        ]
+        if (
+            self._allow_playground_probe
+            and self._user is not None
+            and self._run.adapter in SUPPORTED_PROBE_ADAPTERS
+        ):
+            readonly_list.append(
+                CopilotToolSpec(
+                    name="run_playground_probe",
+                    label="Playground 实测调参对比",
+                    description=(
+                        "挑选 1 道代表性 Badcase，在相同数据集金标下试跑 1–3 组参数组合（如 top_k / "
+                        "temperature / prompt_template / system_prompt / retrieval_mode），"
+                        "返回真实分数涨跌、新旧回答对比与推荐赢家（单轮最多 3 组）。"
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {
+                            "item_id_or_key": {
+                                "type": "string",
+                                "description": "代表性 Badcase 的 UUID 或 item_key（如 Q001）",
+                            },
+                            "variants": {
+                                "type": "array",
+                                "description": "1–3 组对比参数方案",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string",
+                                            "description": "方案标签，如 方案A: top_k=10",
+                                        },
+                                        "top_k": {"type": "integer"},
+                                        "retrieval_mode": {
+                                            "type": "string",
+                                            "enum": ["hybrid", "vector", "keyword"],
+                                        },
+                                        "hybrid_alpha": {"type": "number"},
+                                        "score_threshold": {"type": "number"},
+                                        "synthesis_mode": {
+                                            "type": "string",
+                                            "enum": ["extractive", "llm"],
+                                        },
+                                        "temperature": {"type": "number"},
+                                        "prompt_template": {
+                                            "type": "string",
+                                            "enum": ["strict_grounded", "concise_cs", "custom"],
+                                        },
+                                        "system_prompt": {"type": "string"},
+                                    },
+                                    "required": ["label"],
+                                },
+                            },
+                        },
+                        "required": ["item_id_or_key", "variants"],
+                    },
+                )
+            )
+        readonly_tools = tuple(readonly_list)
         if not self._enable_hitl_actions:
             return readonly_tools
         hitl_tools = (
@@ -288,6 +355,24 @@ class RagEvalToolAdapter(CopilotToolPort):
             return await self._compare_runs(arguments)
         if name == "get_calibration_and_gaps":
             return await self._calibration_and_gaps()
+        if name == "run_playground_probe":
+            if not self._allow_playground_probe or self._user is None:
+                return CopilotToolResult(
+                    summary="当前会话未启用对话内 Playground 实测功能",
+                    data={"error": "playground probe disabled"},
+                    is_error=True,
+                )
+            remaining = MAX_PROBES_PER_TURN - self._probe_runs_used
+            res, consumed = await execute_playground_probe(
+                self._session,
+                user=self._user,
+                run=self._run,
+                args=arguments,
+                remaining_budget=remaining,
+                detect_boundary_fn=_detect_epistemic_boundary,
+            )
+            self._probe_runs_used += consumed
+            return res
         if name.startswith("propose_"):
             if not self._enable_hitl_actions:
                 return CopilotToolResult(
