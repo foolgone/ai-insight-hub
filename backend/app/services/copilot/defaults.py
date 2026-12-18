@@ -19,6 +19,7 @@ DEFAULT_CLEANING_PROMPTS: list[str] = [
 
 DEFAULT_RAG_EVAL_PROMPTS: list[str] = [
     "直接给出本次评测的 Top 3 系统优化方案",
+    "选 1 道典型 Badcase 试跑多组参数验证改法",
     "拆分检索层与生成层问题，各自该怎么改？",
     "对比基线，这次改动哪些提升了、哪些退化了？",
     "专项排查拒答异常与越界回答",
@@ -30,12 +31,14 @@ def default_config() -> CopilotConfigOut:
         cleaning=CopilotModuleConfig(
             enabled=True,
             mode="readonly",
+            allow_playground_probe=False,
             custom_instructions="",
             quick_prompts=list(DEFAULT_CLEANING_PROMPTS),
         ),
         rag_evaluation=CopilotModuleConfig(
             enabled=True,
             mode="readonly",
+            allow_playground_probe=True,
             custom_instructions="",
             quick_prompts=list(DEFAULT_RAG_EVAL_PROMPTS),
         ),
@@ -70,6 +73,9 @@ def merge_config(
         return CopilotModuleConfig(
             enabled=bool(override.get("enabled", default_mod.enabled)),
             mode=mode,
+            allow_playground_probe=bool(
+                override.get("allow_playground_probe", default_mod.allow_playground_probe)
+            ),
             custom_instructions=str(override.get("custom_instructions") or "")[:1500],
             quick_prompts=resolved_prompts,
         )
@@ -116,6 +122,7 @@ def build_rag_eval_system_prompt(
     run_id: str,
     epistemic_boundary: str,
     mode: CopilotMode = "readonly",
+    allow_playground_probe: bool = True,
 ) -> str:
     boundary_rule = (
         "当前 Run 为【黑盒模式】（无检索上下文）：严禁臆测“漏召回 / Top-K 排序截断 / 知识切片太碎”等检索层内部原因；"
@@ -127,10 +134,18 @@ def build_rag_eval_system_prompt(
             "「知识缺口 / 漏召回 / 排序偏低 / 噪声干扰 / 生成幻觉 / 拒答异常」。"
         )
     )
+    probe_rule = (
+        "\n4. 【Playground 实测求证】当工具列表中存在 `run_playground_probe` 时，可在提出关键参数或"
+        "提示词改法后，挑选 1 道代表性 Badcase 直接试跑 2–3 组参数组合（每轮最多 3 组），用真实分数涨跌"
+        "与新旧回答对比佐证结论，避免纯纸面猜测。"
+        if allow_playground_probe
+        else ""
+    )
     hitl_rule = (
-        "\n4. 当前为【动作确认模式（hitl_draft）】：当得出明确优化方案或用户要求落地动作"
+        "\n5. 当前为【动作确认模式（hitl_draft）】：当得出明确优化方案或用户要求落地动作"
         "（重跑 Badcase、补充拒答/边界考题草稿、登记知识缺口）时，调用对应 `propose_*` 工具生成"
-        "确认动作卡片（仅生成草案，不直接写库/入队），并提醒用户可在卡片内微调参数后点击「确认执行」。"
+        "确认动作卡片（若刚做过 `run_playground_probe` 验证出最优参数，可直接预填进 `propose_rerun_badcases`），"
+        "仅生成草案不直接写库/入队，并提醒用户核对参数后点击「确认执行」。"
         if mode == "hitl_draft"
         else ""
     )
@@ -146,7 +161,7 @@ def build_rag_eval_system_prompt(
         "   - **按优先级排序的优化方案（P0 → P2）**：具体写清「改哪里 + 怎么改 + 预计覆盖几道错题」"
         "（如补充哪条口径、调整 top_k/阈值、或给出 System Prompt 改写片段）；\n"
         "   - **可核验样本证据**：列出关键 Case 编号（如 `[Q-001]`）供用户点击跳转 Case 详情或 Playground 试跑验证。"
-        f"{hitl_rule}"
+        f"{probe_rule}{hitl_rule}"
     )
 
 

@@ -19,6 +19,7 @@ const SAMPLE_CONFIG = {
   rag_evaluation: {
     enabled: true,
     mode: 'readonly',
+    allow_playground_probe: true,
     custom_instructions: '直接给 Top 3 优化建议',
     quick_prompts: ['给出优化方案'],
   },
@@ -56,6 +57,9 @@ describe('CopilotSettingsPanel', () => {
     // 修改 RAG 评测助手权限档位
     await user.click(screen.getByRole('combobox', { name: 'RAG 评测调优助手权限档位' }))
     await user.click(screen.getByRole('option', { name: '允许确认动作卡片（人工确认后执行）' }))
+    await user.click(
+      screen.getByRole('switch', { name: '允许对话内 Playground 实测求证（单轮最多 3 组）' })
+    )
 
     // 修改业务补充指令与快捷提问
     const instructionAreas = screen.getAllByPlaceholderText(/电商售后知识库/)
@@ -83,6 +87,7 @@ describe('CopilotSettingsPanel', () => {
       rag_evaluation: {
         enabled: true,
         mode: 'hitl_draft',
+        allow_playground_probe: false,
         custom_instructions: '直接给 Top 3 优化建议',
         quick_prompts: ['第一条提问', '第二条提问'],
       },

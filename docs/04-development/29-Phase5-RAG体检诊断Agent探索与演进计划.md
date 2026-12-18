@@ -1,6 +1,6 @@
 # 29 · Phase 5：可配置交互式平台 Copilot 探索与演进计划
 
-> **状态**：Phase 5A 已上线 + Phase 5B 已实现（技术栈：**方案 A — 全自研薄 ReAct 循环 + HITL 确认动作卡片**）  
+> **状态**：Phase 5A / 5B 已上线，Phase 5C 已实现（技术栈：**方案 A — 全自研薄 ReAct 循环 + HITL 确认动作卡片 + 对话内 Playground 实测求证**）  
 > **日期**：2026-12-17  
 > **关联**：[`13-ADR-001-移除LangChain与LangGraph.md`](./13-ADR-001-移除LangChain与LangGraph.md)、[`24-Phase3A-Agent监控与链路追踪底座方案.md`](./24-Phase3A-Agent监控与链路追踪底座方案.md)、[`25-Phase3B-RAG评测飞轮闭环方案.md`](./25-Phase3B-RAG评测飞轮闭环方案.md)、[`26-Phase4-第三方RAG知识库体检与优化框架方案.md`](./26-Phase4-第三方RAG知识库体检与优化框架方案.md)、[`AGENTS.md`](../../AGENTS.md)  
 > **背景**：Phase 1–4 已建成「QA 考题集 → 通用外部接入（黑盒/灰盒 HTTP + BYO-Traces + 第三方 OpenAI 兼容 BYOK）→ 自适应指标与诊断 → Playground 单题重跑与纵向回归 → Observability 链路追踪」的完整底座。本文基于产品边界拍板、业界标杆调研及技术栈重估，沉淀面向 **数据清洗 + RAG 评测** 的可配置交互式 Copilot 演进方案。

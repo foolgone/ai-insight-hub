@@ -110,6 +110,7 @@ class CopilotService:
         scope_id: uuid.UUID,
         compare_run_id: uuid.UUID | None = None,
         mode: CopilotMode = "readonly",
+        allow_playground_probe: bool = True,
     ) -> tuple[dict[str, Any], str, str]:
         """校验归属并返回 (context_summary, system_prompt, session_title)。"""
         if scope_type == "cleaning_datasource":
@@ -145,6 +146,7 @@ class CopilotService:
             run_id=str(run.id),
             epistemic_boundary=boundary,
             mode=mode,
+            allow_playground_probe=allow_playground_probe,
         )
         return ctx, prompt, f"RAG 评测 · {run.dataset_name}"
 
@@ -179,6 +181,7 @@ class CopilotService:
             module_key=mod_key,
             enabled=mod_cfg.enabled,
             mode=mod_cfg.mode,
+            allow_playground_probe=mod_cfg.allow_playground_probe,
             sample_limit=cfg.sample_limit,
             max_steps=cfg.max_steps,
             context_summary=ctx_summary,
@@ -219,6 +222,11 @@ class CopilotService:
         max_steps = payload.max_steps or cfg.max_steps
         effective_mode: CopilotMode = payload.mode or mod_cfg.mode
         enable_hitl_actions = effective_mode == "hitl_draft"
+        effective_allow_probe = (
+            payload.allow_playground_probe
+            if payload.allow_playground_probe is not None
+            else mod_cfg.allow_playground_probe
+        )
 
         ctx_summary, system_prompt, title = await self._resolve_scope(
             session,
@@ -227,6 +235,7 @@ class CopilotService:
             scope_id=scope_id,
             compare_run_id=payload.compare_run_id,
             mode=effective_mode,
+            allow_playground_probe=effective_allow_probe,
         )
         sess_row = await copilot_repo.get_or_create_session(
             session,
@@ -283,12 +292,15 @@ class CopilotService:
                         if compare_run_id
                         else None
                     )
+                    stream_user = await stream_db.get(User, user_id)
                     tool_port = RagEvalToolAdapter(
                         session=stream_db,
                         run=run,
                         compare_run=compare_run,
                         sample_limit=sample_limit,
                         enable_hitl_actions=enable_hitl_actions,
+                        user=stream_user,
+                        allow_playground_probe=effective_allow_probe,
                     )
 
                 agent = CopilotAgent(tool_port=tool_port, credentials=credential_service)
