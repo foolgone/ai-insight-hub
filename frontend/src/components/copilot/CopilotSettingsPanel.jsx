@@ -10,7 +10,7 @@ const MODE_OPTIONS = [
   { value: 'hitl_draft', label: '允许确认动作卡片（人工确认后执行）' },
 ]
 
-function ModuleCard({ title, description, value, onChange }) {
+function ModuleCard({ title, description, value = {}, onChange }) {
   return (
     <div className="space-y-4 rounded-lg border border-gray-200 p-4">
       <div className="flex items-start justify-between gap-4">
@@ -102,14 +102,14 @@ export function CopilotSettingsPanel() {
       <ModuleCard
         title="数据清洗助手"
         description="挂载于「数据清洗」页面，按数据源独立保存对话历史，只读查询分布、异常与抽样样本。"
-        value={form.cleaning}
+        value={form.cleaning || {}}
         onChange={cleaning => setForm(prev => ({ ...prev, cleaning }))}
       />
 
       <ModuleCard
         title="RAG 评测调优助手"
         description="挂载于「RAG 评测详情 / 对比页」，按 Run 独立保存历史，直接输出瓶颈定性与优化方案。"
-        value={form.rag_evaluation}
+        value={form.rag_evaluation || {}}
         onChange={rag_evaluation => setForm(prev => ({ ...prev, rag_evaluation }))}
       />
 
