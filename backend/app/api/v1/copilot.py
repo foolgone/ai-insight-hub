@@ -28,7 +28,12 @@ READ_ROLES = ("admin", "user", "viewer")
 WRITE_ROLES = ("admin", "user")
 
 
-@router.get("/config", response_model=CopilotConfigOut, summary="获取当前用户的 AI 助手配置")
+@router.get(
+    "/config",
+    response_model=CopilotConfigOut,
+    response_model_by_alias=False,
+    summary="获取当前用户的 AI 助手配置",
+)
 async def get_copilot_config(
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
@@ -36,7 +41,12 @@ async def get_copilot_config(
     return await copilot_service.get_config(session, user)
 
 
-@router.put("/config", response_model=CopilotConfigOut, summary="更新当前用户的 AI 助手配置")
+@router.put(
+    "/config",
+    response_model=CopilotConfigOut,
+    response_model_by_alias=False,
+    summary="更新当前用户的 AI 助手配置",
+)
 async def update_copilot_config(
     payload: CopilotConfigIn,
     user: User = Depends(require_roles(*WRITE_ROLES)),
@@ -48,6 +58,7 @@ async def update_copilot_config(
 @router.get(
     "/sessions/{scope_type}/{scope_id}",
     response_model=CopilotSessionOut,
+    response_model_by_alias=False,
     summary="查询绑定业务对象的独立 Copilot 对话历史与上下文摘要",
 )
 async def get_copilot_session(
@@ -114,6 +125,7 @@ async def stream_copilot_message(
 @router.post(
     "/actions/{action_id}/confirm",
     response_model=CopilotActionCardOut,
+    response_model_by_alias=False,
     summary="确认并执行 HITL 动作卡片（支持提交前微调参数）",
 )
 async def confirm_copilot_action(
@@ -144,6 +156,7 @@ async def confirm_copilot_action(
 @router.post(
     "/actions/{action_id}/cancel",
     response_model=CopilotActionCardOut,
+    response_model_by_alias=False,
     summary="取消待确认的 HITL 动作卡片",
 )
 async def cancel_copilot_action(

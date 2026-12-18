@@ -497,3 +497,19 @@ async def test_action_executor_all_five_actions_and_service_confirm_cancel(monke
     )
     assert cancelled["status"] == "cancelled"
     assert update_cards_mock.await_count == 1
+
+
+def test_all_api_routes_enforce_snake_case_response_model_by_alias() -> None:
+    """回归防线：所有带 response_model 的 FastAPI 路由必须显式设置 response_model_by_alias=False。"""
+    from fastapi.routing import APIRoute
+
+    from app.main import app
+
+    violations = [
+        f"{sorted(route.methods or [])} {route.path}"
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and route.response_model is not None
+        and route.response_model_by_alias
+    ]
+    assert violations == [], f"以下路由缺失 response_model_by_alias=False: {violations}"
