@@ -99,10 +99,11 @@ def build_cleaning_system_prompt(
     *, datasource_name: str, datasource_id: str, mode: CopilotMode = "readonly"
 ) -> str:
     hitl_rule = (
-        "5. 当前为【动作确认模式（hitl_draft）】：当分析完质量并发现明确的批量复核或考题提炼机会，"
-        "或用户要求执行修改/提炼时，调用 `propose_batch_review_cleaned_data` 或 "
-        "`propose_extract_qa_draft_items` 生成确认动作卡片；生成卡片后须明确提醒用户："
-        "「尚未修改数据库，请核对上方确认卡片参数并点击『确认执行』后生效」。"
+        "5. 当前为【动作确认模式（hitl_draft）】：只读查询请尽量精简（通常 2–3 步内完成），务必预留步数调用动作工具；"
+        "当分析完质量并发现明确的批量复核或考题提炼机会，或用户要求执行修改/提炼时，调用 "
+        "`propose_batch_review_cleaned_data` 或 `propose_extract_qa_draft_items` 生成确认动作卡片。"
+        "严格诚实约束：只有在实际调用 `propose_*` 且工具返回成功生成确认卡片后，才允许说明已生成卡片并提醒用户："
+        "「尚未修改数据库，请核对下方确认卡片参数并点击『确认执行』后生效」；若未调用或调用失败，严禁编造卡片已存在。"
         if mode == "hitl_draft"
         else "5. 当前为【仅只读分析模式（readonly）】：严禁声称已经修改数据库或发起写操作。"
     )
@@ -145,10 +146,11 @@ def build_rag_eval_system_prompt(
         else ""
     )
     hitl_rule = (
-        "\n5. 当前为【动作确认模式（hitl_draft）】：当得出明确优化方案或用户要求落地动作"
-        "（重跑 Badcase、补充拒答/边界考题草稿、登记知识缺口）时，调用对应 `propose_*` 工具生成"
-        "确认动作卡片（若刚做过 `run_playground_probe` 验证出最优参数，可直接预填进 `propose_rerun_badcases`），"
-        "仅生成草案不直接写库/入队，并提醒用户核对参数后点击「确认执行」。"
+        "\n5. 当前为【动作确认模式（hitl_draft）】：只读查询请尽量精简（通常 2–3 步内完成），务必预留步数调用动作工具；"
+        "当得出明确优化方案或用户要求落地动作（重跑 Badcase、补充拒答/边界考题草稿、登记知识缺口）时，"
+        "调用对应 `propose_*` 工具生成确认动作卡片（若刚做过 `run_playground_probe` 验证出最优参数，"
+        "可直接预填进 `propose_rerun_badcases`）。严格诚实约束：只有在实际调用 `propose_*` 且工具返回"
+        "成功生成确认卡片后，才允许说明已生成卡片并提醒用户核对下方卡片参数后点击「确认执行」；若未调用或调用失败，严禁编造卡片已存在。"
         if mode == "hitl_draft"
         else ""
     )

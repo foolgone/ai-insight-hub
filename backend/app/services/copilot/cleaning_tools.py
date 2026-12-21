@@ -90,6 +90,15 @@ class CleaningToolAdapter(CopilotToolPort):
                             "enum": ["pending", "approved", "discarded"],
                             "description": "人工审核状态",
                         },
+                        "triage_zone": {
+                            "type": "string",
+                            "enum": ["green", "gray", "red"],
+                            "description": "三区分流筛选（green 高质量 / gray 待复核 / red 异常低分）",
+                        },
+                        "has_issues": {
+                            "type": "boolean",
+                            "description": "是否仅查询含问题标签（true）或无问题（false）记录",
+                        },
                         "keyword": {"type": "string", "description": "消息关键词"},
                         "limit": {"type": "integer", "description": "返回条数上限"},
                     },
@@ -288,10 +297,14 @@ class CleaningToolAdapter(CopilotToolPort):
 
     async def _sample_records(self, args: dict[str, Any]) -> CopilotToolResult:
         req_limit = args.get("limit")
+        default_limit = min(20, self._sample_limit)
         limit = min(
-            int(req_limit) if isinstance(req_limit, int) and req_limit > 0 else 10,
+            int(req_limit) if isinstance(req_limit, int) and req_limit > 0 else default_limit,
             self._sample_limit,
         )
+        raw_zone = str(args.get("triage_zone") or "").strip() or None
+        triage_zone = raw_zone if raw_zone in ("green", "gray", "red") else None
+        has_issues = args.get("has_issues") if isinstance(args.get("has_issues"), bool) else None
         params = PaginationParams(page=1, limit=limit, sort="quality_score")
         rows, pagination = await cleaned_repo.list_for_datasource(
             self._session,
@@ -299,8 +312,10 @@ class CleaningToolAdapter(CopilotToolPort):
             params=params,
             quality_score_min=args.get("min_score"),
             quality_score_max=args.get("max_score"),
+            has_issues=has_issues,
             issue=args.get("issue") or None,
             search=args.get("keyword") or None,
+            triage_zone=triage_zone,
             review_status=args.get("review_status") or None,
         )
         items = [
