@@ -297,3 +297,147 @@ async def test_chat_sends_tools_and_parses_tool_calls() -> None:
     assert resp.tool_calls[0].id == "call_1"
     assert resp.tool_calls[0].name == "get_run_summary"
     assert resp.tool_calls[0].arguments == '{"limit": 10}'
+
+
+async def test_stream_chat_yields_text_deltas_and_usage() -> None:
+    sse = (
+        "".join(
+            f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
+            for obj in [
+                {"model": "deepseek-chat", "choices": [{"delta": {"content": "方案"}}]},
+                {"model": "deepseek-chat", "choices": [{"delta": {"content": "一："}}]},
+                {"model": "deepseek-chat", "choices": [{"delta": {"content": "调大 top_k"}}]},
+                {
+                    "model": "deepseek-chat",
+                    "choices": [],
+                    "usage": {"prompt_tokens": 15, "completion_tokens": 7},
+                },
+            ]
+        )
+        + "data: [DONE]\n\n"
+    )
+    async with _client(lambda request: httpx.Response(200, content=sse.encode())) as llm:
+        events = [ev async for ev in llm.stream_chat([{"role": "user", "content": "hi"}])]
+
+    deltas = [ev.text for ev in events if ev.kind == "delta"]
+    assert deltas == ["方案", "一：", "调大 top_k"]
+    assert events[-1].kind == "done"
+    assert events[-1].response is not None
+    assert events[-1].response.content == "方案一：调大 top_k"
+    assert events[-1].response.model == "deepseek-chat"
+    assert events[-1].response.usage.input_tokens == 15
+    assert events[-1].response.usage.output_tokens == 7
+    assert events[-1].response.tool_calls == ()
+
+
+async def test_stream_chat_accumulates_incremental_tool_calls() -> None:
+    captured: dict = {}
+    chunks = [
+        {
+            "model": "qwen-plus",
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "c1",
+                                "function": {"name": "get_run_", "arguments": '{"lim'},
+                            }
+                        ]
+                    }
+                }
+            ],
+        },
+        {
+            "model": "qwen-plus",
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "function": {"name": "summary", "arguments": 'it":5}'},
+                            }
+                        ]
+                    }
+                }
+            ],
+        },
+        {
+            "model": "qwen-plus",
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 1,
+                                "id": "c2",
+                                "function": {"name": "list_cases", "arguments": "{}"},
+                            }
+                        ]
+                    }
+                }
+            ],
+        },
+        {
+            "model": "qwen-plus",
+            "choices": [],
+            "usage": {"prompt_tokens": 20, "completion_tokens": 9},
+        },
+    ]
+    sse = "".join(f"data: {json.dumps(obj)}\n\n" for obj in chunks) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, content=sse.encode())
+
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "get_run_summary",
+                "description": "获取汇总",
+                "parameters": {"type": "object", "properties": {}},
+            },
+        }
+    ]
+    async with _client(handler) as llm:
+        events = [
+            ev async for ev in llm.stream_chat([{"role": "user", "content": "总结"}], tools=tools)
+        ]
+
+    assert captured["stream"] is True
+    assert captured["tools"] == tools
+    assert captured["stream_options"] == {"include_usage": True}
+    assert len(events) == 1
+    assert events[0].kind == "done"
+    resp = events[0].response
+    assert resp is not None
+    assert len(resp.tool_calls) == 2
+    assert resp.tool_calls[0].id == "c1"
+    assert resp.tool_calls[0].name == "get_run_summary"
+    assert resp.tool_calls[0].arguments == '{"limit":5}'
+    assert resp.tool_calls[1].id == "c2"
+    assert resp.tool_calls[1].name == "list_cases"
+    assert resp.tool_calls[1].arguments == "{}"
+    assert resp.usage.input_tokens == 20
+    assert resp.usage.output_tokens == 9
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (400, LLMValidationError),
+        (429, LLMRateLimitError),
+    ],
+)
+async def test_stream_chat_error_status_maps_to_error(
+    status: int, expected: type[Exception]
+) -> None:
+    async with _client(
+        lambda request: httpx.Response(status, json={"error": {"message": "bad request"}})
+    ) as llm:
+        with pytest.raises(expected):
+            async for _ in llm.stream_chat([{"role": "user", "content": "hi"}]):
+                pass

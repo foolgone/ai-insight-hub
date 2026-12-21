@@ -19,7 +19,7 @@ import json
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from loguru import logger
@@ -140,6 +140,15 @@ class LLMResponse:
     latency_ms: float
     raw: dict[str, Any] = field(default_factory=dict)
     tool_calls: tuple[LLMToolCall, ...] = ()
+
+
+@dataclass(frozen=True)
+class LLMStreamEvent:
+    """一次流式调用产出的增量事件（文本 delta 或末帧汇总 LLMResponse）。"""
+
+    kind: Literal["delta", "done"]
+    text: str = ""
+    response: LLMResponse | None = None
 
 
 _CONTEXT_LENGTH_HINTS = ("context length", "context_length", "maximum context", "too long")
@@ -358,6 +367,118 @@ class LLMClient:
             raise LLMTimeoutError(f"LLM 流式调用超时（{self._timeout}s）") from exc
         except httpx.TransportError as exc:
             raise LLMConnectionError(f"LLM 流式连接失败：{exc}") from exc
+
+    async def stream_chat(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        tool_choice: str | Mapping[str, Any] | None = None,
+    ) -> AsyncIterator[LLMStreamEvent]:
+        """SSE 流式调用，同时支持实时文本 delta、增量 tool_calls 与末帧 usage。"""
+        headers = self._headers()
+        payload = self._build_payload(
+            messages,
+            model=model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            response_format=None,
+            stream=True,
+            tools=tools,
+            tool_choice=tool_choice,
+        )
+        payload["stream_options"] = {"include_usage": True}
+
+        started = time.perf_counter()
+        content_parts: list[str] = []
+        tool_buffers: dict[int, dict[str, str]] = {}
+        usage = LLMUsage()
+        used_model = str(payload["model"])
+
+        try:
+            async with self._client().stream(
+                "POST", "/chat/completions", json=payload, headers=headers
+            ) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", "replace")
+                    self._raise_for_status(response.status_code, body)
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data_raw = line[5:].strip()
+                    if data_raw == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data_raw)
+                    except ValueError:
+                        continue
+                    if not isinstance(chunk, Mapping):
+                        continue
+                    if chunk.get("model"):
+                        used_model = str(chunk["model"])
+                    raw_usage = chunk.get("usage")
+                    if isinstance(raw_usage, Mapping):
+                        usage = LLMUsage.from_api(raw_usage)
+                    choices = chunk.get("choices") or []
+                    if not choices or not isinstance(choices[0], Mapping):
+                        continue
+                    delta = choices[0].get("delta")
+                    if not isinstance(delta, Mapping):
+                        continue
+                    content_delta = delta.get("content")
+                    if isinstance(content_delta, str) and content_delta:
+                        content_parts.append(content_delta)
+                        yield LLMStreamEvent(kind="delta", text=content_delta)
+                    raw_tcs = delta.get("tool_calls")
+                    if isinstance(raw_tcs, list):
+                        for tc in raw_tcs:
+                            if not isinstance(tc, Mapping):
+                                continue
+                            raw_idx = tc.get("index")
+                            idx = raw_idx if isinstance(raw_idx, int) else len(tool_buffers)
+                            buf = tool_buffers.setdefault(
+                                idx, {"id": "", "name": "", "arguments": ""}
+                            )
+                            if tc.get("id"):
+                                buf["id"] = str(tc["id"])
+                            raw_fn = tc.get("function")
+                            if isinstance(raw_fn, Mapping):
+                                if raw_fn.get("name"):
+                                    buf["name"] += str(raw_fn["name"])
+                                if raw_fn.get("arguments"):
+                                    buf["arguments"] += str(raw_fn["arguments"])
+        except httpx.TimeoutException as exc:
+            raise LLMTimeoutError(f"LLM 流式调用超时（{self._timeout}s）") from exc
+        except httpx.TransportError as exc:
+            raise LLMConnectionError(f"LLM 流式连接失败：{exc}") from exc
+
+        latency_ms = (time.perf_counter() - started) * 1000
+        parsed_calls = tuple(
+            LLMToolCall(id=buf["id"], name=buf["name"], arguments=buf["arguments"] or "{}")
+            for _, buf in sorted(tool_buffers.items())
+            if buf["name"]
+        )
+        logger.debug(
+            "llm stream_chat ok model={} tokens={} tool_calls={} latency_ms={:.1f}",
+            used_model,
+            usage.total_tokens,
+            len(parsed_calls),
+            latency_ms,
+        )
+        yield LLMStreamEvent(
+            kind="done",
+            response=LLMResponse(
+                content="".join(content_parts),
+                usage=usage,
+                model=used_model,
+                latency_ms=latency_ms,
+                raw={},
+                tool_calls=parsed_calls,
+            ),
+        )
 
     # -- 错误映射 ---------------------------------------------------------
     def _raise_for_status(self, status_code: int, body: str) -> None:

@@ -26,6 +26,7 @@ from app.core.llm import (
     LLMAuthenticationError,
     LLMClient,
     LLMError,
+    LLMResponse,
     LLMUsage,
     LLMValidationError,
 )
@@ -249,16 +250,42 @@ class CopilotAgent:
         final_answer = ""
         turn_status = "ok"
         turn_error: BaseException | None = None
+        need_separator_before_next_text = False
 
         try:
             for step in range(max(1, max_steps)):
+                step_streamed_text = False
+                resp: LLMResponse | None = None
                 try:
-                    resp = await client.chat(
-                        messages,
-                        model=effective_model,
-                        temperature=0.2,
-                        tools=openai_tools or None,
-                    )
+                    if hasattr(client, "stream_chat"):
+                        async for ev in client.stream_chat(
+                            messages,
+                            model=effective_model,
+                            temperature=0.2,
+                            tools=openai_tools or None,
+                        ):
+                            if ev.kind == "delta" and ev.text:
+                                if need_separator_before_next_text:
+                                    yield {"event": "token", "data": {"text": "\n\n"}}
+                                    need_separator_before_next_text = False
+                                step_streamed_text = True
+                                yield {"event": "token", "data": {"text": ev.text}}
+                            elif ev.kind == "done" and ev.response is not None:
+                                resp = ev.response
+                        if resp is None:
+                            resp = LLMResponse(
+                                content="",
+                                usage=LLMUsage(),
+                                model=used_model,
+                                latency_ms=0.0,
+                            )
+                    else:
+                        resp = await client.chat(
+                            messages,
+                            model=effective_model,
+                            temperature=0.2,
+                            tools=openai_tools or None,
+                        )
                 except LLMValidationError as exc:
                     # 第三方小模型不支持原生 tools 时，自动退化为预聚合摘要 + 流式解读
                     if step == 0 and openai_tools:
@@ -295,11 +322,23 @@ class CopilotAgent:
                             }
                         )
                         chunks: list[str] = []
-                        async for delta in client.stream(
-                            fb_messages, model=effective_model, temperature=0.2
-                        ):
-                            chunks.append(delta)
-                            yield {"event": "token", "data": {"text": delta}}
+                        if hasattr(client, "stream_chat"):
+                            async for ev in client.stream_chat(
+                                fb_messages, model=effective_model, temperature=0.2, tools=None
+                            ):
+                                if ev.kind == "delta" and ev.text:
+                                    chunks.append(ev.text)
+                                    yield {"event": "token", "data": {"text": ev.text}}
+                                elif ev.kind == "done" and ev.response is not None:
+                                    usage_totals["input"] += ev.response.usage.input_tokens
+                                    usage_totals["output"] += ev.response.usage.output_tokens
+                                    used_model = ev.response.model or used_model
+                        else:
+                            async for delta in client.stream(
+                                fb_messages, model=effective_model, temperature=0.2
+                            ):
+                                chunks.append(delta)
+                                yield {"event": "token", "data": {"text": delta}}
                         final_answer = "".join(chunks)
                         await self._emit_span(
                             trace_id=trace_id,
@@ -322,9 +361,13 @@ class CopilotAgent:
 
                 if not resp.tool_calls:
                     final_answer = resp.content or ""
-                    for piece in _iter_text_chunks(final_answer):
-                        yield {"event": "token", "data": {"text": piece}}
+                    if not step_streamed_text:
+                        for piece in _iter_text_chunks(final_answer):
+                            yield {"event": "token", "data": {"text": piece}}
                     break
+
+                if step_streamed_text:
+                    need_separator_before_next_text = True
 
                 # 记录 assistant 工具调用消息，并逐个执行只读工具
                 messages.append(
@@ -411,9 +454,26 @@ class CopilotAgent:
                     }
                 )
                 chunks = []
-                async for delta in client.stream(messages, model=effective_model, temperature=0.2):
-                    chunks.append(delta)
-                    yield {"event": "token", "data": {"text": delta}}
+                if hasattr(client, "stream_chat"):
+                    async for ev in client.stream_chat(
+                        messages, model=effective_model, temperature=0.2, tools=None
+                    ):
+                        if ev.kind == "delta" and ev.text:
+                            if need_separator_before_next_text:
+                                yield {"event": "token", "data": {"text": "\n\n"}}
+                                need_separator_before_next_text = False
+                            chunks.append(ev.text)
+                            yield {"event": "token", "data": {"text": ev.text}}
+                        elif ev.kind == "done" and ev.response is not None:
+                            usage_totals["input"] += ev.response.usage.input_tokens
+                            usage_totals["output"] += ev.response.usage.output_tokens
+                            used_model = ev.response.model or used_model
+                else:
+                    async for delta in client.stream(
+                        messages, model=effective_model, temperature=0.2
+                    ):
+                        chunks.append(delta)
+                        yield {"event": "token", "data": {"text": delta}}
                 final_answer = "".join(chunks)
 
             if citations:

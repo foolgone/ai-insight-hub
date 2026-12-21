@@ -391,3 +391,170 @@ async def test_copilot_agent_forwards_probe_report_on_tool_result(monkeypatch) -
     assert tool_res_events[0]["data"]["probe_report"] == probe_report
     assert events[-1]["event"] == "done"
     assert events[-1]["data"]["tool_calls"][0]["probe_report"] == probe_report
+
+
+async def test_copilot_agent_true_token_streaming_with_tools(monkeypatch) -> None:
+    import json
+
+    import httpx
+
+    from app.core.llm import LLMClient
+
+    recorder = _SpanRecorder()
+    monkeypatch.setattr(core_tracing, "_DEFAULT_RECORDER", recorder)
+
+    def _sse(objs: list[dict[str, Any]]) -> bytes:
+        body = "".join(f"data: {json.dumps(o, ensure_ascii=False)}\n\n" for o in objs)
+        return (body + "data: [DONE]\n\n").encode("utf-8")
+
+    turn_idx = 0
+    sse_turn_1 = _sse(
+        [
+            {
+                "model": "deepseek-chat",
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "tc1",
+                                    "function": {"name": "get_run_", "arguments": "{"},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            },
+            {
+                "model": "deepseek-chat",
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {"index": 0, "function": {"name": "summary", "arguments": "}"}}
+                            ]
+                        }
+                    }
+                ],
+            },
+            {
+                "model": "deepseek-chat",
+                "choices": [],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 6},
+            },
+        ]
+    )
+    sse_turn_2 = _sse(
+        [
+            {"model": "deepseek-chat", "choices": [{"delta": {"content": "方案"}}]},
+            {"model": "deepseek-chat", "choices": [{"delta": {"content": "一："}}]},
+            {"model": "deepseek-chat", "choices": [{"delta": {"content": "调大 top_k"}}]},
+            {
+                "model": "deepseek-chat",
+                "choices": [],
+                "usage": {"prompt_tokens": 24, "completion_tokens": 11},
+            },
+        ]
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal turn_idx
+        turn_idx += 1
+        return httpx.Response(200, content=sse_turn_1 if turn_idx == 1 else sse_turn_2)
+
+    tools = _FakeTools()
+    llm = LLMClient(
+        base_url="https://api.example.com/v1",
+        api_key="sk-test-streaming-1234",
+        model="deepseek-chat",
+        transport=httpx.MockTransport(handler),
+    )
+    agent = CopilotAgent(tool_port=tools, llm=llm)
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=uuid.uuid4(),
+            module_key="rag_evaluation",
+            system_prompt="评测助手",
+            history=[],
+            user_message="给我建议",
+            max_steps=4,
+        )
+    ]
+
+    names = [e["event"] for e in events]
+    assert names == [
+        "tool_start",
+        "tool_result",
+        "token",
+        "token",
+        "token",
+        "citations",
+        "done",
+    ]
+    tokens = [e["data"]["text"] for e in events if e["event"] == "token"]
+    assert tokens == ["方案", "一：", "调大 top_k"]
+    assert events[-1]["data"]["content"] == "方案一：调大 top_k"
+    assert events[-1]["data"]["token_usage"] == {"input": 36, "output": 17, "total": 53}
+    assert tools.calls == [("get_run_summary", {})]
+
+
+async def test_copilot_agent_streaming_fallback_records_usage() -> None:
+    import json
+
+    import httpx
+
+    from app.core.llm import LLMClient
+
+    turn_idx = 0
+    fb_objs = [
+        {"model": "qwen-plus", "choices": [{"delta": {"content": "降级"}}]},
+        {"model": "qwen-plus", "choices": [{"delta": {"content": "流式总结"}}]},
+        {
+            "model": "qwen-plus",
+            "choices": [],
+            "usage": {"prompt_tokens": 18, "completion_tokens": 9},
+        },
+    ]
+    sse_fallback = (
+        "".join(f"data: {json.dumps(o, ensure_ascii=False)}\n\n" for o in fb_objs)
+        + "data: [DONE]\n\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal turn_idx
+        turn_idx += 1
+        if turn_idx == 1:
+            return httpx.Response(400, json={"error": {"message": "tools is not supported"}})
+        return httpx.Response(200, content=sse_fallback.encode("utf-8"))
+
+    tools = _FakeTools()
+    llm = LLMClient(
+        base_url="https://api.example.com/v1",
+        api_key="sk-test-fallback-1234",
+        model="qwen-plus",
+        transport=httpx.MockTransport(handler),
+    )
+    agent = CopilotAgent(tool_port=tools, llm=llm)
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="cleaning",
+            system_prompt="清洗助手",
+            history=[],
+            user_message="总结质量",
+        )
+    ]
+
+    assert tools.fallback_called is True
+    assert [e["data"]["text"] for e in events if e["event"] == "token"] == ["降级", "流式总结"]
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["content"] == "降级流式总结"
+    assert events[-1]["data"]["token_usage"] == {"input": 18, "output": 9, "total": 27}
+    assert events[-1]["data"]["model"] == "qwen-plus"
