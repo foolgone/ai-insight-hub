@@ -618,3 +618,43 @@ async def test_copilot_agent_forwards_export_artifact_on_tool_result() -> None:
     assert tool_res_events[0]["data"]["export_artifact"] == artifact
     assert events[-1]["event"] == "done"
     assert events[-1]["data"]["tool_calls"][0]["export_artifact"] == artifact
+
+
+async def test_copilot_agent_max_steps_warns_when_no_action_card_created() -> None:
+    class _CaptureStreamLLM(_FakeLLM):
+        def __init__(self, responses: list[Any], stream_chunks: list[str]) -> None:
+            super().__init__(responses, stream_chunks=stream_chunks)
+            self.stream_messages: list[list[dict[str, Any]]] = []
+
+        async def stream(self, messages, *, model=None, temperature=None):  # noqa: ANN001, ANN202
+            self.stream_messages.append(list(messages))
+            for ch in self._stream_chunks:
+                yield ch
+
+    loop_resp = LLMResponse(
+        content="",
+        usage=LLMUsage(5, 5),
+        model="m",
+        latency_ms=5,
+        tool_calls=(LLMToolCall(id="c1", name="get_run_summary", arguments="{}"),),
+    )
+    llm = _CaptureStreamLLM([loop_resp], stream_chunks=["已达", "步数上限"])
+    agent = CopilotAgent(tool_port=_FakeTools(), llm=llm)  # type: ignore[arg-type]
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="cleaning",
+            system_prompt="清洗助手",
+            history=[],
+            user_message="帮我生成卡片",
+            max_steps=1,
+        )
+    ]
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["action_cards"] == []
+    final_prompt = llm.stream_messages[0][-1]["content"]
+    assert "尚未调用或未成功生成任何确认动作卡片" in final_prompt
+    assert "严禁声称「已生成确认卡片」" in final_prompt

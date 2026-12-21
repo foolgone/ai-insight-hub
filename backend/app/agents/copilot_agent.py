@@ -449,12 +449,16 @@ class CopilotAgent:
                     )
             else:
                 # 达到最大步数预算：收敛为最终文本输出（不再传 tools）
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "已达到工具调用步数上限，请立即基于目前已获取的数据给出结构化结论，禁止继续请求工具。",
-                    }
+                limit_prompt = (
+                    "已达到本轮工具调用步数上限，请立即基于目前已获取的数据与已生成的确认卡片给出结构化结论，禁止继续请求工具。"
+                    if action_cards
+                    else (
+                        "已达到本轮工具调用步数上限，请立即基于目前已获取的数据给出结构化结论，禁止继续请求工具。"
+                        "注意：本轮尚未调用或未成功生成任何确认动作卡片，严禁声称「已生成确认卡片」或让用户「点击确认执行」；"
+                        "如需发起写操作，请明确告知用户本轮查询已达步数上限，请直接回复「确认生成卡片」即可立即生成。"
+                    )
                 )
+                messages.append({"role": "user", "content": limit_prompt})
                 chunks = []
                 if hasattr(client, "stream_chat"):
                     async for ev in client.stream_chat(

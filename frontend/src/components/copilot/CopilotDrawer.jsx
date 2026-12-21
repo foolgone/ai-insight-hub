@@ -79,20 +79,44 @@ function ToolTraceStrip({ traces = [], activeTools = [] }) {
 }
 
 function CitationChips({ citations = [], onCitationClick }) {
+  const [expanded, setExpanded] = useState(false)
   if (!citations || citations.length === 0) return null
   return (
-    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-gray-100 pt-2">
-      {citations.map((cit, idx) => (
-        <button
-          key={`${cit.kind}-${cit.id}-${idx}`}
-          type="button"
-          onClick={() => onCitationClick?.(cit)}
-          className="inline-flex items-center gap-1 rounded border border-primary-200 bg-primary-50/70 px-2 py-0.5 text-[11px] font-medium text-primary-700 transition-colors hover:bg-primary-100"
-        >
-          <span>{cit.label}</span>
-          <LuExternalLink className="h-3 w-3" aria-hidden="true" />
-        </button>
-      ))}
+    <div className="mt-2.5 rounded border border-gray-200/80 bg-gray-50/70 px-2.5 py-1.5 text-xs">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(v => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left font-medium text-gray-600 hover:text-gray-900"
+      >
+        <span className="flex items-center gap-1.5">
+          <LuExternalLink className="h-3.5 w-3.5 text-primary-600" aria-hidden="true" />
+          相关样本证据（共 {citations.length} 条）
+        </span>
+        <span className="flex items-center gap-1 text-[11px] text-gray-500">
+          <span>{expanded ? '收起' : '展开'}</span>
+          {expanded ? (
+            <LuChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <LuChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </span>
+      </button>
+      {expanded ? (
+        <div className="mt-2 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto border-t border-gray-200/70 pt-2">
+          {citations.map((cit, idx) => (
+            <button
+              key={`${cit.kind}-${cit.id}-${idx}`}
+              type="button"
+              onClick={() => onCitationClick?.(cit)}
+              className="inline-flex items-center gap-1 rounded border border-primary-200 bg-primary-50/70 px-2 py-0.5 text-[11px] font-medium text-primary-700 transition-colors hover:bg-primary-100"
+            >
+              <span>{cit.label}</span>
+              <LuExternalLink className="h-3 w-3" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -433,6 +457,9 @@ export function CopilotDrawer({
               >
                 <ToolTraceStrip traces={msg.tool_calls || []} />
                 <Markdown>{msg.content}</Markdown>
+                {(msg.action_cards || []).map(card => (
+                  <CopilotActionCard key={card.action_id} card={card} />
+                ))}
                 {(msg.tool_calls || [])
                   .filter(t => t?.probe_report)
                   .map((t, idx) => (
@@ -447,9 +474,6 @@ export function CopilotDrawer({
                     />
                   ))}
                 <CitationChips citations={msg.citations || []} onCitationClick={onCitationClick} />
-                {(msg.action_cards || []).map(card => (
-                  <CopilotActionCard key={card.action_id} card={card} />
-                ))}
               </div>
             )
           )}
@@ -477,17 +501,6 @@ export function CopilotDrawer({
                   正在推理并整理结论…
                 </p>
               )}
-              <CitationChips citations={streamCitations} onCitationClick={onCitationClick} />
-              {streamTraces
-                .filter(t => t?.probe_report)
-                .map((t, idx) => (
-                  <CopilotProbeCard key={`stream-probe-${idx}`} report={t.probe_report} />
-                ))}
-              {streamTraces
-                .filter(t => t?.export_artifact)
-                .map((t, idx) => (
-                  <CopilotExportCard key={`stream-export-${idx}`} artifact={t.export_artifact} />
-                ))}
               {streamActionCards.map(card => (
                 <CopilotActionCard
                   key={card.action_id}
@@ -499,6 +512,17 @@ export function CopilotDrawer({
                   }
                 />
               ))}
+              {streamTraces
+                .filter(t => t?.probe_report)
+                .map((t, idx) => (
+                  <CopilotProbeCard key={`stream-probe-${idx}`} report={t.probe_report} />
+                ))}
+              {streamTraces
+                .filter(t => t?.export_artifact)
+                .map((t, idx) => (
+                  <CopilotExportCard key={`stream-export-${idx}`} artifact={t.export_artifact} />
+                ))}
+              <CitationChips citations={streamCitations} onCitationClick={onCitationClick} />
             </div>
           ) : null}
 

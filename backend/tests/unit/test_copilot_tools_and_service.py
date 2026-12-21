@@ -830,3 +830,29 @@ async def test_cleaning_export_tool_readonly_and_empty_match(monkeypatch) -> Non
     assert empty.is_error is False
     assert empty.export_artifact is None
     assert "0 条" in empty.summary
+
+
+async def test_cleaning_sample_records_forwards_triage_and_has_issues(monkeypatch) -> None:
+    from app.services.copilot import cleaning_tools
+
+    captured_kwargs: dict[str, Any] = {}
+
+    async def _fake_list(session, ds_id, **kwargs):  # noqa: ANN001, ANN202
+        captured_kwargs.update(kwargs)
+        return [], SimpleNamespace(total=0)
+
+    monkeypatch.setattr(cleaning_tools.cleaned_repo, "list_for_datasource", _fake_list)
+    adapter = CleaningToolAdapter(
+        session=AsyncMock(),
+        datasource_id=uuid.uuid4(),
+        datasource_name="测试数据源",
+        sample_limit=25,
+    )
+    res = await adapter.execute(
+        "sample_cleaned_records",
+        {"triage_zone": "red", "has_issues": True},
+    )
+    assert res.is_error is False
+    assert captured_kwargs["triage_zone"] == "red"
+    assert captured_kwargs["has_issues"] is True
+    assert captured_kwargs["params"].limit == 20

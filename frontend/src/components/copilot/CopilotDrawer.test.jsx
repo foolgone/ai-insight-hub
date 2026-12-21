@@ -152,8 +152,14 @@ describe('CopilotDrawer', () => {
     expect(screen.getByText('获取评测汇总')).toBeInTheDocument()
     expect(screen.getByText('15ms')).toBeInTheDocument()
 
+    // 证据列表默认折叠，展开后可点击跳转，再次点击收起
+    expect(screen.queryByRole('button', { name: 'Q-001 · C=0.20' })).toBeNull()
+    const citToggle = screen.getByRole('button', { name: /相关样本证据（共 1 条）/ })
+    await user.click(citToggle)
     await user.click(screen.getByRole('button', { name: 'Q-001 · C=0.20' }))
     expect(onCitationClick).toHaveBeenCalledWith(citation)
+    await user.click(citToggle)
+    expect(screen.queryByRole('button', { name: 'Q-001 · C=0.20' })).toBeNull()
 
     // 验证顶部快捷 chip（messages.length > 0 分支）与 Popconfirm 清空
     await user.click(screen.getByRole('button', { name: '清空' }))
