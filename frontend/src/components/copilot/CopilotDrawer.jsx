@@ -20,6 +20,7 @@ import { Select } from '../Select'
 import { Switch } from '../Switch'
 import { Markdown } from '../common/Markdown'
 import { CopilotActionCard } from './CopilotActionCard'
+import { CopilotExportCard } from './CopilotExportCard'
 import { CopilotProbeCard } from './CopilotProbeCard'
 import { copilotKeys, useClearCopilotSession, useCopilotSessionQuery } from '../../hooks/useCopilot'
 import { getErrorMessage } from '../../lib/errorMessages'
@@ -437,6 +438,14 @@ export function CopilotDrawer({
                   .map((t, idx) => (
                     <CopilotProbeCard key={`probe-${msg.id}-${idx}`} report={t.probe_report} />
                   ))}
+                {(msg.tool_calls || [])
+                  .filter(t => t?.export_artifact)
+                  .map((t, idx) => (
+                    <CopilotExportCard
+                      key={`export-${msg.id}-${idx}`}
+                      artifact={t.export_artifact}
+                    />
+                  ))}
                 <CitationChips citations={msg.citations || []} onCitationClick={onCitationClick} />
                 {(msg.action_cards || []).map(card => (
                   <CopilotActionCard key={card.action_id} card={card} />
@@ -473,6 +482,11 @@ export function CopilotDrawer({
                 .filter(t => t?.probe_report)
                 .map((t, idx) => (
                   <CopilotProbeCard key={`stream-probe-${idx}`} report={t.probe_report} />
+                ))}
+              {streamTraces
+                .filter(t => t?.export_artifact)
+                .map((t, idx) => (
+                  <CopilotExportCard key={`stream-export-${idx}`} artifact={t.export_artifact} />
                 ))}
               {streamActionCards.map(card => (
                 <CopilotActionCard

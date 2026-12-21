@@ -770,3 +770,63 @@ async def test_rag_eval_playground_probe_knowledge_base_without_datasource_id(
     assert captured_payloads[0].adapter == "knowledge_base"
     assert captured_payloads[0].datasource_id is None
     assert res.probe_report["winner_label"] == "默认回落组"
+
+
+async def test_cleaning_export_tool_readonly_and_empty_match(monkeypatch) -> None:
+    from app.services.copilot import cleaning_tools
+
+    ds_id = uuid.uuid4()
+    preview_row = SimpleNamespace(
+        id=uuid.uuid4(),
+        quality_score=90.0,
+        review_status="approved",
+        issues=[],
+        user_message="退款怎么申请？",
+        ai_response="在订单详情点击申请退款。",
+        review_note="优质样例",
+        timestamp=None,
+        original_user_message=None,
+        original_ai_response=None,
+    )
+
+    adapter = CleaningToolAdapter(
+        session=AsyncMock(),
+        datasource_id=ds_id,
+        datasource_name="售后库",
+        sample_limit=20,
+        enable_hitl_actions=False,
+    )
+    assert "export_cleaned_data" in {s.name for s in adapter.list_tools()}
+
+    monkeypatch.setattr(
+        cleaning_tools.cleaned_repo,
+        "list_for_export",
+        AsyncMock(return_value=([preview_row], 15)),
+    )
+    res = await adapter.execute(
+        "export_cleaned_data",
+        {"format": "md", "triage_zone": "green", "review_status": "approved", "limit": 10},
+    )
+    assert res.is_error is False
+    assert res.export_artifact is not None
+    assert res.export_artifact["format"] == "md"
+    assert res.export_artifact["matched_count"] == 15
+    assert res.export_artifact["export_count"] == 10
+    assert res.export_artifact["truncated"] is True
+    assert "退款怎么申请？" in res.export_artifact["preview_md"]
+    assert len(res.export_artifact["available_formats"]) == 4
+
+    # 非法格式报错
+    bad = await adapter.execute("export_cleaned_data", {"format": "docx"})
+    assert bad.is_error is True
+
+    # 0 条命中时不生成下载卡片
+    monkeypatch.setattr(
+        cleaning_tools.cleaned_repo,
+        "list_for_export",
+        AsyncMock(return_value=([], 0)),
+    )
+    empty = await adapter.execute("export_cleaned_data", {"format": "csv", "keyword": "不存在"})
+    assert empty.is_error is False
+    assert empty.export_artifact is None
+    assert "0 条" in empty.summary

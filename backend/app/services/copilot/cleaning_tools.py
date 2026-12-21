@@ -11,6 +11,7 @@ from app.ports.copilot import CopilotToolPort, CopilotToolResult, CopilotToolSpe
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import task as task_repo
+from app.services import cleaned_data_export
 
 
 def _clip(text: str | None, limit: int = 240) -> str:
@@ -112,6 +113,47 @@ class CleaningToolAdapter(CopilotToolPort):
                 description="查看当前数据源最近 10 条清洗与转写任务的状态、进度与失败原因。",
                 parameters={"type": "object", "properties": {}},
             ),
+            CopilotToolSpec(
+                name="export_cleaned_data",
+                label="生成清洗数据导出卡片",
+                description=(
+                    "按筛选条件统计命中条数并生成清洗数据多格式导出下载卡片（支持 md / csv / xlsx / jsonl，"
+                    "默认 Markdown）。当用户要求导出、下载、生成报告文档时调用。"
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "format": {
+                            "type": "string",
+                            "enum": ["md", "csv", "xlsx", "jsonl"],
+                            "description": "默认导出格式（默认 md）",
+                        },
+                        "triage_zone": {
+                            "type": "string",
+                            "enum": ["green", "gray", "red"],
+                            "description": "可选三区分流筛选",
+                        },
+                        "review_status": {
+                            "type": "string",
+                            "enum": ["pending", "approved", "discarded"],
+                            "description": "可选人工审核状态筛选",
+                        },
+                        "min_score": {"type": "number", "description": "最低质量分（0-100）"},
+                        "max_score": {"type": "number", "description": "最高质量分（0-100）"},
+                        "has_issues": {"type": "boolean", "description": "是否仅导含有/不含问题记录"},
+                        "issue": {"type": "string", "description": "问题标签筛选"},
+                        "keyword": {"type": "string", "description": "用户消息或 AI 回复关键词"},
+                        "include_original": {
+                            "type": "boolean",
+                            "description": "是否包含清洗前原文对照（默认 false）",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "最多导出条数（1-5000，默认 2000）",
+                        },
+                    },
+                },
+            ),
         )
         if not self._enable_hitl_actions:
             return readonly_tools
@@ -182,6 +224,8 @@ class CleaningToolAdapter(CopilotToolPort):
             return await self._record_detail(arguments)
         if name == "get_cleaning_tasks_summary":
             return await self._tasks_summary()
+        if name == "export_cleaned_data":
+            return await self._export_cleaned_data(arguments)
         if name.startswith("propose_"):
             if not self._enable_hitl_actions:
                 return CopilotToolResult(
@@ -330,6 +374,119 @@ class CleaningToolAdapter(CopilotToolPort):
         return CopilotToolResult(
             summary=f"最近共 {len(items)} 条处理任务",
             data={"tasks": items},
+        )
+
+    async def _export_cleaned_data(self, args: dict[str, Any]) -> CopilotToolResult:
+        raw_fmt = str(args.get("format") or "md").strip().lower()
+        if raw_fmt not in cleaned_data_export.EXPORT_FORMAT_META:
+            return CopilotToolResult(
+                summary=f"不支持的导出格式：{raw_fmt}（可选 md / csv / xlsx / jsonl）",
+                data={"error": "invalid format", "allowed_formats": ["md", "csv", "xlsx", "jsonl"]},
+                is_error=True,
+            )
+        export_fmt: cleaned_data_export.ExportFormat = raw_fmt  # type: ignore[assignment]
+
+        raw_limit = args.get("limit")
+        try:
+            parsed_limit = (
+                int(raw_limit)
+                if raw_limit is not None
+                else cleaned_data_export.DEFAULT_EXPORT_LIMIT
+            )
+        except (TypeError, ValueError):
+            parsed_limit = cleaned_data_export.DEFAULT_EXPORT_LIMIT
+        limit = max(1, min(cleaned_data_export.MAX_EXPORT_LIMIT, parsed_limit))
+
+        min_score = args.get("min_score")
+        max_score = args.get("max_score")
+        has_issues = args.get("has_issues") if isinstance(args.get("has_issues"), bool) else None
+        issue = str(args.get("issue") or "").strip() or None
+        keyword = str(args.get("keyword") or "").strip() or None
+        raw_zone = str(args.get("triage_zone") or "").strip() or None
+        triage_zone = raw_zone if raw_zone in ("green", "gray", "red") else None
+        raw_rev = str(args.get("review_status") or "").strip() or None
+        review_status = raw_rev if raw_rev in ("pending", "approved", "discarded") else None
+        include_original = bool(args.get("include_original", False))
+
+        preview_rows, total_matched = await cleaned_repo.list_for_export(
+            self._session,
+            self._datasource_id,
+            quality_score_min=min_score,
+            quality_score_max=max_score,
+            has_issues=has_issues,
+            issue=issue,
+            search=keyword,
+            triage_zone=triage_zone,
+            review_status=review_status,
+            limit=min(3, limit),
+        )
+        if total_matched == 0:
+            return CopilotToolResult(
+                summary="当前筛选条件下没有可导出的清洗记录（0 条），请放宽条件后重试",
+                data={"matched_count": 0, "export_count": 0},
+            )
+
+        filters: dict[str, Any] = {}
+        if triage_zone is not None:
+            filters["triage_zone"] = triage_zone
+        if review_status is not None:
+            filters["review_status"] = review_status
+        if min_score is not None:
+            filters["quality_score_min"] = min_score
+        if max_score is not None:
+            filters["quality_score_max"] = max_score
+        if has_issues is not None:
+            filters["has_issues"] = has_issues
+        if issue is not None:
+            filters["issue"] = issue
+        if keyword is not None:
+            filters["search"] = keyword
+
+        export_count = min(total_matched, limit)
+        _, utf8_filename = cleaned_data_export.build_export_filename(
+            self._datasource_name, export_fmt
+        )
+        preview_md = cleaned_data_export.render_cleaned_markdown(
+            preview_rows,
+            datasource_name=self._datasource_name,
+            total_matched=total_matched,
+            filters=filters,
+            include_original=include_original,
+        ).decode("utf-8")
+        if len(preview_md) > 1200:
+            preview_md = preview_md[:1200] + "\n\n…（预览已截断，完整内容请点击下载查看）"
+
+        available_formats = [
+            {"value": key, "label": meta[2]}
+            for key, meta in cleaned_data_export.EXPORT_FORMAT_META.items()
+        ]
+        format_label = cleaned_data_export.EXPORT_FORMAT_META[export_fmt][2]
+        artifact: dict[str, Any] = {
+            "datasource_id": str(self._datasource_id),
+            "datasource_name": self._datasource_name,
+            "format": export_fmt,
+            "format_label": format_label,
+            "available_formats": available_formats,
+            "matched_count": total_matched,
+            "export_count": export_count,
+            "truncated": total_matched > limit,
+            "filters": filters,
+            "include_original": include_original,
+            "limit": limit,
+            "filename": utf8_filename,
+            "preview_md": preview_md,
+        }
+        summary = f"已生成导出卡片（{format_label}）：命中 {total_matched} 条，" f"可导出 {export_count} 条"
+        return CopilotToolResult(
+            summary=summary,
+            data={
+                "format": export_fmt,
+                "matched_count": total_matched,
+                "export_count": export_count,
+                "filename": utf8_filename,
+                "filters": filters,
+            },
+            export_artifact=artifact,
         )
 
     async def _propose_batch_review(self, args: dict[str, Any]) -> CopilotToolResult:

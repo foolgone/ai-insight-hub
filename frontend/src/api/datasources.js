@@ -95,3 +95,38 @@ export async function structureRawData(id, rawId) {
   const { data } = await apiClient.post(endpoints.datasources.rawDataStructure(id, rawId))
   return data
 }
+
+function parseFilenameFromDisposition(header, fallback) {
+  if (!header) return fallback
+  const utf8Match = /filename\*=UTF-8''([^;\n]+)/i.exec(header)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''))
+    } catch {
+      // ignore malformed encoding and fall back to filename=
+    }
+  }
+  const plainMatch = /filename="([^"]+)"|filename=([^;\n]+)/i.exec(header)
+  const raw = plainMatch?.[1] || plainMatch?.[2]
+  return raw ? raw.trim() : fallback
+}
+
+/**
+ * 按筛选条件导出清洗结果（md / csv / xlsx / jsonl）。
+ * @param {string} id 数据源 ID
+ * @param {Object} [params]
+ * @returns {Promise<{ blob: Blob, filename: string }>}
+ */
+export async function exportCleanedData(id, params = {}) {
+  const fmt = params.format || 'md'
+  const fallbackName = `cleaned-data.${fmt}`
+  const response = await apiClient.get(endpoints.datasources.cleanedDataExport(id), {
+    params,
+    responseType: 'blob',
+  })
+  const disposition =
+    response.headers?.['content-disposition'] ||
+    (typeof response.headers?.get === 'function' ? response.headers.get('content-disposition') : '')
+  const filename = parseFilenameFromDisposition(disposition, fallbackName)
+  return { blob: response.data, filename }
+}

@@ -8,8 +8,9 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.composition import enqueue
@@ -59,6 +60,7 @@ from app.schemas.processing import (
     UploadResponse,
 )
 from app.services import (
+    cleaned_data_export,
     cleaning_service,
     datasource_service,
     parsers,
@@ -596,6 +598,63 @@ async def batch_review_cleaned_data_by_filter(
     )
     return CleanedDataBatchReviewResponse(
         updated_count=updated, review_status=payload.review_status
+    )
+
+
+@router.get(
+    "/{datasource_id}/cleaned-data/export",
+    summary="按筛选条件导出清洗结果（md / csv / xlsx / jsonl）",
+)
+async def export_cleaned_data(
+    datasource_id: uuid.UUID,
+    export_format: cleaned_data_export.ExportFormat = Query(default="md", alias="format"),
+    quality_score_min: float | None = Query(default=None, ge=0, le=100),
+    quality_score_max: float | None = Query(default=None, ge=0, le=100),
+    has_issues: bool | None = Query(default=None),
+    issue: str | None = Query(default=None, max_length=64),
+    search: str | None = Query(default=None, max_length=200),
+    triage_zone: TriageZone | None = Query(default=None),
+    review_status: ReviewStatus | None = Query(default=None),
+    include_original: bool = Query(default=False, description="是否包含清洗前原文对照"),
+    limit: int = Query(
+        default=cleaned_data_export.DEFAULT_EXPORT_LIMIT,
+        ge=1,
+        le=cleaned_data_export.MAX_EXPORT_LIMIT,
+    ),
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    (
+        content,
+        media_type,
+        ascii_name,
+        utf8_name,
+        exported_count,
+        total_matched,
+    ) = await cleaning_service.export_cleaned_data(
+        session,
+        user=user,
+        datasource_id=datasource_id,
+        export_format=export_format,
+        quality_score_min=quality_score_min,
+        quality_score_max=quality_score_max,
+        has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
+        review_status=review_status,
+        include_original=include_original,
+        limit=limit,
+    )
+    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(utf8_name)}"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": disposition,
+            "X-Export-Count": str(exported_count),
+            "X-Export-Total": str(total_matched),
+        },
     )
 
 

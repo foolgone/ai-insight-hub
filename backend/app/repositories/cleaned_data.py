@@ -162,6 +162,52 @@ async def list_for_datasource(
     return await paginate(session, stmt, params, sortable=SORTABLE)
 
 
+async def list_for_export(
+    session: AsyncSession,
+    datasource_id: uuid.UUID,
+    *,
+    quality_score_min: float | None = None,
+    quality_score_max: float | None = None,
+    has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
+    review_status: str | None = None,
+    limit: int = 2000,
+) -> tuple[list[CleanedData], int]:
+    """按筛选条件读取待导出的清洗记录及匹配总数（按质量分降序、创建时间降序）。"""
+    conditions = _filter_conditions(
+        datasource_id=datasource_id,
+        quality_score_min=quality_score_min,
+        quality_score_max=quality_score_max,
+        has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
+        review_status=review_status,
+    )
+    total = int(
+        (await session.execute(select(func.count(CleanedData.id)).where(*conditions))).scalar_one()
+    )
+    if limit <= 0 or total == 0:
+        return [], total
+    rows = (
+        (
+            await session.execute(
+                select(CleanedData)
+                .where(*conditions)
+                .order_by(
+                    CleanedData.quality_score.desc().nullslast(), CleanedData.created_at.desc()
+                )
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows), total
+
+
 async def get(session: AsyncSession, data_id: uuid.UUID) -> CleanedData | None:
     return await session.get(CleanedData, data_id)
 

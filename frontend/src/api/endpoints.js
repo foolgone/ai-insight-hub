@@ -37,6 +37,7 @@ export const endpoints = {
     clean: id => `/datasources/${id}/clean`,
     columns: id => `/datasources/${id}/columns`,
     cleanedData: id => `/datasources/${id}/cleaned-data`,
+    cleanedDataExport: id => `/datasources/${id}/cleaned-data/export`,
     cleanedDataReviewSummary: id => `/datasources/${id}/cleaned-data/review-summary`,
     cleanedDataBatchReview: id => `/datasources/${id}/cleaned-data/batch-review`,
     cleanedDataBatchReviewByFilter: id => `/datasources/${id}/cleaned-data/batch-review-by-filter`,
