@@ -390,4 +390,72 @@ describe('CopilotDrawer', () => {
     renderDrawer()
     expect(screen.getByText('Playground 实测对比 · Q-002')).toBeInTheDocument()
   })
+
+  it('渲染流式与持久化的清洗数据 export_artifact 导出卡片', async () => {
+    const exportArtifact = {
+      datasource_id: 'ds-1',
+      datasource_name: '售后清洗库',
+      format: 'md',
+      format_label: 'Markdown (.md)',
+      available_formats: [
+        { value: 'md', label: 'Markdown (.md)' },
+        { value: 'csv', label: 'CSV (.csv)' },
+      ],
+      matched_count: 8,
+      export_count: 8,
+      truncated: false,
+      filters: {},
+      include_original: false,
+      limit: 2000,
+      preview_md: '# 预览内容',
+    }
+
+    streamCopilotMessage.mockImplementationOnce(async (_st, _sid, _payload, { onEvent }) => {
+      onEvent({
+        event: 'tool_result',
+        data: {
+          name: 'export_cleaned_data',
+          label: '生成清洗数据导出卡片',
+          status: 'ok',
+          summary: '命中 8 条',
+          duration_ms: 42,
+          export_artifact: exportArtifact,
+        },
+      })
+      onEvent({
+        event: 'done',
+        data: {
+          content: '已为您生成导出卡片。',
+          tool_calls: [{ name: 'export_cleaned_data', export_artifact: exportArtifact }],
+        },
+      })
+    })
+
+    sessionMock = {
+      ...sessionMock,
+      messages: [
+        {
+          id: 'm-export',
+          role: 'assistant',
+          content: '已为您生成导出卡片。',
+          tool_calls: [
+            {
+              name: 'export_cleaned_data',
+              label: '生成清洗数据导出卡片',
+              status: 'ok',
+              summary: '命中 8 条',
+              duration_ms: 42,
+              export_artifact: exportArtifact,
+            },
+          ],
+          citations: [],
+          action_cards: [],
+        },
+      ],
+    }
+
+    renderDrawer({ scopeType: 'cleaning_datasource', scopeId: 'ds-1', title: '数据清洗 AI 助手' })
+    expect(screen.getByText('清洗数据导出 · 售后清洗库')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '下载 Markdown (.md)' })).toBeInTheDocument()
+  })
 })

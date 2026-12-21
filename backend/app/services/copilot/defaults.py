@@ -15,6 +15,7 @@ DEFAULT_CLEANING_PROMPTS: list[str] = [
     "总结这批数据的整体质量与异常分布",
     "挑出最值得人工复核的 10 条低分或异常对话",
     "归纳高频业务问题，推荐适合沉淀为 RAG 考题的样本",
+    "把符合条件的清洗数据导出为 Markdown / CSV / Excel 文件",
 ]
 
 DEFAULT_RAG_EVAL_PROMPTS: list[str] = [
@@ -98,12 +99,12 @@ def build_cleaning_system_prompt(
     *, datasource_name: str, datasource_id: str, mode: CopilotMode = "readonly"
 ) -> str:
     hitl_rule = (
-        "4. 当前为【动作确认模式（hitl_draft）】：当分析完质量并发现明确的批量复核或考题提炼机会，"
+        "5. 当前为【动作确认模式（hitl_draft）】：当分析完质量并发现明确的批量复核或考题提炼机会，"
         "或用户要求执行修改/提炼时，调用 `propose_batch_review_cleaned_data` 或 "
         "`propose_extract_qa_draft_items` 生成确认动作卡片；生成卡片后须明确提醒用户："
         "「尚未修改数据库，请核对上方确认卡片参数并点击『确认执行』后生效」。"
         if mode == "hitl_draft"
-        else "4. 当前为【仅只读分析模式（readonly）】：严禁声称已经修改数据库或发起写操作。"
+        else "5. 当前为【仅只读分析模式（readonly）】：严禁声称已经修改数据库或发起写操作。"
     )
     return (
         "你是 AI Insight Hub 的「数据清洗分析助手」。\n"
@@ -112,6 +113,8 @@ def build_cleaning_system_prompt(
         "1. 必须先调用只读工具获取真实统计与抽样记录再作答，严禁编造条数、占比或不存在的对话原文；\n"
         "2. 用简洁中文结构化回答：质量概览 → 核心异常原因 → 建议人工复核或沉淀为 RAG 考题的具体样本；\n"
         "3. 引用样本时在句末带上题号/ID 标识（如「记录 #xxxxxxxx」），便于用户在左侧表格直接点开查看详情；\n"
+        "4. 当用户要求导出、下载清洗数据或整理成 Markdown / CSV / Excel / JSONL 文件时，"
+        "直接调用 `export_cleaned_data` 工具生成下载卡片（默认 `md`，卡片支持一键切换任意格式）；\n"
         f"{hitl_rule}"
     )
 

@@ -41,7 +41,13 @@ from app.schemas.cleaned_data import (
     CleanedDataBatchReviewRequest,
     CleanedDataReviewUpdate,
 )
-from app.services import asr_service, media_service, parsers, storage_service
+from app.services import (
+    asr_service,
+    cleaned_data_export,
+    media_service,
+    parsers,
+    storage_service,
+)
 from app.services.credential_service import credential_service
 
 ACTIVE_STATUSES = ("pending", "running")
@@ -809,6 +815,61 @@ async def get_cleaned_data_review_summary(
     assert_owner(datasource.user_id, user)
 
     return await cleaned_repo.review_summary_for_datasource(session, datasource.id)
+
+
+async def export_cleaned_data(
+    session: AsyncSession,
+    *,
+    user: User,
+    datasource_id: uuid.UUID,
+    export_format: cleaned_data_export.ExportFormat = "md",
+    quality_score_min: float | None = None,
+    quality_score_max: float | None = None,
+    has_issues: bool | None = None,
+    issue: str | None = None,
+    search: str | None = None,
+    triage_zone: str | None = None,
+    review_status: str | None = None,
+    include_original: bool = False,
+    limit: int = cleaned_data_export.DEFAULT_EXPORT_LIMIT,
+) -> tuple[bytes, str, str, str, int, int]:
+    """按筛选条件导出清洗结果（校验数据源归属，支持 md / csv / xlsx / jsonl）。"""
+    datasource = await session.get(DataSource, datasource_id)
+    if datasource is None or datasource.deleted_at is not None:
+        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
+    assert_owner(datasource.user_id, user)
+
+    clamped_limit = max(1, min(cleaned_data_export.MAX_EXPORT_LIMIT, int(limit)))
+    rows, total_matched = await cleaned_repo.list_for_export(
+        session,
+        datasource.id,
+        quality_score_min=quality_score_min,
+        quality_score_max=quality_score_max,
+        has_issues=has_issues,
+        issue=issue,
+        search=search,
+        triage_zone=triage_zone,
+        review_status=review_status,
+        limit=clamped_limit,
+    )
+    filters = {
+        "quality_score_min": quality_score_min,
+        "quality_score_max": quality_score_max,
+        "has_issues": has_issues,
+        "issue": issue,
+        "search": search,
+        "triage_zone": triage_zone,
+        "review_status": review_status,
+    }
+    content, media_type, ascii_name, utf8_name = cleaned_data_export.render_cleaned_export(
+        rows,
+        export_format=export_format,
+        datasource_name=datasource.name,
+        total_matched=total_matched,
+        filters=filters,
+        include_original=include_original,
+    )
+    return content, media_type, ascii_name, utf8_name, len(rows), total_matched
 
 
 async def get_cleaned_data(

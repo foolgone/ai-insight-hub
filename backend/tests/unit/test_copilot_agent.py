@@ -558,3 +558,63 @@ async def test_copilot_agent_streaming_fallback_records_usage() -> None:
     assert events[-1]["data"]["content"] == "降级流式总结"
     assert events[-1]["data"]["token_usage"] == {"input": 18, "output": 9, "total": 27}
     assert events[-1]["data"]["model"] == "qwen-plus"
+
+
+async def test_copilot_agent_forwards_export_artifact_on_tool_result() -> None:
+    artifact = {
+        "datasource_id": str(uuid.uuid4()),
+        "datasource_name": "售后清洗库",
+        "format": "md",
+        "matched_count": 12,
+        "export_count": 12,
+        "filename": "cleaned-data-20261221.md",
+    }
+
+    class _ExportTools(_FakeTools):
+        async def execute(self, name: str, arguments: dict[str, Any]) -> CopilotToolResult:
+            self.calls.append((name, arguments))
+            return CopilotToolResult(
+                summary="已生成导出卡片（Markdown (.md)）：命中 12 条，可导出 12 条",
+                data={"format": "md", "matched_count": 12},
+                export_artifact=artifact,
+            )
+
+    llm = _FakeLLM(
+        [
+            LLMResponse(
+                content="",
+                usage=LLMUsage(10, 5),
+                model="deepseek-chat",
+                latency_ms=10,
+                tool_calls=(
+                    LLMToolCall(id="e1", name="export_cleaned_data", arguments='{"format":"md"}'),
+                ),
+            ),
+            LLMResponse(
+                content="已生成 Markdown 导出卡片，请点击下载。",
+                usage=LLMUsage(20, 8),
+                model="deepseek-chat",
+                latency_ms=12,
+                tool_calls=(),
+            ),
+        ]
+    )
+    agent = CopilotAgent(tool_port=_ExportTools(), llm=llm)  # type: ignore[arg-type]
+
+    events = [
+        ev
+        async for ev in agent.stream_turn(
+            session=None,
+            user_id=None,
+            module_key="cleaning",
+            system_prompt="清洗助手",
+            history=[],
+            user_message="导出成 md",
+        )
+    ]
+
+    tool_res_events = [e for e in events if e["event"] == "tool_result"]
+    assert len(tool_res_events) == 1
+    assert tool_res_events[0]["data"]["export_artifact"] == artifact
+    assert events[-1]["event"] == "done"
+    assert events[-1]["data"]["tool_calls"][0]["export_artifact"] == artifact

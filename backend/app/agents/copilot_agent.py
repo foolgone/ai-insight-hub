@@ -413,6 +413,8 @@ class CopilotAgent:
                     }
                     if res.probe_report is not None:
                         trace_entry["probe_report"] = res.probe_report
+                    if res.export_artifact is not None:
+                        trace_entry["export_artifact"] = res.export_artifact
                     tool_traces.append(trace_entry)
                     _merge_citations(citations, res.citations)
                     added_cards = _merge_action_cards(action_cards, res.action_cards)
