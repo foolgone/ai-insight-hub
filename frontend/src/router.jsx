@@ -9,6 +9,7 @@ import {
   AuthCallback,
   Dashboard,
   DataCleaning,
+  CleanedReview,
   DataSources,
   ForgotPassword,
   Insights,
@@ -52,6 +53,7 @@ export function AppRoutes() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="data-sources" element={<DataSources />} />
             <Route path="data-cleaning" element={<DataCleaning />} />
+            <Route path="data-cleaning/review" element={<CleanedReview />} />
             <Route path="quality-assessment" element={<QualityAssessment />} />
             <Route path="quality-assessment/:id" element={<QualityAssessmentDetail />} />
             <Route path="insights" element={<Insights />} />

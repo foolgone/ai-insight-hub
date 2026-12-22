@@ -449,6 +449,7 @@ def _pair_dialogues(
         dialogues.append(
             {
                 "dialogue_id": f"asr-{len(dialogues) + 1}",
+                "source_order": len(dialogues) + 1,
                 "timestamp": (anchor + timedelta(seconds=current["start"])).isoformat(),
                 "user_message": user_text,
                 "ai_response": ai_text,
@@ -485,6 +486,7 @@ def _mono_records(result: AsrResult, *, anchor: datetime) -> list[dict[str, Any]
     return [
         {
             "dialogue_id": "asr-1",
+            "source_order": 1,
             "timestamp": anchor.isoformat(),
             "user_message": text,
             "ai_response": "",

@@ -5,7 +5,7 @@ import { preloadRoutes, renderWithProviders } from './test/utils'
 import { useAuthStore } from './stores/authStore'
 import { listDataSources } from './api/datasources'
 import { listTasks } from './api/tasks'
-import { listCleanedData } from './api/cleaning'
+import { listCleanedData, getCleanedDataReviewSummary } from './api/cleaning'
 import { listQualityResults } from './api/quality'
 import { listFaq } from './api/knowledge'
 import { listReports } from './api/reports'
@@ -23,6 +23,8 @@ vi.mock('./api/datasources', () => ({
   updateDataSource: vi.fn(),
   deleteDataSource: vi.fn(),
   uploadDataSourceFile: vi.fn(),
+  listRawData: vi.fn(),
+  structureRawData: vi.fn(),
 }))
 vi.mock('./api/tasks', () => ({
   listTasks: vi.fn(),
@@ -34,6 +36,10 @@ vi.mock('./api/cleaning', () => ({
   startCleaning: vi.fn(),
   listCleanedData: vi.fn(),
   getCleanedData: vi.fn(),
+  getCleanedDataReviewSummary: vi.fn(),
+  reviewCleanedData: vi.fn(),
+  batchReviewCleanedData: vi.fn(),
+  batchReviewCleanedDataByFilter: vi.fn(),
 }))
 vi.mock('./api/quality', () => ({
   triggerQuality: vi.fn(),
@@ -97,6 +103,14 @@ describe('AppRoutes', () => {
     })
     listTasks.mockResolvedValue({ items: [], pagination: { total: 0 } })
     listCleanedData.mockResolvedValue({ items: [], pagination: { total: 0 } })
+    getCleanedDataReviewSummary.mockResolvedValue({
+      total: 0,
+      pending: 0,
+      approved: 0,
+      discarded: 0,
+      triage: { green: 0, gray: 0, red: 0 },
+      triage_pending: { green: 0, gray: 0, red: 0 },
+    })
     listQualityResults.mockResolvedValue({
       items: [],
       pagination: { total: 0 },
@@ -144,6 +158,7 @@ describe('AppRoutes', () => {
   it.each([
     ['/data-sources', '数据源管理'],
     ['/data-cleaning', '数据清洗'],
+    ['/data-cleaning/review', '清洗结果与人工筛选'],
     ['/quality-assessment', '质量评估'],
     ['/quality-assessment/abc', '评估详情'],
     ['/qa-datasets', 'QA 数据集'],

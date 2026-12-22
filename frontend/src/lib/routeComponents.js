@@ -18,6 +18,7 @@ export const Settings = lazyWithPreload(() => import('../pages/Settings'))
 export const Dashboard = lazyWithPreload(() => import('../pages/Dashboard'))
 export const DataSources = lazyWithPreload(() => import('../pages/DataSources'))
 export const DataCleaning = lazyWithPreload(() => import('../pages/DataCleaning'))
+export const CleanedReview = lazyWithPreload(() => import('../pages/CleanedReview'))
 export const QualityAssessment = lazyWithPreload(() => import('../pages/QualityAssessment'))
 export const QualityAssessmentDetail = lazyWithPreload(
   () => import('../pages/QualityAssessment/Detail')
@@ -43,6 +44,7 @@ const ROUTE_COMPONENTS = [
   Dashboard,
   DataSources,
   DataCleaning,
+  CleanedReview,
   QualityAssessment,
   QualityAssessmentDetail,
   Insights,

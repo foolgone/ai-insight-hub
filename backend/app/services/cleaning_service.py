@@ -349,6 +349,12 @@ async def persist_dialogues(
     rows: list[dict[str, Any]] = []
     for index, item in enumerate(dialogues, start=1):
         dialogue_id = str(item.get("dialogue_id") or index)
+        raw_order = item.get("source_order")
+        source_order = (
+            int(raw_order)
+            if isinstance(raw_order, int) and not isinstance(raw_order, bool) and raw_order > 0
+            else index
+        )
         parsed_ts = _parse_timestamp(item.get("timestamp"))
         raw_score = item.get("quality_score")
         score = None if raw_score is None else min(100.0, max(0.0, float(raw_score)))
@@ -360,6 +366,7 @@ async def persist_dialogues(
                 "datasource_id": raw.datasource_id,
                 "raw_data_id": raw.id,
                 "dialogue_id": dialogue_uuid(raw.id, dialogue_id),
+                "source_order": source_order,
                 "timestamp": parsed_ts,
                 "user_message": str(item.get("user_message") or ""),
                 "ai_response": str(item.get("ai_response") or ""),
@@ -369,6 +376,7 @@ async def persist_dialogues(
                     "agent": item.get("source") or "cleaning_agent",
                     "source": item.get("source"),
                     "source_dialogue_id": dialogue_id,
+                    "source_order": source_order,
                     "speaker_pair": item.get("speaker_pair"),
                 },
                 "quality_score": score,
@@ -603,6 +611,7 @@ async def _execute_clean(
                 # 分批后各批的 dialogue_id 会重复，统一重编号，避免唯一索引冲突丢数据
                 for seq, dialogue in enumerate(merged, start=1):
                     dialogue["dialogue_id"] = str(seq)
+                    dialogue.setdefault("source_order", seq)
                 data = {"dialogues": merged, "cleaned_records": len(merged)}
 
             # 正则 PII 脱敏（保留 original_* 原文供清洗前后对比）

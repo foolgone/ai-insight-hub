@@ -31,7 +31,9 @@ export function Breadcrumb() {
       ? '单题调试'
       : root === 'rag-evaluations' && child === 'compare'
         ? 'Run 对比'
-        : '详情'
+        : root === 'data-cleaning' && child === 'review'
+          ? '清洗结果与人工筛选'
+          : '详情'
 
   return (
     <nav

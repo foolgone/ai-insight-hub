@@ -288,6 +288,7 @@ def qa_to_dialogues(payload: dict[str, Any]) -> list[dict[str, Any]]:
         dialogues.append(
             {
                 "dialogue_id": f"qa-{index}",
+                "source_order": index,
                 "timestamp": None,
                 "user_message": question,
                 "ai_response": answer,

@@ -49,6 +49,8 @@ def test_inspect_columns_and_rule_extraction_csv():
     assert dialogues[0]["user_message"] == "我的订单什么时候发货？"
     assert dialogues[0]["ai_response"] == "您好，预计今天下午为您发出。"
     assert dialogues[0]["source"] == "rule_parser"
+    assert dialogues[0]["source_order"] == 1
+    assert dialogues[1]["source_order"] == 2
     assert dialogues[0]["quality_score"] == 100.0
 
 
@@ -182,3 +184,45 @@ async def test_batch_review_cleaned_data_delegates_to_repo():
         )
     assert count == 2
     mock_batch.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_persist_dialogues_preserves_source_order():
+    ds_id = uuid.uuid4()
+    raw = SimpleNamespace(id=uuid.uuid4(), datasource_id=ds_id)
+    captured_rows = []
+
+    async def _fake_insert(session, rows):
+        captured_rows.extend(rows)
+        return [(uuid.uuid4(), r["quality_score"]) for r in rows]
+
+    with patch.object(
+        cleaning_service.cleaned_repo, "insert_ignore_conflicts", side_effect=_fake_insert
+    ):
+        await cleaning_service.persist_dialogues(
+            AsyncMock(),
+            raw=raw,
+            result_data={
+                "dialogues": [
+                    {
+                        "dialogue_id": "D10",
+                        "source_order": 3,
+                        "user_message": "第三条",
+                        "ai_response": "答3",
+                        "source": "rule_parser",
+                    },
+                    {
+                        "dialogue_id": "fallback-id",
+                        "user_message": "兜底顺序",
+                        "ai_response": "答兜底",
+                        "source": "llm",
+                    },
+                ]
+            },
+            agent_version="rule-1.0",
+            duration=0.0,
+            token_usage={"input": 0, "output": 0},
+        )
+
+    assert [row["source_order"] for row in captured_rows] == [3, 2]
+    assert [row["metadata"]["source_order"] for row in captured_rows] == [3, 2]

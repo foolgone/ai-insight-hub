@@ -19,7 +19,9 @@ class CleanedDataItem(ORMSchema):
     """清洗结果列表项（含 ``id`` 与人工复核状态）。"""
 
     id: uuid.UUID
+    raw_data_id: uuid.UUID | None = None
     dialogue_id: uuid.UUID
+    source_order: int | None = None
     timestamp: datetime | None = None
     user_message: str
     ai_response: str

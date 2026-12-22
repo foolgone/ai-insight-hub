@@ -274,6 +274,7 @@ def extract_dialogues_by_rules(
         dialogues.append(
             {
                 "dialogue_id": dialogue_id,
+                "source_order": index,
                 "timestamp": ts_val,
                 "user_message": user_msg,
                 "ai_response": ai_resp,

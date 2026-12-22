@@ -97,6 +97,11 @@ export function CleanedDataDrawer({ item, open, onClose, onReviewSave = null, sa
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+          {item.source_order != null ? (
+            <Badge variant="info" size="sm">
+              序号：#{item.source_order}
+            </Badge>
+          ) : null}
           <span>对话 ID：{item.dialogue_id}</span>
           <span>时间：{formatDateTime(item.timestamp)}</span>
           <Badge variant={statusMeta.variant} size="sm">
