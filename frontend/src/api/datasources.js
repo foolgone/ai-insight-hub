@@ -112,16 +112,15 @@ function parseFilenameFromDisposition(header, fallback) {
 }
 
 /**
- * 按筛选条件导出清洗结果（md / csv / xlsx / jsonl）。
+ * 按自定义模板、字段与筛选条件导出清洗结果（POST /datasources/{id}/cleaned-data/export）。
  * @param {string} id 数据源 ID
- * @param {Object} [params]
+ * @param {Object} [payload]
  * @returns {Promise<{ blob: Blob, filename: string }>}
  */
-export async function exportCleanedData(id, params = {}) {
-  const fmt = params.format || 'md'
+export async function exportCleanedData(id, payload = {}) {
+  const fmt = payload.format || 'md'
   const fallbackName = `cleaned-data.${fmt}`
-  const response = await apiClient.get(endpoints.datasources.cleanedDataExport(id), {
-    params,
+  const response = await apiClient.post(endpoints.datasources.cleanedDataExport(id), payload, {
     responseType: 'blob',
   })
   const disposition =

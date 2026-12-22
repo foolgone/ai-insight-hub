@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CopilotExportCard } from './CopilotExportCard'
 
@@ -66,11 +66,17 @@ describe('CopilotExportCard', () => {
     expect(screen.getByText(/记录 #11111111/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'CSV (.csv)' }))
+    await user.click(screen.getByRole('button', { name: '纯净知识库版' }))
+    await user.click(screen.getByRole('button', { name: '自定义模板' }))
+    const tplInput = screen.getByLabelText('自定义导出模板')
+    fireEvent.change(tplInput, { target: { value: 'Q{index}: {user_message}' } })
     await user.click(screen.getByRole('button', { name: '下载 CSV (.csv)' }))
 
     await waitFor(() => {
       expect(exportCleanedDataMock).toHaveBeenCalledWith('ds-123', {
         format: 'csv',
+        template: 'custom',
+        custom_template: 'Q{index}: {user_message}',
         triage_zone: 'green',
         review_status: 'approved',
         search: '退款',

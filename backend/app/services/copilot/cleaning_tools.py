@@ -126,8 +126,9 @@ class CleaningToolAdapter(CopilotToolPort):
                 name="export_cleaned_data",
                 label="生成清洗数据导出卡片",
                 description=(
-                    "按筛选条件统计命中条数并生成清洗数据多格式导出下载卡片（支持 md / csv / xlsx / jsonl，"
-                    "默认 Markdown）。当用户要求导出、下载、生成报告文档时调用。"
+                    "按筛选条件统计命中条数并生成清洗数据自定义导出下载卡片（支持 md / csv / xlsx / jsonl，"
+                    "预设模板 audit / rag_kb / qa_eval / custom，自定义 fields 字段列表，"
+                    "以及安全占位符 custom_template）。当用户要求导出、下载、按自定义格式整理文档时调用。"
                 ),
                 parameters={
                     "type": "object",
@@ -136,6 +137,33 @@ class CleaningToolAdapter(CopilotToolPort):
                             "type": "string",
                             "enum": ["md", "csv", "xlsx", "jsonl"],
                             "description": "默认导出格式（默认 md）",
+                        },
+                        "template": {
+                            "type": "string",
+                            "enum": ["audit", "rag_kb", "qa_eval", "custom"],
+                            "description": (
+                                "导出模板：audit 复核审计版（默认）/ rag_kb 纯净知识库版 / "
+                                "qa_eval 评测集导入版 / custom 自定义占位符模板"
+                            ),
+                        },
+                        "fields": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": list(cleaned_data_export.ALLOWED_EXPORT_FIELDS.keys()),
+                            },
+                            "description": "可选自定义导出字段白名单（如 ['user_message', 'ai_response']）",
+                        },
+                        "custom_template": {
+                            "type": "string",
+                            "description": (
+                                "自定义单条 Markdown 渲染模板"
+                                "（如 '### Q{index}: {user_message}\\n{ai_response}'），安全占位符："
+                                + " / ".join(
+                                    f"{{{p}}}"
+                                    for p in cleaned_data_export.ALLOWED_TEMPLATE_PLACEHOLDERS
+                                )
+                            ),
                         },
                         "triage_zone": {
                             "type": "string",
@@ -401,6 +429,46 @@ class CleaningToolAdapter(CopilotToolPort):
             )
         export_fmt: cleaned_data_export.ExportFormat = raw_fmt  # type: ignore[assignment]
 
+        raw_tpl = str(args.get("template") or "audit").strip().lower()
+        if raw_tpl not in cleaned_data_export.EXPORT_TEMPLATE_META:
+            return CopilotToolResult(
+                summary=f"不支持的导出模板：{raw_tpl}（可选 audit / rag_kb / qa_eval / custom）",
+                data={
+                    "error": "invalid template",
+                    "allowed_templates": list(cleaned_data_export.EXPORT_TEMPLATE_META.keys()),
+                },
+                is_error=True,
+            )
+        custom_template = str(args.get("custom_template") or "").strip()[:2000] or None
+        export_template: cleaned_data_export.ExportTemplate = (
+            "custom" if custom_template else raw_tpl  # type: ignore[assignment]
+        )
+        if export_fmt == "md" and export_template == "custom" and not custom_template:
+            return CopilotToolResult(
+                summary="选择自定义模板（custom）时请提供 custom_template 内容",
+                data={"error": "custom_template required"},
+                is_error=True,
+            )
+
+        raw_fields = args.get("fields")
+        validated_fields: list[str] | None = None
+        if isinstance(raw_fields, list) and raw_fields:
+            try:
+                validated_fields = cleaned_data_export.normalize_export_fields(
+                    [str(f) for f in raw_fields],
+                    template=export_template,
+                    include_original=bool(args.get("include_original", False)),
+                )
+            except ValueError as exc:
+                return CopilotToolResult(
+                    summary=str(exc),
+                    data={
+                        "error": "invalid fields",
+                        "allowed_fields": list(cleaned_data_export.ALLOWED_EXPORT_FIELDS.keys()),
+                    },
+                    is_error=True,
+                )
+
         raw_limit = args.get("limit")
         try:
             parsed_limit = (
@@ -467,6 +535,9 @@ class CleaningToolAdapter(CopilotToolPort):
             total_matched=total_matched,
             filters=filters,
             include_original=include_original,
+            template=export_template,
+            fields=validated_fields,
+            custom_template=custom_template,
         ).decode("utf-8")
         if len(preview_md) > 1200:
             preview_md = preview_md[:1200] + "\n\n…（预览已截断，完整内容请点击下载查看）"
@@ -475,13 +546,23 @@ class CleaningToolAdapter(CopilotToolPort):
             {"value": key, "label": meta[2]}
             for key, meta in cleaned_data_export.EXPORT_FORMAT_META.items()
         ]
+        available_templates = [
+            {"value": key, "label": label}
+            for key, label in cleaned_data_export.EXPORT_TEMPLATE_META.items()
+        ]
         format_label = cleaned_data_export.EXPORT_FORMAT_META[export_fmt][2]
+        template_label = cleaned_data_export.EXPORT_TEMPLATE_META[export_template]
         artifact: dict[str, Any] = {
             "datasource_id": str(self._datasource_id),
             "datasource_name": self._datasource_name,
             "format": export_fmt,
             "format_label": format_label,
             "available_formats": available_formats,
+            "template": export_template,
+            "template_label": template_label,
+            "available_templates": available_templates,
+            "fields": validated_fields,
+            "custom_template": custom_template,
             "matched_count": total_matched,
             "export_count": export_count,
             "truncated": total_matched > limit,
@@ -491,11 +572,16 @@ class CleaningToolAdapter(CopilotToolPort):
             "filename": utf8_filename,
             "preview_md": preview_md,
         }
-        summary = f"已生成导出卡片（{format_label}）：命中 {total_matched} 条，" f"可导出 {export_count} 条"
+        summary = (
+            f"已生成导出卡片（{format_label} · {template_label}）：命中 {total_matched} 条，"
+            f"可导出 {export_count} 条"
+        )
         return CopilotToolResult(
             summary=summary,
             data={
                 "format": export_fmt,
+                "template": export_template,
+                "fields": validated_fields,
                 "matched_count": total_matched,
                 "export_count": export_count,
                 "filename": utf8_filename,

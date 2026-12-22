@@ -11,6 +11,8 @@ from app.schemas.base import ORMSchema
 
 ReviewStatus = Literal["pending", "approved", "discarded"]
 TriageZone = Literal["green", "gray", "red"]
+ExportFormat = Literal["md", "csv", "xlsx", "jsonl"]
+ExportTemplate = Literal["audit", "rag_kb", "qa_eval", "custom"]
 
 
 class CleanedDataItem(ORMSchema):
@@ -111,16 +113,37 @@ class DatasourceColumnsResponse(BaseModel):
     structured: bool = False
 
 
+class CleanedDataExportRequest(BaseModel):
+    """清洗结果自定义多格式导出请求体（支持预设模板、字段白名单与安全占位符模板）。"""
+
+    format: ExportFormat = "md"
+    template: ExportTemplate = "audit"
+    fields: list[str] | None = None
+    custom_template: str | None = Field(default=None, max_length=2000)
+    quality_score_min: float | None = Field(default=None, ge=0, le=100)
+    quality_score_max: float | None = Field(default=None, ge=0, le=100)
+    has_issues: bool | None = None
+    issue: str | None = Field(default=None, max_length=64)
+    search: str | None = Field(default=None, max_length=200)
+    triage_zone: TriageZone | None = None
+    review_status: ReviewStatus | None = None
+    include_original: bool = False
+    limit: int = Field(default=2000, ge=1, le=5000)
+
+
 __all__ = [
     "CleanedDataBatchReviewByFilterRequest",
     "CleanedDataBatchReviewRequest",
     "CleanedDataBatchReviewResponse",
     "CleanedDataDetail",
+    "CleanedDataExportRequest",
     "CleanedDataItem",
     "CleanedDataReviewSummary",
     "CleanedDataReviewUpdate",
     "CleanedDataTriageCounts",
     "DatasourceColumnsResponse",
+    "ExportFormat",
+    "ExportTemplate",
     "ReviewStatus",
     "TriageZone",
 ]

@@ -856,3 +856,66 @@ async def test_cleaning_sample_records_forwards_triage_and_has_issues(monkeypatc
     assert captured_kwargs["triage_zone"] == "red"
     assert captured_kwargs["has_issues"] is True
     assert captured_kwargs["params"].limit == 20
+
+
+async def test_cleaning_export_tool_supports_templates_fields_and_custom(monkeypatch) -> None:
+    from app.services.copilot import cleaning_tools
+
+    preview_row = SimpleNamespace(
+        id=uuid.UUID("11111111-2222-3333-4444-555555555555"),
+        quality_score=91.0,
+        review_status="approved",
+        issues=[],
+        user_message="如何开发票？",
+        ai_response="订单完成后在开票中心提交抬头即可。",
+        review_note=None,
+        timestamp=None,
+        original_user_message=None,
+        original_ai_response=None,
+    )
+    monkeypatch.setattr(
+        cleaning_tools.cleaned_repo,
+        "list_for_export",
+        AsyncMock(return_value=([preview_row], 1)),
+    )
+    adapter = CleaningToolAdapter(
+        session=AsyncMock(),
+        datasource_id=uuid.uuid4(),
+        datasource_name="财税库",
+        sample_limit=20,
+    )
+
+    # 1) rag_kb 纯净知识库版
+    kb_res = await adapter.execute("export_cleaned_data", {"format": "md", "template": "rag_kb"})
+    assert kb_res.is_error is False
+    assert kb_res.export_artifact is not None
+    assert kb_res.export_artifact["template"] == "rag_kb"
+    assert "## 如何开发票？" in kb_res.export_artifact["preview_md"]
+    assert "质量分：" not in kb_res.export_artifact["preview_md"]
+
+    # 2) custom_template 自动切 custom 模式并渲染预览
+    custom_res = await adapter.execute(
+        "export_cleaned_data",
+        {
+            "format": "md",
+            "custom_template": "Q{index}: {user_message} => {ai_response}",
+            "fields": ["user_message", "ai_response"],
+        },
+    )
+    assert custom_res.is_error is False
+    assert custom_res.export_artifact is not None
+    assert custom_res.export_artifact["template"] == "custom"
+    assert custom_res.export_artifact["fields"] == ["user_message", "ai_response"]
+    assert "Q1: 如何开发票？ => 订单完成后在开票中心提交抬头即可。" in custom_res.export_artifact["preview_md"]
+
+    # 3) 非法字段报错
+    bad_field = await adapter.execute(
+        "export_cleaned_data", {"format": "csv", "fields": ["bad_col"]}
+    )
+    assert bad_field.is_error is True
+
+    # 4) template=custom 但缺 custom_template 报错
+    missing_tpl = await adapter.execute(
+        "export_cleaned_data", {"format": "md", "template": "custom"}
+    )
+    assert missing_tpl.is_error is True

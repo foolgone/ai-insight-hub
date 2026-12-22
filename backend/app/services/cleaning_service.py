@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -22,9 +23,11 @@ if TYPE_CHECKING:
     from app.agents.cleaning_agent import DataCleaningAgent
 
 from app.core.config import settings
+from app.core.errors import FrameworkErrorCode
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.core.exceptions import (
+    AIInsightHubException,
     CleanedDataNotFoundError,
     DataSourceNotFoundError,
     TaskAlreadyRunningError,
@@ -40,6 +43,8 @@ from app.schemas.cleaned_data import (
     CleanedDataBatchReviewByFilterRequest,
     CleanedDataBatchReviewRequest,
     CleanedDataReviewUpdate,
+    ExportFormat,
+    ExportTemplate,
 )
 from app.services import (
     asr_service,
@@ -822,7 +827,10 @@ async def export_cleaned_data(
     *,
     user: User,
     datasource_id: uuid.UUID,
-    export_format: cleaned_data_export.ExportFormat = "md",
+    export_format: ExportFormat = "md",
+    template: ExportTemplate = "audit",
+    fields: Sequence[str] | None = None,
+    custom_template: str | None = None,
     quality_score_min: float | None = None,
     quality_score_max: float | None = None,
     has_issues: bool | None = None,
@@ -833,7 +841,7 @@ async def export_cleaned_data(
     include_original: bool = False,
     limit: int = cleaned_data_export.DEFAULT_EXPORT_LIMIT,
 ) -> tuple[bytes, str, str, str, int, int]:
-    """按筛选条件导出清洗结果（校验数据源归属，支持 md / csv / xlsx / jsonl）。"""
+    """按筛选条件导出清洗结果（支持预设模板、字段白名单与安全占位符自定义模板）。"""
     datasource = await session.get(DataSource, datasource_id)
     if datasource is None or datasource.deleted_at is not None:
         raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
@@ -861,14 +869,22 @@ async def export_cleaned_data(
         "triage_zone": triage_zone,
         "review_status": review_status,
     }
-    content, media_type, ascii_name, utf8_name = cleaned_data_export.render_cleaned_export(
-        rows,
-        export_format=export_format,
-        datasource_name=datasource.name,
-        total_matched=total_matched,
-        filters=filters,
-        include_original=include_original,
-    )
+    try:
+        content, media_type, ascii_name, utf8_name = cleaned_data_export.render_cleaned_export(
+            rows,
+            export_format=export_format,
+            datasource_name=datasource.name,
+            total_matched=total_matched,
+            filters=filters,
+            include_original=include_original,
+            template=template,
+            fields=fields,
+            custom_template=custom_template,
+        )
+    except ValueError as exc:
+        raise AIInsightHubException(
+            str(exc), code=FrameworkErrorCode.BAD_REQUEST, status_code=422
+        ) from exc
     return content, media_type, ascii_name, utf8_name, len(rows), total_matched
 
 
