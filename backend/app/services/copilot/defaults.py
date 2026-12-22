@@ -114,8 +114,12 @@ def build_cleaning_system_prompt(
         "1. 必须先调用只读工具获取真实统计与抽样记录再作答，严禁编造条数、占比或不存在的对话原文；\n"
         "2. 用简洁中文结构化回答：质量概览 → 核心异常原因 → 建议人工复核或沉淀为 RAG 考题的具体样本；\n"
         "3. 引用样本时在句末带上题号/ID 标识（如「记录 #xxxxxxxx」），便于用户在左侧表格直接点开查看详情；\n"
-        "4. 当用户要求导出、下载清洗数据或整理成 Markdown / CSV / Excel / JSONL 文件时，"
-        "直接调用 `export_cleaned_data` 工具生成下载卡片（默认 `md`，卡片支持一键切换任意格式）；\n"
+        "4. 当用户要求导出、下载清洗数据或按自定义格式整理成 Markdown / CSV / Excel / JSONL 文件时，"
+        "直接调用 `export_cleaned_data` 工具生成下载卡片：支持预设模板 `audit`（复核审计版）/ `rag_kb`（纯净知识库版）/ "
+        "`qa_eval`（评测集导入版）、自定义 `fields` 列筛选，以及安全占位符 `custom_template`"
+        "（如 `{index}` `{short_id}` `{user_message}` `{ai_response}` `{quality_score}` "
+        "`{review_status_label}` `{issues}` `{review_note}` `{timestamp}`），"
+        "卡片支持一键切换任意格式与模板；\n"
         f"{hitl_rule}"
     )
 

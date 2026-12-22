@@ -13,6 +13,28 @@ const DEFAULT_FORMATS = [
   { value: 'jsonl', label: 'JSONL (.jsonl)' },
 ]
 
+const DEFAULT_TEMPLATES = [
+  { value: 'audit', label: '复核审计版' },
+  { value: 'rag_kb', label: '纯净知识库版' },
+  { value: 'qa_eval', label: '评测集导入版' },
+  { value: 'custom', label: '自定义模板' },
+]
+
+const DEFAULT_CUSTOM_TEMPLATE = '### Q{index}: {user_message}\n\n{ai_response}\n\n---'
+
+const FIELD_LABELS = {
+  id: '记录ID',
+  quality_score: '质量分',
+  review_status: '审核状态',
+  issues: '问题标签',
+  user_message: '用户消息',
+  ai_response: 'AI回复',
+  review_note: '审核备注',
+  timestamp: '对话时间',
+  original_user_message: '原始用户消息',
+  original_ai_response: '原始AI回复',
+}
+
 const ZONE_LABELS = {
   green: '绿区（高质量）',
   gray: '灰区（待复核）',
@@ -49,15 +71,27 @@ function buildFilterChips(filters = {}, includeOriginal = false) {
 }
 
 /**
- * 数据清洗助手多格式导出卡片：支持一键切换 md / csv / xlsx / jsonl 下载与 Markdown 预览。
+ * 数据清洗助手多格式自定义导出卡片：支持切换 md/csv/xlsx/jsonl、预设模板与在线编辑占位符模板。
  */
 export function CopilotExportCard({ artifact }) {
   const formats =
     Array.isArray(artifact?.available_formats) && artifact.available_formats.length > 0
       ? artifact.available_formats
       : DEFAULT_FORMATS
+  const templates =
+    Array.isArray(artifact?.available_templates) && artifact.available_templates.length > 0
+      ? artifact.available_templates
+      : DEFAULT_TEMPLATES
   const initialFmt = formats.some(f => f.value === artifact?.format) ? artifact.format : 'md'
+  const initialTpl = templates.some(t => t.value === artifact?.template)
+    ? artifact.template
+    : 'audit'
+
   const [selectedFormat, setSelectedFormat] = useState(initialFmt)
+  const [selectedTemplate, setSelectedTemplate] = useState(initialTpl)
+  const [customTemplate, setCustomTemplate] = useState(
+    artifact?.custom_template || DEFAULT_CUSTOM_TEMPLATE
+  )
   const [downloading, setDownloading] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
 
@@ -65,16 +99,28 @@ export function CopilotExportCard({ artifact }) {
 
   const activeFormatObj = formats.find(f => f.value === selectedFormat) || formats[0]
   const filterChips = buildFilterChips(artifact.filters, artifact.include_original)
+  const selectedFields = Array.isArray(artifact.fields) ? artifact.fields : []
   const countBadge = artifact.truncated
     ? `导出 ${artifact.export_count}/${artifact.matched_count} 条`
     : `共 ${artifact.export_count ?? artifact.matched_count ?? 0} 条`
+  const customTplMissing =
+    selectedFormat === 'md' && selectedTemplate === 'custom' && !customTemplate.trim()
 
   const handleDownload = async () => {
+    if (customTplMissing) {
+      notify.error('请先填写自定义模板内容')
+      return
+    }
     setDownloading(true)
     try {
       const filters = artifact.filters || {}
-      const params = {
+      const payload = {
         format: selectedFormat,
+        template: selectedTemplate,
+        ...(selectedFields.length > 0 ? { fields: selectedFields } : {}),
+        ...(selectedTemplate === 'custom' && customTemplate.trim()
+          ? { custom_template: customTemplate.trim() }
+          : {}),
         ...(filters.triage_zone ? { triage_zone: filters.triage_zone } : {}),
         ...(filters.review_status ? { review_status: filters.review_status } : {}),
         ...(filters.quality_score_min != null
@@ -89,7 +135,7 @@ export function CopilotExportCard({ artifact }) {
         ...(artifact.include_original ? { include_original: true } : {}),
         ...(artifact.limit ? { limit: artifact.limit } : {}),
       }
-      const { blob, filename } = await exportCleanedData(artifact.datasource_id, params)
+      const { blob, filename } = await exportCleanedData(artifact.datasource_id, payload)
       downloadBlobFile(filename, blob)
       notify.success(`已开始下载 ${filename}`)
     } catch (err) {
@@ -111,7 +157,7 @@ export function CopilotExportCard({ artifact }) {
         </span>
       </div>
 
-      {filterChips.length > 0 ? (
+      {filterChips.length > 0 || selectedFields.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {filterChips.map(chip => (
             <span
@@ -121,30 +167,78 @@ export function CopilotExportCard({ artifact }) {
               {chip}
             </span>
           ))}
+          {selectedFields.length > 0 ? (
+            <span className="rounded border border-primary-200 bg-white px-1.5 py-0.5 text-[11px] text-primary-700">
+              字段：{selectedFields.map(f => FIELD_LABELS[f] || f).join('、')}
+            </span>
+          ) : null}
         </div>
       ) : (
         <p className="mt-1.5 text-[11px] text-gray-500">范围：当前数据源全部清洗记录</p>
       )}
 
-      <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="选择导出格式">
-        {formats.map(fmt => {
-          const active = fmt.value === selectedFormat
-          return (
-            <button
-              key={fmt.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setSelectedFormat(fmt.value)}
-              className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
-                active
-                  ? 'border-primary-600 bg-primary-600 text-white'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-primary-300 hover:text-primary-700'
-              }`}
-            >
-              {fmt.label}
-            </button>
-          )
-        })}
+      <div className="mt-2.5 space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择导出格式">
+          {formats.map(fmt => {
+            const active = fmt.value === selectedFormat
+            return (
+              <button
+                key={fmt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedFormat(fmt.value)}
+                className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'border-primary-600 bg-primary-600 text-white'
+                    : 'border-gray-200 bg-white text-gray-700 hover:border-primary-300 hover:text-primary-700'
+                }`}
+              >
+                {fmt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择导出模板">
+          {templates.map(tpl => {
+            const active = tpl.value === selectedTemplate
+            return (
+              <button
+                key={tpl.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedTemplate(tpl.value)}
+                className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'border-amber-500 bg-amber-50 text-amber-800'
+                    : 'border-gray-200 bg-white text-gray-600 hover:border-amber-300 hover:text-amber-800'
+                }`}
+              >
+                {tpl.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {selectedTemplate === 'custom' ? (
+          <div className="rounded border border-amber-200/80 bg-white p-2">
+            <label className="block text-[11px] font-medium text-gray-700">
+              自定义模板（支持安全占位符替换）
+              <textarea
+                rows={4}
+                value={customTemplate}
+                onChange={e => setCustomTemplate(e.target.value)}
+                aria-label="自定义导出模板"
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-gray-800 focus:border-primary-500 focus:outline-none"
+              />
+            </label>
+            <p className="mt-1 text-[10px] leading-snug text-gray-500">
+              可用占位符：{'{index}'} {'{short_id}'} {'{user_message}'} {'{ai_response}'}{' '}
+              {'{quality_score}'} {'{review_status_label}'} {'{issues}'} {'{review_note}'}{' '}
+              {'{timestamp}'}
+            </p>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-primary-100 pt-2">
@@ -164,7 +258,12 @@ export function CopilotExportCard({ artifact }) {
         ) : (
           <span />
         )}
-        <Button size="sm" onClick={handleDownload} loading={downloading} disabled={downloading}>
+        <Button
+          size="sm"
+          onClick={handleDownload}
+          loading={downloading}
+          disabled={downloading || customTplMissing}
+        >
           <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />
           下载 {activeFormatObj.label}
         </Button>

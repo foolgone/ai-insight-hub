@@ -35,10 +35,13 @@ from app.schemas.cleaned_data import (
     CleanedDataBatchReviewRequest,
     CleanedDataBatchReviewResponse,
     CleanedDataDetail,
+    CleanedDataExportRequest,
     CleanedDataItem,
     CleanedDataReviewSummary,
     CleanedDataReviewUpdate,
     DatasourceColumnsResponse,
+    ExportFormat,
+    ExportTemplate,
     ReviewStatus,
     TriageZone,
 )
@@ -603,11 +606,13 @@ async def batch_review_cleaned_data_by_filter(
 
 @router.get(
     "/{datasource_id}/cleaned-data/export",
-    summary="按筛选条件导出清洗结果（md / csv / xlsx / jsonl）",
+    summary="按筛选条件导出清洗结果（md / csv / xlsx / jsonl，兼容 GET）",
 )
 async def export_cleaned_data(
     datasource_id: uuid.UUID,
-    export_format: cleaned_data_export.ExportFormat = Query(default="md", alias="format"),
+    export_format: ExportFormat = Query(default="md", alias="format"),
+    template: ExportTemplate = Query(default="audit"),
+    fields: str | None = Query(default=None, description="可选逗号分隔字段列表"),
     quality_score_min: float | None = Query(default=None, ge=0, le=100),
     quality_score_max: float | None = Query(default=None, ge=0, le=100),
     has_issues: bool | None = Query(default=None),
@@ -624,6 +629,9 @@ async def export_cleaned_data(
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
+    field_list = (
+        [item.strip() for item in fields.split(",") if item.strip()] if fields is not None else None
+    )
     (
         content,
         media_type,
@@ -636,6 +644,8 @@ async def export_cleaned_data(
         user=user,
         datasource_id=datasource_id,
         export_format=export_format,
+        template=template,
+        fields=field_list,
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
         has_issues=has_issues,
@@ -645,6 +655,53 @@ async def export_cleaned_data(
         review_status=review_status,
         include_original=include_original,
         limit=limit,
+    )
+    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(utf8_name)}"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": disposition,
+            "X-Export-Count": str(exported_count),
+            "X-Export-Total": str(total_matched),
+        },
+    )
+
+
+@router.post(
+    "/{datasource_id}/cleaned-data/export",
+    summary="按自定义模板与字段导出清洗结果（支持多行 custom_template）",
+)
+async def export_cleaned_data_post(
+    datasource_id: uuid.UUID,
+    payload: CleanedDataExportRequest,
+    user: User = Depends(require_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    (
+        content,
+        media_type,
+        ascii_name,
+        utf8_name,
+        exported_count,
+        total_matched,
+    ) = await cleaning_service.export_cleaned_data(
+        session,
+        user=user,
+        datasource_id=datasource_id,
+        export_format=payload.format,
+        template=payload.template,
+        fields=payload.fields,
+        custom_template=payload.custom_template,
+        quality_score_min=payload.quality_score_min,
+        quality_score_max=payload.quality_score_max,
+        has_issues=payload.has_issues,
+        issue=payload.issue,
+        search=payload.search,
+        triage_zone=payload.triage_zone,
+        review_status=payload.review_status,
+        include_original=payload.include_original,
+        limit=payload.limit,
     )
     disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(utf8_name)}"
     return Response(
