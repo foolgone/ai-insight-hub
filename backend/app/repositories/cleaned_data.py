@@ -6,14 +6,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, any_, func, literal, not_, or_, select, update
+from sqlalchemy import Select, and_, any_, case, func, literal, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.pagination import PaginationParams
 from app.repositories.pagination import paginate
-from app.models import CleanedData
+from app.models import CleanedData, RawData
 from app.schemas.base import Pagination
 
 #: 允许排序的字段白名单（不在白名单内的 sort 会被忽略）
@@ -22,6 +22,51 @@ SORTABLE: Mapping[str, InstrumentedAttribute] = {
     "quality_score": CleanedData.quality_score,
     "created_at": CleanedData.created_at,
 }
+
+
+def _source_category_rank() -> Any:
+    """来源顺序优先级：1=对话顺序，2=录音转写顺序，3=文本顺序。"""
+    raw_fmt = RawData.raw_content["format"].astext
+    meta_source = CleanedData.metadata_["source"].astext
+    return case(
+        (
+            or_(
+                raw_fmt.in_(("csv", "json", "xlsx", "xls")),
+                meta_source == "rule_parser",
+            ),
+            1,
+        ),
+        (
+            or_(
+                raw_fmt == "media",
+                meta_source.in_(("asr", "asr_structured")),
+            ),
+            2,
+        ),
+        else_=3,
+    )
+
+
+def _source_order_clauses(*, descending: bool = False) -> tuple[Any, ...]:
+    """返回默认来源顺序排序表达式：来源类型 → 文件时间/ID → source_order → 时间 → 创建时间。"""
+    rank = _source_category_rank()
+    if descending:
+        return (
+            rank.desc(),
+            RawData.created_at.desc().nullslast(),
+            CleanedData.raw_data_id.desc(),
+            CleanedData.source_order.desc().nullslast(),
+            CleanedData.timestamp.desc().nullslast(),
+            CleanedData.created_at.desc().nullslast(),
+        )
+    return (
+        rank.asc(),
+        RawData.created_at.asc().nullslast(),
+        CleanedData.raw_data_id.asc(),
+        CleanedData.source_order.asc().nullslast(),
+        CleanedData.timestamp.asc().nullslast(),
+        CleanedData.created_at.asc().nullslast(),
+    )
 
 
 #: 三区分流阈值：绿区 >= 85 且无问题；红区 < 40 或消息为空；其余为灰区
@@ -147,7 +192,7 @@ async def list_for_datasource(
 ) -> tuple[list[CleanedData], Pagination]:
     """数据源下的对话列表（带三区分流 / 质量分 / 问题 / 关键词 / 审核状态 / 时间范围过滤）。"""
     stmt = _filtered(
-        select(CleanedData),
+        select(CleanedData).outerjoin(RawData, CleanedData.raw_data_id == RawData.id),
         datasource_id=datasource_id,
         quality_score_min=quality_score_min,
         quality_score_max=quality_score_max,
@@ -159,6 +204,14 @@ async def list_for_datasource(
         date_from=date_from,
         date_to=date_to,
     )
+    if params.sort is None or params.sort in ("source_order", "-source_order"):
+        stmt = stmt.order_by(*_source_order_clauses(descending=(params.sort == "-source_order")))
+        return await paginate(
+            session,
+            stmt,
+            PaginationParams(page=params.page, limit=params.limit, sort=None),
+            sortable=None,
+        )
     return await paginate(session, stmt, params, sortable=SORTABLE)
 
 

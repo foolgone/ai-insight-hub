@@ -114,6 +114,7 @@ async def _apply_fallback(session: AsyncSession, raw: RawData, code: str) -> tup
         records = [
             {
                 "dialogue_id": "asr-1",
+                "source_order": 1,
                 "timestamp": None,
                 "user_message": str(content.get("text") or "").strip(),
                 "ai_response": "",

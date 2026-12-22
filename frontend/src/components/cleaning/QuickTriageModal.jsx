@@ -153,6 +153,11 @@ export function QuickTriageModal({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
             <div className="flex flex-wrap items-center gap-2">
+              {currentItem.source_order != null ? (
+                <Badge variant="info" size="sm">
+                  #{currentItem.source_order}
+                </Badge>
+              ) : null}
               <span className="font-mono text-gray-500">
                 {String(currentItem.dialogue_id || '').slice(0, 8)}
               </span>

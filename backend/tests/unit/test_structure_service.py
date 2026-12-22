@@ -95,10 +95,12 @@ def test_qa_to_dialogues_maps_and_clamps() -> None:
     assert first["ai_response"] == "我做过后端开发。"
     assert first["quality_score"] == 82
     assert first["source"] == "asr_structured"
+    assert first["source_order"] == 1
     assert first["speaker_pair"] == "inferred"
     assert "speaker_inferred" in first["issues"]
     # 超出 0-100 的分数被截断
     assert dialogues[1]["quality_score"] == 100.0
+    assert dialogues[1]["source_order"] == 2
 
 
 def test_qa_to_dialogues_skips_empty_items() -> None:

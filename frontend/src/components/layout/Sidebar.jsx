@@ -10,6 +10,7 @@ import {
   LuClipboardCheck,
   LuDatabase,
   LuFileText,
+  LuFilter,
   LuFlaskConical,
   LuLayoutDashboard,
   LuLightbulb,
@@ -32,7 +33,20 @@ const MENU_GROUPS = [
     label: '考题准备',
     items: [
       { key: 'datasources', label: '数据源管理', path: '/data-sources', icon: LuDatabase },
-      { key: 'cleaning', label: '数据清洗', path: '/data-cleaning', icon: LuWand2 },
+      {
+        key: 'cleaning',
+        label: '数据清洗',
+        path: '/data-cleaning',
+        icon: LuWand2,
+        end: true,
+        excludePrefix: '/data-cleaning/review',
+      },
+      {
+        key: 'cleaned-review',
+        label: '清洗结果与人工筛选',
+        path: '/data-cleaning/review',
+        icon: LuFilter,
+      },
       { key: 'qa-datasets', label: 'QA 数据集', path: '/qa-datasets', icon: LuListChecks },
     ],
   },
@@ -250,6 +264,7 @@ export function Sidebar() {
                         <NavLink
                           key={item.key}
                           to={item.path}
+                          end={item.end}
                           title={item.label}
                           className={({ isActive }) => {
                             const active = isActive && !excluded

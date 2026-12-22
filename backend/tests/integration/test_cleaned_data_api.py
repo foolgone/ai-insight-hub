@@ -253,3 +253,127 @@ async def test_batch_review_by_filter(client, auth_headers, db_session) -> None:
     assert summary["discarded"] == 1
     assert summary["pending"] == 1
     assert summary["triage_pending"] == {"green": 0, "gray": 1, "red": 0}
+
+
+async def test_default_source_ordering(client, auth_headers, db_session) -> None:
+    """默认按原始顺序排列：对话(csv/json/xlsx) → 录音转写(media) → 文本(txt)，同文件按数值序。"""
+    from app.models import RawData
+
+    datasource_id = await _create_datasource(client, auth_headers)
+    ds_uuid = uuid.UUID(datasource_id)
+
+    # 故意打乱 RawData 创建时间：文本最早、转写居中、对话最晚
+    raw_txt = RawData(
+        datasource_id=ds_uuid,
+        raw_content={"format": "txt", "text": "raw txt"},
+        status="completed",
+        created_at=datetime(2025, 1, 1, 8, 0, 0),
+    )
+    raw_media = RawData(
+        datasource_id=ds_uuid,
+        raw_content={"format": "media", "text": "raw audio"},
+        status="completed",
+        created_at=datetime(2025, 1, 1, 9, 0, 0),
+    )
+    raw_csv = RawData(
+        datasource_id=ds_uuid,
+        raw_content={"format": "csv", "text": "raw csv"},
+        status="completed",
+        created_at=datetime(2025, 1, 1, 10, 0, 0),
+    )
+    db_session.add_all([raw_txt, raw_media, raw_csv])
+    await db_session.flush()
+
+    # 写入顺序也故意打乱；包含 2 与 10 以验证按整数序而非字典序
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_txt.id,
+        source_order=2,
+        user_message="txt-2",
+        quality_score=99.0,
+        metadata_={"source": "llm"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_txt.id,
+        source_order=1,
+        user_message="txt-1",
+        quality_score=10.0,
+        metadata_={"source": "llm"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_media.id,
+        source_order=10,
+        user_message="media-10",
+        quality_score=50.0,
+        metadata_={"source": "asr_structured"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_media.id,
+        source_order=2,
+        user_message="media-2",
+        quality_score=60.0,
+        metadata_={"source": "asr_structured"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_media.id,
+        source_order=1,
+        user_message="media-1",
+        quality_score=70.0,
+        metadata_={"source": "asr_structured"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_csv.id,
+        source_order=2,
+        user_message="csv-2",
+        quality_score=40.0,
+        metadata_={"source": "rule_parser"},
+    )
+    await _seed_cleaned(
+        db_session,
+        datasource_id,
+        raw_data_id=raw_csv.id,
+        source_order=1,
+        user_message="csv-1",
+        quality_score=30.0,
+        metadata_={"source": "rule_parser"},
+    )
+
+    expected = ["csv-1", "csv-2", "media-1", "media-2", "media-10", "txt-1", "txt-2"]
+
+    default_resp = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data",
+        headers=auth_headers,
+    )
+    assert default_resp.status_code == 200, default_resp.text
+    default_items = default_resp.json()["items"]
+    assert [item["user_message"] for item in default_items] == expected
+    assert default_items[0]["source_order"] == 1
+    assert default_items[0]["raw_data_id"] == str(raw_csv.id)
+
+    explicit_resp = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data",
+        headers=auth_headers,
+        params={"sort": "source_order"},
+    )
+    assert explicit_resp.status_code == 200, explicit_resp.text
+    assert [item["user_message"] for item in explicit_resp.json()["items"]] == expected
+
+    # 显式指定质量分倒序时仍按质量分排序
+    by_score_resp = await client.get(
+        f"/api/v1/datasources/{datasource_id}/cleaned-data",
+        headers=auth_headers,
+        params={"sort": "-quality_score"},
+    )
+    assert by_score_resp.status_code == 200, by_score_resp.text
+    assert by_score_resp.json()["items"][0]["user_message"] == "txt-2"

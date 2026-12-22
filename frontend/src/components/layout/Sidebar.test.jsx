@@ -51,6 +51,7 @@ describe('Sidebar', () => {
       '数据概览',
       '数据源管理',
       '数据清洗',
+      '清洗结果与人工筛选',
       'QA 数据集',
       'RAG 评测',
       '单题调试',
@@ -61,6 +62,10 @@ describe('Sidebar', () => {
     ]) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
     }
+    expect(screen.getByRole('link', { name: '清洗结果与人工筛选' })).toHaveAttribute(
+      'href',
+      '/data-cleaning/review'
+    )
     expect(screen.getByRole('link', { name: '单题调试' })).toHaveAttribute(
       'href',
       '/rag-evaluations/playground'
@@ -82,6 +87,16 @@ describe('Sidebar', () => {
     expect(useUiStore.getState().sidebarCollapsed).toBe(true)
     expect(screen.queryByText('数据源管理')).toBeNull()
     expect(screen.getByRole('button', { name: '展开侧边栏' })).toBeInTheDocument()
+  })
+
+  it('访问 /data-cleaning/review 时不高亮数据清洗', () => {
+    mockMatchMedia(false)
+    renderSidebar('/data-cleaning/review')
+
+    const reviewLink = screen.getByRole('link', { name: '清洗结果与人工筛选' })
+    const cleaningLink = screen.getByRole('link', { name: '数据清洗' })
+    expect(reviewLink).toHaveAttribute('aria-current', 'page')
+    expect(cleaningLink).not.toHaveAttribute('aria-current', 'page')
   })
 
   it('移动端抽屉可关闭', () => {

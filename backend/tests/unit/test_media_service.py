@@ -41,7 +41,9 @@ def test_pair_dialogues_lr() -> None:
     assert records[0]["quality_score"] is None
     assert "asr_transcript" in records[0]["issues"]
     assert records[0]["timestamp"] == "2026-11-08T10:00:00"
+    assert records[0]["source_order"] == 1
     assert records[1]["user_message"] == "还有别的办法吗？"
+    assert records[1]["source_order"] == 2
 
 
 def test_pair_dialogues_agent_starts_first() -> None:
@@ -76,6 +78,7 @@ def test_mono_records() -> None:
 
     assert len(records) == 1
     assert records[0]["speaker_pair"] == "mono"
+    assert records[0]["source_order"] == 1
     assert records[0]["ai_response"] == ""
     assert "mono_speaker_unknown" in records[0]["issues"]
 
