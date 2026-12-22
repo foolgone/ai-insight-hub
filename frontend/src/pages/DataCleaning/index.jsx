@@ -327,8 +327,8 @@ export default function DataCleaning() {
       {currentDatasourceId && reviewSummary && reviewSummary.total > 0 ? (
         <div className="flex flex-col gap-3 rounded-md border border-gray-200 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-gray-700">
-            <span className="font-medium text-gray-900">人工筛选进度：</span>
-            共 <strong className="font-mono">{reviewSummary.total}</strong> 条 · 待复核{' '}
+            <span className="font-medium text-gray-900">人工筛选进度：</span>共{' '}
+            <strong className="font-mono">{reviewSummary.total}</strong> 条 · 待复核{' '}
             <strong className="font-mono text-gray-900">{reviewSummary.pending}</strong> · 已通过{' '}
             <strong className="font-mono text-success-700">{reviewSummary.approved}</strong> ·
             已丢弃 <strong className="font-mono text-error-700">{reviewSummary.discarded}</strong>

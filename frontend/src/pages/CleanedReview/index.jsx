@@ -427,10 +427,7 @@ export default function CleanedReview() {
                     (REVIEW_STATUS_BADGE[item.review_status] || REVIEW_STATUS_BADGE.pending).label,
                   ]),
                 ]
-                downloadTextFile(
-                  `cleaned-data-${format(new Date(), 'yyyyMMdd')}.csv`,
-                  toCsv(rows)
-                )
+                downloadTextFile(`cleaned-data-${format(new Date(), 'yyyyMMdd')}.csv`, toCsv(rows))
               }}
               disabled={!currentDatasourceId || cleanedItems.length === 0}
             >

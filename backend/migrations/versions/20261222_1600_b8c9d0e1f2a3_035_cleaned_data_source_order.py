@@ -24,13 +24,13 @@ def upgrade() -> None:
         "cleaned_data",
         ["datasource_id", "raw_data_id", "source_order"],
     )
-    op.execute(
+    op.get_bind().exec_driver_sql(
         """
         UPDATE cleaned_data
         SET source_order = CASE
             WHEN metadata->>'source_dialogue_id' ~ '^[0-9]{1,9}$'
                 THEN (metadata->>'source_dialogue_id')::integer
-            WHEN metadata->>'source_dialogue_id' ~ '^(?:asr|qa)-([0-9]{1,9})$'
+            WHEN metadata->>'source_dialogue_id' ~ '^(asr|qa)-([0-9]{1,9})$'
                 THEN substring(metadata->>'source_dialogue_id' FROM '([0-9]{1,9})$')::integer
             WHEN metadata->>'source_dialogue_id' ~ '([0-9]{1,9})$'
                 THEN substring(metadata->>'source_dialogue_id' FROM '([0-9]{1,9})$')::integer
