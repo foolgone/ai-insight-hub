@@ -1,0 +1,78 @@
+name: Uptime Monitor
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  external-probe:
+    name: 外部可用性巡检
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_URL: https://bjwplus.dpdns.org:8443
+      EXPECTED_IP: 1.14.66.106
+      ISSUE_TITLE: '[告警] 线上服务不可达：https://bjwplus.dpdns.org:8443'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 运行外部冒烟检查（失败自动重试 1 次）
+        id: probe
+        run: |
+          chmod +x scripts/smoke_external.sh
+          set +e
+          bash scripts/smoke_external.sh "$TARGET_URL" "$EXPECTED_IP" > /tmp/smoke.log 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "首次探测失败（rc=$rc），5 秒后重试..."
+            sleep 5
+            bash scripts/smoke_external.sh "$TARGET_URL" "$EXPECTED_IP" > /tmp/smoke.log 2>&1
+            rc=$?
+          fi
+          cat /tmp/smoke.log
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: 失败时告警建单 / 恢复时自动关单
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          PROBE_RC: ${{ steps.probe.outputs.rc }}
+          PROBE_TIME: ${{ steps.probe.outputs.timestamp }}
+        run: |
+          smoke_out=$(cat /tmp/smoke.log)
+          open_issue=$(gh issue list --state open --label incident --search "$ISSUE_TITLE in:title" --json number,title --jq "map(select(.title == \"$ISSUE_TITLE\")) | .[0].number // \"\"")
+
+          if [ "$PROBE_RC" -ne 0 ]; then
+            body=$(printf '外部巡检检测到 **%s** 连续两次探测失败。\n\n- 检测时间：`%s`\n- Workflow：`%s`\n\n```text\n%s\n```\n' "$TARGET_URL" "$PROBE_TIME" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" "$smoke_out")
+            if [ -n "$open_issue" ]; then
+              gh issue comment "$open_issue" --body "$body"
+            else
+              gh label create incident --color d93f0b --description "Production availability incident" 2>/dev/null || true
+              gh issue create --title "$ISSUE_TITLE" --label incident --body "$body"
+            fi
+            if [ -n "$ALERT_WEBHOOK_URL" ]; then
+              payload=$(python3 -c 'import json,sys; print(json.dumps({"msg_type":"text","content":{"text":sys.argv[1]}}))' "[告警] ${TARGET_URL} 外部探测失败 (${PROBE_TIME})")
+              curl -fsS -X POST -H 'Content-Type: application/json' -d "$payload" "$ALERT_WEBHOOK_URL" || true
+            fi
+            exit 1
+          fi
+
+          if [ -n "$open_issue" ]; then
+            gh issue comment "$open_issue" --body "[已恢复] 外部巡检于 \`${PROBE_TIME}\` 恢复正常：\n\n\`\`\`text\n${smoke_out}\n\`\`\`"
+            gh issue close "$open_issue"
+            if [ -n "$ALERT_WEBHOOK_URL" ]; then
+              payload=$(python3 -c 'import json,sys; print(json.dumps({"msg_type":"text","content":{"text":sys.argv[1]}}))' "[已恢复] ${TARGET_URL} 外部探测恢复正常 (${PROBE_TIME})")
+              curl -fsS -X POST -H 'Content-Type: application/json' -d "$payload" "$ALERT_WEBHOOK_URL" || true
+            fi
+          fi
