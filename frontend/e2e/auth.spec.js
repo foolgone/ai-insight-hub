@@ -24,7 +24,7 @@ test.describe('认证与守卫', () => {
   test('错误密码 → 提示错误且停留在登录页', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('邮箱').fill(CREDENTIALS.email)
-    await page.getByLabel('密码').fill('definitely-wrong-password')
+    await page.getByLabel('密码', { exact: true }).fill('definitely-wrong-password')
     await page.getByRole('button', { name: '登录', exact: true }).click()
 
     await expect(page.getByRole('alert')).toContainText('邮箱或密码错误')
