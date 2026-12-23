@@ -11,3 +11,7 @@ export const DEMO_MODAL_NOTICE =
 export function isDemoUser(user) {
   return user?.email === DEMO_ACCOUNT.email
 }
+
+export function isDemoMode() {
+  return import.meta.env.VITE_DEMO_MODE === 'true'
+}

@@ -64,4 +64,29 @@ describe('Input', () => {
     expect(screen.getByTestId('prefix-icon')).toBeInTheDocument()
     expect(screen.getByTestId('suffix-icon')).toBeInTheDocument()
   })
+
+  it('password 类型支持显示/隐藏切换', async () => {
+    const user = userEvent.setup()
+    render(
+      <div>
+        <label htmlFor="pwd-field">密码</label>
+        <Input id="pwd-field" type="password" value="secret123" onChange={() => {}} />
+      </div>
+    )
+
+    const input = screen.getByLabelText('密码')
+    expect(input).toHaveAttribute('type', 'password')
+
+    const showBtn = screen.getByRole('button', { name: '显示密码' })
+    expect(showBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(showBtn)
+    expect(input).toHaveAttribute('type', 'text')
+
+    const hideBtn = screen.getByRole('button', { name: '隐藏密码' })
+    expect(hideBtn).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(hideBtn)
+    expect(input).toHaveAttribute('type', 'password')
+  })
 })

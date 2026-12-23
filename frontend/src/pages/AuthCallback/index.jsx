@@ -78,9 +78,5 @@ export default function AuthCallback() {
     )
   }
 
-  return (
-    <div className="grid min-h-screen place-items-center bg-gray-50">
-      <PageLoading label="正在完成第三方登录..." />
-    </div>
-  )
+  return <PageLoading fullscreen label="正在完成第三方登录..." />
 }

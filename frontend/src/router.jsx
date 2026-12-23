@@ -33,13 +33,7 @@ import {
 /** 路由表（D-F06 / §7.1）：8 个业务路由 + 404。 */
 export function AppRoutes() {
   return (
-    <Suspense
-      fallback={
-        <div className="grid min-h-screen place-items-center bg-gray-50">
-          <PageLoading label="正在加载..." />
-        </div>
-      }
-    >
+    <Suspense fallback={<PageLoading fullscreen label="正在加载工作台..." />}>
       <Routes>
         <Route element={<PublicOnlyRoute />}>
           <Route path="/login" element={<Login />} />
