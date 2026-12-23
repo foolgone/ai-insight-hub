@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import Login from './index'
 import { fetchOAuthProviders, login as loginApi } from '../../api/auth'
 import { clearAuth } from '../../lib/authStorage'
+import * as demoAccount from '../../lib/demoAccount'
 import { clearAccessToken } from '../../lib/token'
 import { useAuthStore } from '../../stores/authStore'
 
@@ -45,6 +46,7 @@ describe('Login', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     clearAuth()
     clearAccessToken()
     useAuthStore.setState({ user: null, remember: false })
@@ -61,13 +63,16 @@ describe('Login', () => {
     expect(loginApi).not.toHaveBeenCalled()
   })
 
-  it('登录成功后按 returnUrl 跳转并写入会话', async () => {
+  it('登录成功后按 returnUrl 跳转并默认不记住我（仅 sessionStorage）', async () => {
     loginApi.mockResolvedValue({
       user: USER,
       access_token: 'access',
     })
     const user = userEvent.setup()
     renderLogin('/login?returnUrl=%2Fdata-sources')
+
+    expect(screen.getByRole('checkbox', { name: '记住我' })).not.toBeChecked()
+    expect(screen.getByText('7 天内免重登，公共设备请勿勾选')).toBeInTheDocument()
 
     await fillCredentials(user)
     await user.click(screen.getByRole('button', { name: '登录' }))
@@ -78,6 +83,28 @@ describe('Login', () => {
     })
     expect(await screen.findByText('datasources-page')).toBeInTheDocument()
     expect(useAuthStore.getState().user).toEqual(USER)
+    expect(useAuthStore.getState().remember).toBe(false)
+    expect(localStorage.getItem('aiih.auth')).toBeNull()
+    expect(sessionStorage.getItem('aiih.auth')).toContain(USER.email)
+    expect(sessionStorage.getItem('aiih.auth')).not.toContain('refresh')
+    expect(sessionStorage.getItem('aiih.auth')).not.toContain('access')
+  })
+
+  it('勾选记住我后持久化用户信息到 localStorage', async () => {
+    loginApi.mockResolvedValue({
+      user: USER,
+      access_token: 'access',
+    })
+    const user = userEvent.setup()
+    renderLogin()
+
+    await user.click(screen.getByRole('checkbox', { name: '记住我' }))
+    await fillCredentials(user)
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByText('dashboard-page')).toBeInTheDocument()
+    expect(useAuthStore.getState().remember).toBe(true)
+    expect(localStorage.getItem('aiih.auth')).toContain(USER.email)
   })
 
   it('登录失败展示错误文案并保持未登录', async () => {
@@ -96,33 +123,17 @@ describe('Login', () => {
     expect(useAuthStore.getState().user).toBeNull()
   })
 
-  it('未勾选记住我时只持久化用户信息（不落 token）', async () => {
-    loginApi.mockResolvedValue({
-      user: USER,
-      access_token: 'access',
-    })
-    const user = userEvent.setup()
-    renderLogin()
-
-    await user.click(screen.getByRole('checkbox', { name: '记住我' }))
-    await fillCredentials(user)
-    await user.click(screen.getByRole('button', { name: '登录' }))
-
-    expect(await screen.findByText('dashboard-page')).toBeInTheDocument()
-    expect(useAuthStore.getState().remember).toBe(false)
-    expect(localStorage.getItem('aiih.auth')).toBeNull()
-    // T4：refresh token 在 HttpOnly Cookie，access token 只在内存
-    expect(sessionStorage.getItem('aiih.auth')).toContain(USER.email)
-    expect(sessionStorage.getItem('aiih.auth')).not.toContain('refresh')
-    expect(sessionStorage.getItem('aiih.auth')).not.toContain('access')
-  })
-
-  it('提交中禁用按钮并显示登录中', async () => {
+  it('支持密码显示/隐藏切换且提交中禁用输入', async () => {
     loginApi.mockReturnValue(new Promise(() => {}))
     const user = userEvent.setup()
     renderLogin()
 
     await fillCredentials(user)
+    const pwdInput = screen.getByLabelText('密码')
+    expect(pwdInput).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: '显示密码' }))
+    expect(pwdInput).toHaveAttribute('type', 'text')
+
     await user.click(screen.getByRole('button', { name: '登录' }))
 
     const button = screen.getByRole('button', { name: '登录中...' })
@@ -131,7 +142,17 @@ describe('Login', () => {
     expect(screen.getByLabelText('邮箱')).toBeDisabled()
   })
 
-  it('后端启用 GitHub OAuth 时渲染第三方登录按钮与注册/找回密码入口', async () => {
+  it('未启用第三方登录时副标题不提及第三方账号，且默认隐藏演示账号', async () => {
+    renderLogin()
+
+    await waitFor(() => expect(fetchOAuthProviders).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('使用邮箱和密码进入工作台。')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /使用 GitHub 登录/ })).toBeNull()
+    expect(screen.queryByText(/演示环境/)).toBeNull()
+    expect(screen.queryByText(/demo123/)).toBeNull()
+  })
+
+  it('后端启用 GitHub OAuth 时副标题与第三方按钮同步渲染', async () => {
     fetchOAuthProviders.mockResolvedValue({
       providers: [{ provider: 'github', name: 'GitHub' }],
     })
@@ -139,10 +160,24 @@ describe('Login', () => {
 
     const githubLink = await screen.findByRole('link', { name: /使用 GitHub 登录/ })
     expect(githubLink).toHaveAttribute('href', '/api/v1/auth/oauth/github/authorize')
+    expect(screen.getByText('使用邮箱密码或第三方账号进入工作台。')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '立即注册' })).toHaveAttribute('href', '/register')
     expect(screen.getByRole('link', { name: '忘记密码？' })).toHaveAttribute(
       'href',
       '/forgot-password'
     )
+  })
+
+  it('演示模式下展示警示说明与一键填入按钮，但不展示明文密码', async () => {
+    vi.spyOn(demoAccount, 'isDemoMode').mockReturnValue(true)
+    const user = userEvent.setup()
+    renderLogin()
+
+    expect(screen.getByText('演示环境 · 数据可能定期清空')).toBeInTheDocument()
+    expect(screen.queryByText(/demo123/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '一键填入演示账号' }))
+    expect(screen.getByLabelText('邮箱')).toHaveValue(demoAccount.DEMO_ACCOUNT.email)
+    expect(screen.getByLabelText('密码')).toHaveValue(demoAccount.DEMO_ACCOUNT.password)
   })
 })

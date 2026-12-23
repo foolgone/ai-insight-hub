@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { fetchOAuthProviders, getOAuthAuthorizeUrl } from '../../api/auth'
+import { getOAuthAuthorizeUrl } from '../../api/auth'
+import { useOAuthProviders } from '../../hooks/useOAuthProviders'
 
 function GitHubIcon({ className = 'h-4 w-4' }) {
   return (
@@ -20,28 +20,12 @@ function ProviderIcon({ provider }) {
 
 /**
  * 动态第三方登录按钮：按后端 `GET /auth/oauth/providers` 返回列表渲染，未配置时静默隐藏。
- * @param {{ actionLabel?: string }} props
+ * @param {{ actionLabel?: string, providers?: Array<{ provider: string, name: string }> }} props
  */
-export function OAuthButtons({ actionLabel = '登录' }) {
-  const [providers, setProviders] = useState([])
-
-  useEffect(() => {
-    let active = true
-    if (typeof fetchOAuthProviders !== 'function') return undefined
-    Promise.resolve()
-      .then(() => fetchOAuthProviders())
-      .then(data => {
-        if (active && Array.isArray(data?.providers)) {
-          setProviders(data.providers)
-        }
-      })
-      .catch(() => {
-        // 第三方登录列表拉取失败时静默降级，不阻塞邮箱密码登录
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+export function OAuthButtons({ actionLabel = '登录', providers: externalProviders }) {
+  const hasExternal = Array.isArray(externalProviders)
+  const { providers: fetchedProviders } = useOAuthProviders(!hasExternal)
+  const providers = hasExternal ? externalProviders : fetchedProviders
 
   if (providers.length === 0) return null
 
@@ -49,9 +33,7 @@ export function OAuthButtons({ actionLabel = '登录' }) {
     <div className="mt-6">
       <div className="relative flex items-center py-2">
         <div className="flex-grow border-t border-gray-200" />
-        <span className="mx-3 shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-400">
-          或第三方账号
-        </span>
+        <span className="mx-3 shrink-0 text-xs font-medium text-gray-500">或使用第三方账号</span>
         <div className="flex-grow border-t border-gray-200" />
       </div>
 
@@ -60,7 +42,7 @@ export function OAuthButtons({ actionLabel = '登录' }) {
           <a
             key={item.provider}
             href={getOAuthAuthorizeUrl(item.provider)}
-            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:border-primary-300 hover:bg-primary-50/40 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="flex min-h-[42px] w-full items-center justify-center gap-2.5 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 shadow-sm transition-all hover:border-primary-400 hover:bg-primary-50/40 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             <ProviderIcon provider={item.provider} />
             <span>

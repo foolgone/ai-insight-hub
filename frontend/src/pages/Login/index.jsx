@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthShell } from '../../components/auth/AuthShell'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
+import { useOAuthProviders } from '../../hooks/useOAuthProviders'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Input } from '../../components/Input'
 import { useAuth } from '../../hooks/useAuth'
-import { DEMO_ACCOUNT } from '../../lib/demoAccount'
+import { DEMO_ACCOUNT, isDemoMode } from '../../lib/demoAccount'
 import { getErrorMessage } from '../../lib/errorMessages'
 import { notify } from '../../lib/toast'
 
@@ -16,16 +17,17 @@ export default function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { login } = useAuth()
+  const { providers } = useOAuthProviders()
+  const demoEnabled = isDemoMode()
 
   const [form, setForm] = useState({ email: '', password: '' })
-  const [remember, setRemember] = useState(true)
+  const [remember, setRemember] = useState(false)
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
 
   const prefillDemo = () => {
     setForm({ email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password })
     setErrors({})
-    // 不自动提交：让访客自己点登录
   }
 
   const updateField = (field, value) => {
@@ -67,27 +69,23 @@ export default function Login() {
     }
   }
 
+  const subtitle =
+    providers.length > 0 ? '使用邮箱密码或第三方账号进入工作台。' : '使用邮箱和密码进入工作台。'
+
   return (
-    <AuthShell
-      eyebrow="Sign in / 登录"
-      title="欢迎回来"
-      subtitle="使用邮箱密码或第三方账号进入工作台。"
-    >
-      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
+    <AuthShell eyebrow="Sign in / 登录" title="欢迎回来" subtitle={subtitle}>
+      <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
         {errors.form ? (
           <div
             role="alert"
-            className="border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700"
+            className="rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-sm text-error-700"
           >
             {errors.form}
           </div>
         ) : null}
 
         <div>
-          <label
-            htmlFor="login-email"
-            className="mb-2 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
-          >
+          <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-gray-700">
             邮箱
           </label>
           <Input
@@ -105,7 +103,7 @@ export default function Login() {
         <div>
           <label
             htmlFor="login-password"
-            className="mb-2 block font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500"
+            className="mb-1.5 block text-xs font-medium text-gray-700"
           >
             密码
           </label>
@@ -121,54 +119,56 @@ export default function Login() {
           />
         </div>
 
-        <div className="flex items-center justify-between">
-          <Checkbox
-            label="记住我"
-            checked={remember}
-            onCheckedChange={checked => setRemember(checked === true)}
-            disabled={submitting}
-          />
-          <Link
-            to="/forgot-password"
-            className="text-xs text-gray-500 underline-offset-4 transition-colors hover:text-gray-900 hover:underline"
-          >
-            忘记密码？
-          </Link>
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <Checkbox
+              label="记住我"
+              checked={remember}
+              onCheckedChange={checked => setRemember(checked === true)}
+              disabled={submitting}
+            />
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-gray-600 underline-offset-4 transition-colors hover:text-primary-600 hover:underline"
+            >
+              忘记密码？
+            </Link>
+          </div>
+          <p className="mt-1.5 text-xs text-gray-600">7 天内免重登，公共设备请勿勾选</p>
         </div>
 
-        <Button type="submit" fullWidth loading={submitting} disabled={submitting}>
+        <Button type="submit" fullWidth size="lg" loading={submitting} disabled={submitting}>
           {submitting ? '登录中...' : '登录'}
         </Button>
       </form>
 
-      <OAuthButtons actionLabel="登录" />
+      <OAuthButtons actionLabel="登录" providers={providers} />
 
       <p className="mt-6 text-center text-sm text-gray-600">
         还没有账号？{' '}
-        <Link to="/register" className="font-medium text-gray-900 underline underline-offset-4">
+        <Link to="/register" className="font-medium text-primary-700 underline underline-offset-4">
           立即注册
         </Link>
       </p>
 
-      <div className="mt-8 border-t border-gray-300 pt-5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">
-              体验账号
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-gray-700">
-              {DEMO_ACCOUNT.email} / {DEMO_ACCOUNT.password}
-            </p>
-          </div>
-          <button
+      {demoEnabled ? (
+        <div className="mt-6 rounded-xl border border-warning-200 bg-warning-50/70 p-4">
+          <p className="text-xs font-semibold text-warning-900">演示环境 · 数据可能定期清空</p>
+          <p className="mt-1 text-xs leading-relaxed text-warning-800">
+            演示账号数据与个人账号隔离，仅用于功能体验，请勿上传敏感或正式业务数据。
+          </p>
+          <Button
             type="button"
-            className="link-quiet font-mono text-[10px] uppercase tracking-[0.14em]"
+            variant="outline"
+            size="sm"
+            className="mt-3"
             onClick={prefillDemo}
+            disabled={submitting}
           >
-            填入
-          </button>
+            一键填入演示账号
+          </Button>
         </div>
-      </div>
+      ) : null}
     </AuthShell>
   )
 }

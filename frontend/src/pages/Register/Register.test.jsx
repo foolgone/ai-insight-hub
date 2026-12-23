@@ -65,19 +65,41 @@ describe('Register', () => {
     expect(cooldownBtn).toBeDisabled()
   })
 
-  it('校验密码长度与一致性', async () => {
+  it('常驻展示密码规则、实时更新强度并校验长度与一致性', async () => {
     const user = userEvent.setup()
     renderRegister()
+
+    expect(screen.getByText('至少 8 位字符（必填）')).toBeInTheDocument()
+    expect(screen.getByText('包含字母和数字（建议）')).toBeInTheDocument()
+    expect(screen.getByText('包含大小写或特殊字符（建议）')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('邮箱'), 'new@example.com')
     await user.type(screen.getByLabelText('邮箱验证码'), '123456')
     await user.type(screen.getByLabelText('密码'), 'short')
+    expect(screen.getByText('密码强度：弱')).toBeInTheDocument()
+
     await user.type(screen.getByLabelText('确认密码'), 'mismatch')
     await user.click(screen.getByRole('button', { name: '注册并进入工作台' }))
 
     expect(screen.getByText('密码至少 8 位')).toBeInTheDocument()
     expect(screen.getByText('两次输入的密码不一致')).toBeInTheDocument()
     expect(registerApi).not.toHaveBeenCalled()
+
+    await user.clear(screen.getByLabelText('密码'))
+    await user.type(screen.getByLabelText('密码'), 'StrongPass123!')
+    expect(screen.getByText('密码强度：强')).toBeInTheDocument()
+  })
+
+  it('点击服务条款与隐私政策打开说明弹窗', async () => {
+    const user = userEvent.setup()
+    renderRegister()
+
+    await user.click(screen.getByRole('button', { name: '《服务条款》' }))
+    expect(await screen.findByRole('dialog', { name: '服务条款' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '我知道了' }))
+
+    await user.click(screen.getByRole('button', { name: '《隐私政策》' }))
+    expect(await screen.findByRole('dialog', { name: '隐私政策' })).toBeInTheDocument()
   })
 
   it('注册成功后自动登录并跳转工作台', async () => {
