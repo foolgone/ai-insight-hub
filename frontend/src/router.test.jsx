@@ -131,7 +131,7 @@ describe('AppRoutes', () => {
       await screen.findByRole('heading', { name: '数据概览' }, { timeout: 10000 })
     ).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: '主菜单' })).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: '面包屑' })).toHaveTextContent('数据概览')
+    expect(screen.queryByRole('navigation', { name: '面包屑' })).toBeNull()
   })
 
   it('未知路由渲染 404', async () => {
@@ -171,5 +171,10 @@ describe('AppRoutes', () => {
     expect(
       await screen.findByRole('heading', { name: heading }, { timeout: 5000 })
     ).toBeInTheDocument()
+    if (path === '/quality-assessment/abc') {
+      const breadcrumb = screen.getByRole('navigation', { name: '面包屑' })
+      expect(breadcrumb).toHaveTextContent('质量评估')
+      expect(breadcrumb).toHaveTextContent('详情')
+    }
   })
 })

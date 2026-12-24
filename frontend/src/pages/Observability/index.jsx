@@ -89,10 +89,15 @@ export default function ObservabilityPage() {
   const traces = tracesQuery.data?.items || []
   const pagination = tracesQuery.data?.pagination
 
+  const scopedCalls = overview?.scoped_calls ?? 0
+  const traceCount = overview?.trace_count ?? 0
+  const hasCalls = scopedCalls > 0 || traceCount > 0
   const successPct =
-    overview && typeof overview.success_rate === 'number'
+    scopedCalls > 0 && typeof overview?.success_rate === 'number'
       ? `${(overview.success_rate * 100).toFixed(1)}%`
       : '—'
+  const errorRatePct =
+    scopedCalls > 0 ? `${(((overview?.scoped_errors ?? 0) / scopedCalls) * 100).toFixed(1)}%` : '—'
 
   const columns = [
     {
@@ -229,23 +234,38 @@ export default function ObservabilityPage() {
         error={overviewQuery.isError ? overviewQuery.error : null}
         onRetry={() => overviewQuery.refetch()}
       >
+        {!hasCalls ? (
+          <div
+            role="status"
+            className="rounded-md border border-gray-200 bg-gray-50 px-4 py-2.5 text-xs text-gray-600"
+          >
+            暂无调用数据，产生 Trace 后自动汇总（当前统计窗口：近 {overview?.hours ?? hours}{' '}
+            小时）。
+          </div>
+        ) : null}
+
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
-              调用量 / 成功率
-            </p>
+            <p className="text-xs font-medium text-gray-500">调用量 / 成功率</p>
             <p className="mt-2 text-2xl font-bold text-gray-900">
-              {overview?.scoped_calls ?? 0}{' '}
-              <span className="text-base font-medium text-success-700">({successPct})</span>
+              {scopedCalls}{' '}
+              <span
+                className={
+                  scopedCalls > 0
+                    ? 'text-base font-medium text-success-700'
+                    : 'text-base font-medium text-gray-500'
+                }
+              >
+                ({successPct})
+              </span>
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              共 {overview?.trace_count ?? 0} 条 Trace · 失败 {overview?.scoped_errors ?? 0} 次
+              共 {traceCount} 条 Trace · 失败 {overview?.scoped_errors ?? 0} 次 · 错误率{' '}
+              {errorRatePct}
             </p>
           </div>
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
-              P50 / P95 延迟
-            </p>
+            <p className="text-xs font-medium text-gray-500">P50 / P95 延迟</p>
             <p className="mt-2 text-2xl font-bold text-gray-900">
               {formatDurationMs(overview?.p50_duration_ms)}{' '}
               <span className="text-sm font-medium text-gray-500">
@@ -257,9 +277,7 @@ export default function ObservabilityPage() {
             </p>
           </div>
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
-              累计 Token
-            </p>
+            <p className="text-xs font-medium text-gray-500">累计 Token</p>
             <p className="mt-2 text-2xl font-bold text-gray-900">
               {formatTokens((overview?.input_tokens || 0) + (overview?.output_tokens || 0))}
             </p>
@@ -269,9 +287,7 @@ export default function ObservabilityPage() {
             </p>
           </div>
           <div className="rounded-md border border-gray-200 bg-white p-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-400">
-              估算 LLM 成本
-            </p>
+            <p className="text-xs font-medium text-gray-500">估算 LLM 成本</p>
             <p className="mt-2 text-2xl font-bold text-gray-900">
               {formatCostUsd(overview?.cost_usd || 0)}
             </p>

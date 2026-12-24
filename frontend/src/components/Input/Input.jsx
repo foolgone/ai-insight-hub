@@ -80,7 +80,7 @@ export function Input({
           aria-invalid={hasError || undefined}
           aria-describedby={error || helperText ? messageId : undefined}
           className={clsx(
-            'h-full w-full min-w-0 bg-transparent text-sm text-gray-900 placeholder:text-gray-500',
+            'h-full w-full min-w-0 bg-transparent text-sm text-gray-900 placeholder:text-[var(--text-placeholder)]',
             'focus:outline-none disabled:cursor-not-allowed',
             className
           )}

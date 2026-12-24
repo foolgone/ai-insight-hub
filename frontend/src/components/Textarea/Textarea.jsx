@@ -47,7 +47,7 @@ export function Textarea({
         aria-invalid={hasError || undefined}
         aria-describedby={error || helperText ? messageId : undefined}
         className={clsx(
-          'min-h-20 w-full resize-y rounded border bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400',
+          'min-h-20 w-full resize-y rounded border bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-[var(--text-placeholder)]',
           'focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60',
           hasError
             ? 'border-error-500 focus:ring-error-500'

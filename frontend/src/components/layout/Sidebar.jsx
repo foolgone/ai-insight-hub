@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
@@ -122,6 +122,7 @@ export function Sidebar() {
   const mobileOpen = useUiStore(state => state.mobileSidebarOpen)
   const closeMobile = useUiStore(state => state.closeMobileSidebar)
   const [collapsedGroups, setCollapsedGroups] = useState({})
+  const navRef = useRef(null)
 
   const toggleGroup = key => {
     setCollapsedGroups(prev => ({ ...prev, [key]: !prev[key] }))
@@ -130,6 +131,28 @@ export function Sidebar() {
   useEffect(() => {
     if (isMobile) closeMobile()
   }, [isMobile, pathname, closeMobile])
+
+  // 若当前路由落在可折叠分组内，自动展开该分组确保导航项可达
+  useEffect(() => {
+    const matchedGroup = MENU_GROUPS.find(
+      group =>
+        group.collapsible &&
+        group.items.some(item => pathname === item.path || pathname.startsWith(`${item.path}/`))
+    )
+    if (matchedGroup) {
+      setCollapsedGroups(prev =>
+        prev[matchedGroup.key] ? { ...prev, [matchedGroup.key]: false } : prev
+      )
+    }
+  }, [pathname])
+
+  // 矮视口下自动将当前激活的导航项滚入可视区域
+  useEffect(() => {
+    const activeEl = navRef.current?.querySelector('[aria-current="page"]')
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [pathname, collapsed, isMobile, mobileOpen, collapsedGroups])
 
   const showLabel = isMobile || !collapsed
   const hiddenOnMobile = isMobile && !mobileOpen
@@ -155,12 +178,12 @@ export function Sidebar() {
                 'fixed inset-y-0 left-0 z-40 w-64 shadow-xl',
                 mobileOpen ? 'translate-x-0' : '-translate-x-full'
               )
-            : clsx('sticky top-0 h-screen', collapsed ? 'w-16' : 'w-60')
+            : clsx('sticky top-0 h-screen overflow-hidden', collapsed ? 'w-16' : 'w-60')
         )}
       >
         <div
           className={clsx(
-            'flex h-16 items-center gap-3 border-b border-gray-100 px-4',
+            'flex h-16 shrink-0 items-center gap-3 border-b border-gray-100 px-4',
             !showLabel && 'justify-center px-0'
           )}
         >
@@ -192,7 +215,11 @@ export function Sidebar() {
           ) : null}
         </div>
 
-        <nav aria-label="主菜单" className="flex-1 overflow-y-auto py-4">
+        <nav
+          ref={navRef}
+          aria-label="主菜单"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3"
+        >
           <div className="space-y-1 px-2.5">
             {TOP_ITEMS.map(item => {
               const Icon = item.icon
@@ -321,6 +348,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={toggleSidebar}
+              title={collapsed ? '展开侧边栏' : '折叠侧边栏'}
               aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
               aria-expanded={!collapsed}
               className="flex h-9 w-full items-center justify-center gap-2 rounded-lg text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"

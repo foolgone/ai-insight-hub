@@ -271,18 +271,14 @@ export function RagCaseQuickReviewModal({
 
           <div className="space-y-3 rounded-md border border-gray-200 bg-white p-3.5">
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                问题（Question）
-              </p>
+              <p className="text-xs font-medium text-gray-500">问题</p>
               <p className="mt-1 whitespace-pre-wrap text-sm font-medium text-gray-900">
                 {currentItem?.query || '（数据集条目未返回问题文本，请打开详细 Case 查看 Trace）'}
               </p>
             </div>
             {currentItem?.gold_answer ? (
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                  参考答案（Gold Answer）
-                </p>
+                <p className="text-xs font-medium text-gray-500">参考答案</p>
                 <p className="mt-1 whitespace-pre-wrap text-xs text-gray-700">
                   {currentItem.gold_answer}
                 </p>

@@ -85,7 +85,11 @@ export function KnowledgeEntryCard({
                 description="删除后不可恢复。"
                 onConfirm={onDelete}
               >
-                <Button size="sm" variant="ghost">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-error-600 hover:bg-error-50 hover:text-error-700"
+                >
                   删除
                 </Button>
               </Popconfirm>

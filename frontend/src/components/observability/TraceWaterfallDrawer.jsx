@@ -117,9 +117,7 @@ export function TraceWaterfallDrawer({ traceId, highlightRagTraceId = null, onCl
 
             <div className="grid gap-4 lg:grid-cols-12">
               <div className="space-y-1.5 rounded-md border border-gray-200 bg-white p-2.5 lg:col-span-7">
-                <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-gray-400">
-                  调用瀑布图（Timeline）
-                </p>
+                <p className="px-1 text-xs font-medium text-gray-500">调用瀑布图</p>
                 <div className="max-h-[62vh] space-y-1 overflow-y-auto pr-1">
                   {rows.map(row => {
                     if (row.type === 'group') {

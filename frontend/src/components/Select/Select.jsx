@@ -102,7 +102,10 @@ export function Select({
           >
             <span
               title={labelText || undefined}
-              className={clsx('truncate', labelText ? 'text-gray-900' : 'text-gray-400')}
+              className={clsx(
+                'truncate',
+                labelText ? 'text-gray-900' : 'text-[var(--text-placeholder)]'
+              )}
             >
               {labelText || placeholder}
             </span>

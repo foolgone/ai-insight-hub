@@ -13,6 +13,9 @@
     --paper: theme('colors.gray.50');
     --ink: theme('colors.gray.900');
     --line: theme('colors.gray.200');
+    --text-muted: #5f6f85;
+    --text-secondary: #526075;
+    --text-placeholder: #738297;
   }
 
   html {

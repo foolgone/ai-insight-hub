@@ -6,6 +6,7 @@ import { Sidebar } from './Sidebar'
 import { useUiStore } from '../../stores/uiStore'
 
 const ORIGINAL_MATCH_MEDIA = window.matchMedia
+const ORIGINAL_SCROLL_INTO_VIEW = HTMLElement.prototype.scrollIntoView
 
 function mockMatchMedia(matcher) {
   window.matchMedia = vi.fn().mockImplementation(query => ({
@@ -36,6 +37,7 @@ describe('Sidebar', () => {
 
   afterEach(() => {
     window.matchMedia = ORIGINAL_MATCH_MEDIA
+    HTMLElement.prototype.scrollIntoView = ORIGINAL_SCROLL_INTO_VIEW
     useUiStore.setState({ sidebarCollapsed: false, mobileSidebarOpen: false })
   })
 
@@ -118,5 +120,26 @@ describe('Sidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭菜单' }))
 
     expect(useUiStore.getState().mobileSidebarOpen).toBe(false)
+  })
+
+  it('矮视口下导航区独立滚动，品牌区固定且自动将激活项滚入可视区', () => {
+    const scrollIntoViewMock = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewMock
+    mockMatchMedia(false)
+
+    renderSidebar('/settings')
+
+    const nav = screen.getByRole('navigation', { name: '主菜单' })
+    expect(nav.className).toContain('min-h-0')
+    expect(nav.className).toContain('flex-1')
+    expect(nav.className).toContain('overflow-y-auto')
+
+    const brandHeader = screen.getByText('AI Insight Hub').closest('div').parentElement
+    expect(brandHeader.className).toContain('shrink-0')
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+    })
   })
 })

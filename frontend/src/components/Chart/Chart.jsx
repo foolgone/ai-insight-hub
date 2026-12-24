@@ -21,6 +21,7 @@ import { LuDownload, LuRefreshCw } from 'react-icons/lu'
 import { Button } from '../Button'
 import { Empty } from '../Empty'
 import { Skeleton } from '../Skeleton'
+import { Tooltip } from '../Tooltip'
 
 const PALETTE = [
   '#17160F',
@@ -30,7 +31,7 @@ const PALETTE = [
   'var(--chart-primary)',
 ]
 
-const AXIS_TICK = { fill: '#7C776A', fontSize: 10, fontFamily: 'monospace' }
+const AXIS_TICK = { fill: '#5F6F85', fontSize: 10, fontFamily: 'monospace' }
 const AXIS_LINE = { stroke: '#E7E2D6' }
 const GRID_STROKE = '#E7E2D6'
 const TOOLTIP_STYLE = {
@@ -46,7 +47,7 @@ const LEGEND_STYLE = {
   fontSize: 10,
   fontFamily: 'monospace',
   letterSpacing: '0.08em',
-  color: '#7C776A',
+  color: '#5F6F85',
   paddingTop: 8,
 }
 
@@ -101,22 +102,28 @@ export function Chart({
         {showActions ? (
           <div className="flex items-center gap-1">
             {onRefresh ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="刷新图表"
-                icon={<LuRefreshCw className="h-3.5 w-3.5" />}
-                onClick={onRefresh}
-              />
+              <Tooltip content="刷新图表">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="刷新图表"
+                  title="刷新图表"
+                  icon={<LuRefreshCw className="h-3.5 w-3.5" />}
+                  onClick={onRefresh}
+                />
+              </Tooltip>
             ) : null}
             {onExport ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="导出图表"
-                icon={<LuDownload className="h-3.5 w-3.5" />}
-                onClick={onExport}
-              />
+              <Tooltip content="导出图表">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="导出图表"
+                  title="导出图表"
+                  icon={<LuDownload className="h-3.5 w-3.5" />}
+                  onClick={onExport}
+                />
+              </Tooltip>
             ) : null}
           </div>
         ) : null}

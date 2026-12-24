@@ -6,6 +6,7 @@ import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Empty } from '../Empty'
 import { Select } from '../Select'
+import { Tooltip as UiTooltip } from '../Tooltip'
 import { useCostSummaryQuery } from '../../hooks/useCostSummary'
 
 const DAY_OPTIONS = [
@@ -36,7 +37,7 @@ const EDITORIAL_TOOLTIP = {
   boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
 }
 
-const EDITORIAL_AXIS_TICK = { fill: '#7C776A', fontSize: 10, fontFamily: 'monospace' }
+const EDITORIAL_AXIS_TICK = { fill: '#5F6F85', fontSize: 10, fontFamily: 'monospace' }
 
 export function LlmCostCard() {
   const [days, setDays] = useState('7')
@@ -80,13 +81,16 @@ export function LlmCostCard() {
               ariaLabel="选择统计周期"
             />
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label="刷新成本数据"
-            onClick={() => query.refetch()}
-            icon={<LuRefreshCw className="h-3.5 w-3.5" />}
-          />
+          <UiTooltip content="刷新成本数据">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="刷新成本数据"
+              title="刷新成本数据"
+              onClick={() => query.refetch()}
+              icon={<LuRefreshCw className="h-3.5 w-3.5" />}
+            />
+          </UiTooltip>
         </div>
       </div>
 
