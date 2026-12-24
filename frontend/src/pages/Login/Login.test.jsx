@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import Login from './index'
 import { fetchOAuthProviders, login as loginApi } from '../../api/auth'
+import { clearOAuthProvidersCache } from '../../hooks/useOAuthProviders'
 import { clearAuth } from '../../lib/authStorage'
 import * as demoAccount from '../../lib/demoAccount'
 import { clearAccessToken } from '../../lib/token'
@@ -39,6 +40,7 @@ async function fillCredentials(user) {
 describe('Login', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearOAuthProvidersCache()
     fetchOAuthProviders.mockResolvedValue({ providers: [] })
     clearAuth()
     clearAccessToken()
@@ -47,6 +49,7 @@ describe('Login', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    clearOAuthProvidersCache()
     clearAuth()
     clearAccessToken()
     useAuthStore.setState({ user: null, remember: false })
@@ -146,10 +149,49 @@ describe('Login', () => {
     renderLogin()
 
     await waitFor(() => expect(fetchOAuthProviders).toHaveBeenCalledTimes(1))
-    expect(screen.getByText('使用邮箱和密码进入工作台。')).toBeInTheDocument()
+    expect(await screen.findByText('使用邮箱和密码进入工作台。')).toBeInTheDocument()
+    expect(screen.queryByTestId('oauth-placeholder')).toBeNull()
     expect(screen.queryByRole('link', { name: /使用 GitHub 登录/ })).toBeNull()
     expect(screen.queryByText(/演示环境/)).toBeNull()
     expect(screen.queryByText(/demo123/)).toBeNull()
+  })
+
+  it('首帧加载第三方登录期间展示最终副标题与等高占位，避免文案闪烁与位移', async () => {
+    let resolveProviders
+    fetchOAuthProviders.mockReturnValue(
+      new Promise(resolve => {
+        resolveProviders = resolve
+      })
+    )
+    renderLogin()
+
+    expect(screen.getByText('使用邮箱密码或第三方账号进入工作台。')).toBeInTheDocument()
+    expect(screen.queryByText('使用邮箱和密码进入工作台。')).toBeNull()
+    const placeholder = screen.getByTestId('oauth-placeholder')
+    expect(placeholder).toHaveAttribute('aria-busy', 'true')
+
+    resolveProviders({ providers: [{ provider: 'github', name: 'GitHub' }] })
+
+    const githubLink = await screen.findByRole('link', { name: /使用 GitHub 登录/ })
+    expect(githubLink).toHaveAttribute('href', '/api/v1/auth/oauth/github/authorize')
+    expect(screen.queryByTestId('oauth-placeholder')).toBeNull()
+    expect(screen.getByText('使用邮箱密码或第三方账号进入工作台。')).toBeInTheDocument()
+  })
+
+  it('命中 sessionStorage 缓存时刷新首帧直接渲染第三方按钮且无占位', async () => {
+    sessionStorage.setItem(
+      'aiih.oauth_providers',
+      JSON.stringify([{ provider: 'github', name: 'GitHub' }])
+    )
+    fetchOAuthProviders.mockReturnValue(new Promise(() => {}))
+    renderLogin()
+
+    expect(screen.getByText('使用邮箱密码或第三方账号进入工作台。')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /使用 GitHub 登录/ })).toHaveAttribute(
+      'href',
+      '/api/v1/auth/oauth/github/authorize'
+    )
+    expect(screen.queryByTestId('oauth-placeholder')).toBeNull()
   })
 
   it('后端启用 GitHub OAuth 时副标题与第三方按钮同步渲染', async () => {

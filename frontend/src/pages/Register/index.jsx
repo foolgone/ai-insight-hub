@@ -40,7 +40,7 @@ const LEGAL_DOCS = {
 export default function Register() {
   const navigate = useNavigate()
   const { login } = useAuth()
-  const { providers } = useOAuthProviders()
+  const { providers, loading: loadingProviders } = useOAuthProviders()
 
   const [form, setForm] = useState({
     email: '',
@@ -316,7 +316,7 @@ export default function Register() {
         </Button>
       </form>
 
-      <OAuthButtons actionLabel="继续" providers={providers} compact />
+      <OAuthButtons actionLabel="继续" providers={providers} loading={loadingProviders} compact />
 
       <p className="mt-4 text-center text-sm text-gray-600">
         已有账号？{' '}

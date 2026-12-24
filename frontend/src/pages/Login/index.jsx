@@ -17,7 +17,7 @@ export default function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { login } = useAuth()
-  const { providers } = useOAuthProviders()
+  const { providers, loading: loadingProviders } = useOAuthProviders()
   const demoEnabled = isDemoMode()
 
   const [form, setForm] = useState({ email: '', password: '' })
@@ -70,7 +70,9 @@ export default function Login() {
   }
 
   const subtitle =
-    providers.length > 0 ? '使用邮箱密码或第三方账号进入工作台。' : '使用邮箱和密码进入工作台。'
+    loadingProviders || providers.length > 0
+      ? '使用邮箱密码或第三方账号进入工作台。'
+      : '使用邮箱和密码进入工作台。'
 
   return (
     <AuthShell eyebrow="Sign in / 登录" title="欢迎回来" subtitle={subtitle}>
@@ -142,7 +144,7 @@ export default function Login() {
         </Button>
       </form>
 
-      <OAuthButtons actionLabel="登录" providers={providers} />
+      <OAuthButtons actionLabel="登录" providers={providers} loading={loadingProviders} />
 
       <p className="mt-6 text-center text-sm text-gray-600">
         还没有账号？{' '}
