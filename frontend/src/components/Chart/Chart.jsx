@@ -63,6 +63,8 @@ const LEGEND_STYLE = {
  *   onRefresh?: () => void,
  *   onExport?: () => void,
  *   emptyText?: string,
+ *   emptyDescription?: string,
+ *   emptyAction?: React.ReactNode,
  *   className?: string,
  * }} props
  */
@@ -79,6 +81,8 @@ export function Chart({
   onRefresh,
   onExport,
   emptyText = '暂无数据',
+  emptyDescription = '数据接入后展示',
+  emptyAction = null,
   className,
 }) {
   const gradientId = `chart-gradient-${String(useId()).replace(/:/g, '')}`
@@ -142,7 +146,12 @@ export function Chart({
       {loading ? (
         <Skeleton variant="card" />
       ) : !hasData || allZero ? (
-        <Empty className="!border-0 py-10" title={emptyText} description="数据接入后展示" />
+        <Empty
+          className="!border-0 py-10"
+          title={emptyText}
+          description={emptyDescription}
+          action={emptyAction}
+        />
       ) : (
         <div className="relative w-full" style={{ height }}>
           {type === 'pie' && pieTotal > 0 ? (

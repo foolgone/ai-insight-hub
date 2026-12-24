@@ -130,6 +130,9 @@ export default function Dashboard() {
     return <PageLoading variant="metrics" label="正在加载数据概览..." onRetry={refetch} />
   }
 
+  const totalTasks = stats.find(stat => stat.key === 'tasks')?.value ?? 0
+  const hasHistoricalTasks = totalTasks > 0 || recentTasks.length > 0
+
   return (
     <section className="space-y-6">
       <PageHeader
@@ -208,6 +211,22 @@ export default function Dashboard() {
           data={trendData}
           height={320}
           className="lg:col-span-2"
+          emptyText={hasHistoricalTasks ? '近 7 天暂无处理量' : '暂无数据'}
+          emptyDescription={
+            hasHistoricalTasks
+              ? '近 7 天内未产生新的处理任务，可前往查看历史任务记录。'
+              : '数据接入后展示'
+          }
+          emptyAction={
+            hasHistoricalTasks ? (
+              <Link
+                to="/data-cleaning"
+                className="inline-flex h-8 items-center rounded-lg border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                查看全部任务
+              </Link>
+            ) : null
+          }
         />
         {currentDatasourceId ? (
           <Chart

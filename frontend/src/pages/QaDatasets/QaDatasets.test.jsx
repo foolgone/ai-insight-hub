@@ -590,4 +590,37 @@ describe('QaDatasetsPage', () => {
     await user.click(screen.getByRole('button', { name: '导出 CSV' }))
     await waitFor(() => expect(listAllQaDatasetItems).toHaveBeenCalledTimes(2))
   })
+
+  it('左侧列表与右侧详情共享同一最新版本与状态徽标，发布后同步刷新', async () => {
+    const user = userEvent.setup()
+    let published = false
+    getQaDataset.mockImplementation(async () => ({
+      ...DATASET,
+      versions: [
+        published
+          ? { ...VERSION_DRAFT, status: 'published', published_at: '2026-11-27T10:00:00Z' }
+          : VERSION_DRAFT,
+        VERSION_PUBLISHED,
+      ],
+    }))
+    publishQaDatasetVersion.mockImplementation(async () => {
+      published = true
+      return {
+        ...VERSION_DRAFT,
+        status: 'published',
+        published_at: '2026-11-27T10:00:00Z',
+      }
+    })
+
+    renderPage()
+    expect(await screen.findByText('最新 v2')).toBeInTheDocument()
+    expect(screen.getAllByText('草稿').length).toBeGreaterThanOrEqual(2)
+
+    await user.click(screen.getByRole('button', { name: '发布版本' }))
+    await user.click(await screen.findByRole('button', { name: '确认发布' }))
+
+    await waitFor(() => expect(publishQaDatasetVersion).toHaveBeenCalledWith('ds-a', 'v2'))
+    expect(await screen.findByText('最新 v2')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('草稿')).toBeNull())
+  })
 })

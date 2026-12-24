@@ -137,4 +137,33 @@ describe('DashboardPage', () => {
     expect(screen.queryByRole('button', { name: '初始化演示数据' })).toBeNull()
     expect(screen.queryByRole('button', { name: '重置演示数据' })).toBeNull()
   })
+
+  it('近 7 天趋势全 0 且有历史任务时展示窗口提示与查看全部任务入口；无数据时展示数据接入后展示', async () => {
+    getDashboardSummary.mockResolvedValueOnce({
+      counts: { datasources: 1, tasks: 5, knowledge: 4, reports: 1 },
+      quality_distribution: [{ key: 'excellent', name: '优秀', value: 1 }],
+      trend: [{ date: '2026-12-24', name: '12-24', value: 0 }],
+      recent_tasks: [],
+    })
+    const { unmount } = renderDashboard()
+
+    expect(await screen.findByText('近 7 天暂无处理量')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看全部任务' })).toHaveAttribute(
+      'href',
+      '/data-cleaning'
+    )
+    unmount()
+
+    getDashboardSummary.mockResolvedValueOnce({
+      counts: { datasources: 0, tasks: 0, knowledge: 0, reports: 0 },
+      quality_distribution: [],
+      trend: [{ date: '2026-12-24', name: '12-24', value: 0 }],
+      recent_tasks: [],
+    })
+    renderDashboard()
+
+    const trendRegion = await screen.findByRole('region', { name: '处理量趋势（最近 7 天）' })
+    expect(trendRegion).toHaveTextContent('数据接入后展示')
+    expect(screen.queryByRole('link', { name: '查看全部任务' })).toBeNull()
+  })
 })

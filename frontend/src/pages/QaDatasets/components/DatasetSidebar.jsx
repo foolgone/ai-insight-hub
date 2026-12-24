@@ -6,7 +6,7 @@ import { Empty } from '../../../components/Empty'
 import { Input } from '../../../components/Input'
 import { Pagination } from '../../../components/Pagination'
 import { formatDateTime } from '../../../lib/format'
-import { sourceBadge } from './badges'
+import { sourceBadge, versionBadge } from './badges'
 
 export function DatasetSidebar({
   keywordInput,
@@ -93,6 +93,14 @@ export function DatasetSidebar({
                 <p className="mt-1 truncate text-xs text-gray-500">
                   {dataset.description || '暂无描述'}
                 </p>
+                {dataset.latest_version ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-medium text-gray-700">
+                      最新 v{dataset.latest_version.version}
+                    </span>
+                    {versionBadge(dataset.latest_version.status)}
+                  </div>
+                ) : null}
                 <p className="mt-1 text-[11px] text-gray-400">
                   更新 {formatDateTime(dataset.updated_at)}
                 </p>

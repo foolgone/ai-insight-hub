@@ -32,8 +32,6 @@ export default function Insights() {
   useClearStaleDatasource(insightsQuery.error, currentDatasourceId)
 
   const data = insightsQuery.data
-  const hasInsight = Boolean(data && data.status !== 'empty')
-
   const sentimentData = useMemo(() => {
     const dist = data?.sentiment_distribution || {}
     return Object.entries(dist).map(([name, val]) => {
@@ -53,6 +51,18 @@ export default function Insights() {
   const painPoints = data?.pain_points || []
   const topQuestions = data?.top_questions || []
   const emergingTopics = data?.emerging_topics || []
+  const hasSummaryContent =
+    sentimentData.length > 0 ||
+    intentData.length > 0 ||
+    topQuestions.length > 0 ||
+    emergingTopics.length > 0
+  const isPendingExtraction =
+    data?.status === 'running' || data?.status === 'pending' || triggerMutation.isPending
+  const hasInsight = Boolean(
+    data &&
+    data.status !== 'empty' &&
+    (painPoints.length > 0 || hasSummaryContent || isPendingExtraction)
+  )
 
   const handleRunInsight = async () => {
     if (!currentDatasourceId) return
@@ -168,7 +178,11 @@ export default function Insights() {
                 <h2 className="font-display text-lg font-normal text-gray-900">核心客户痛点</h2>
               </div>
               {painPoints.length === 0 ? (
-                <p className="text-sm text-gray-500">本次洞察未识别出明显痛点。</p>
+                <p className="text-sm text-gray-500">
+                  {isPendingExtraction
+                    ? '痛点提取中，完成后将自动展示识别结果…'
+                    : `已完成本轮洞察分析（覆盖 ${intentData.length} 类意图、${topQuestions.length} 个高频提问），当前样本中未聚出显著负面痛点。`}
+                </p>
               ) : (
                 <ul className="divide-y divide-gray-100">
                   {painPoints.map(item => {
