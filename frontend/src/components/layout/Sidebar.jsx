@@ -16,6 +16,7 @@ import {
   LuLightbulb,
   LuListChecks,
   LuPlay,
+  LuSettings,
   LuShieldCheck,
   LuWand2,
 } from 'react-icons/lu'
@@ -97,6 +98,12 @@ const MENU_GROUPS = [
         path: '/audit-logs',
         icon: LuShieldCheck,
         adminOnly: true,
+      },
+      {
+        key: 'settings',
+        label: '账号与设置',
+        path: '/settings',
+        icon: LuSettings,
       },
     ],
   },

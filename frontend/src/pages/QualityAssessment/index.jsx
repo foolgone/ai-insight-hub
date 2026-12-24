@@ -53,31 +53,40 @@ function extractWeakDimensions(dimensions) {
   }, [])
 }
 
-function OverviewCards({ distribution }) {
+function OverviewCards({ distribution, sampleCount }) {
   const total = distribution.reduce((sum, item) => sum + item.value, 0)
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {QUALITY_LEVELS.map(level => {
-        const entry = distribution.find(item => item.key === level.key)
-        const value = entry?.value ?? 0
-        const percent = total > 0 ? Math.round((value / total) * 100) : 0
-        return (
-          <div key={level.key} className="rounded-md border border-gray-200 bg-white p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-600">{level.label}</span>
-              <Badge variant={level.variant} size="sm">
-                {value}
-              </Badge>
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {QUALITY_LEVELS.map(level => {
+          const entry = distribution.find(item => item.key === level.key)
+          const value = entry?.value ?? 0
+          const percent = total > 0 ? Math.round((value / total) * 100) : 0
+          return (
+            <div key={level.key} className="rounded-md border border-gray-200 bg-white p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">{level.label}</span>
+                <Badge variant={level.variant} size="sm">
+                  {value}
+                </Badge>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-gray-900">
+                {total > 0 ? `${percent}%` : '—'}
+              </p>
+              <Progress
+                percent={percent}
+                color={LEVEL_PROGRESS_COLORS[level.key] || level.variant}
+                className="mt-2"
+              />
             </div>
-            <p className="mt-2 text-2xl font-bold text-gray-900">{percent}%</p>
-            <Progress
-              percent={percent}
-              color={LEVEL_PROGRESS_COLORS[level.key] || level.variant}
-              className="mt-2"
-            />
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
+      {sampleCount > 0 && sampleCount < 10 ? (
+        <p className="text-xs text-gray-500">
+          样本较少（n={sampleCount}），当前均值与占比指标仅供参考。
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -134,11 +143,34 @@ export default function QualityAssessment() {
       return haystack.includes(q)
     })
   }, [items, reviewFilter, keyword])
-  const distribution = useMemo(
-    () => countQualityLevels(overviewQuery.data?.items || []),
-    [overviewQuery.data]
+  const listTotal = listQuery.data?.pagination?.total
+  const overviewItems = useMemo(() => {
+    if (Array.isArray(overviewQuery.data?.items)) return overviewQuery.data.items
+    if (typeof listTotal === 'number' && listTotal <= items.length) return items
+    return null
+  }, [overviewQuery.data, listTotal, items])
+  const distribution = useMemo(() => countQualityLevels(overviewItems || []), [overviewItems])
+  const distTotal = useMemo(
+    () => distribution.reduce((sum, item) => sum + item.value, 0),
+    [distribution]
   )
-  const summary = listQuery.data?.summary
+  const effectiveSummary = overviewQuery.data?.summary || listQuery.data?.summary
+  const sampleTotal = effectiveSummary?.total ?? distTotal
+  const avgScoreText = useMemo(() => {
+    if (sampleTotal > 0 && Number.isFinite(Number(effectiveSummary?.avg_overall_score))) {
+      return Number(effectiveSummary.avg_overall_score).toFixed(1)
+    }
+    if (distTotal > 0 && Array.isArray(overviewItems)) {
+      const sum = overviewItems.reduce((acc, item) => acc + (Number(item.overall_score) || 0), 0)
+      return (sum / distTotal).toFixed(1)
+    }
+    return '—'
+  }, [sampleTotal, effectiveSummary, distTotal, overviewItems])
+  const excellentRateText = useMemo(() => {
+    if (distTotal <= 0) return '—'
+    const excellentCount = distribution.find(item => item.key === 'excellent')?.value ?? 0
+    return `${Math.round((excellentCount / distTotal) * 100)}%`
+  }, [distTotal, distribution])
   const pagination = listQuery.data?.pagination
 
   const handleExportCsv = () => {
@@ -311,40 +343,46 @@ export default function QualityAssessment() {
         />
       ) : listQuery.isError ? (
         <AsyncState error={listQuery.error} onRetry={() => listQuery.refetch()} />
-      ) : listQuery.isLoading ? (
+      ) : listQuery.isLoading || (overviewItems === null && overviewQuery.isLoading) ? (
         <PageLoading
           variant="metrics"
           hideHeader
           label="正在加载评估结果..."
-          onRetry={() => listQuery.refetch()}
+          onRetry={() => {
+            listQuery.refetch()
+            overviewQuery.refetch()
+          }}
         />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
             <span>
               平均分：
-              <span className="font-semibold text-gray-900">
-                {(summary?.total ?? 0) > 0
-                  ? Number(summary?.avg_overall_score ?? 0).toFixed(1)
-                  : '—'}
-              </span>
+              <span className="font-semibold text-gray-900">{avgScoreText}</span>
+              {avgScoreText === '—' ? (
+                <span className="ml-1 text-xs text-gray-400">（暂无样本）</span>
+              ) : null}
+            </span>
+            <span>
+              优秀率：
+              <span className="font-semibold text-gray-900">{excellentRateText}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               待复核：
-              {(summary?.needs_review_count ?? 0) > 0 ? (
+              {(effectiveSummary?.needs_review_count ?? 0) > 0 ? (
                 <Badge variant="warning" size="sm">
-                  {summary.needs_review_count}
+                  {effectiveSummary.needs_review_count}
                 </Badge>
               ) : (
                 <span className="font-semibold text-gray-900">0</span>
               )}
             </span>
             <span>
-              样本总数：<span className="font-semibold text-gray-900">{summary?.total ?? 0}</span>
+              样本总数：<span className="font-semibold text-gray-900">{sampleTotal}</span>
             </span>
           </div>
 
-          <OverviewCards distribution={distribution} />
+          <OverviewCards distribution={distribution} sampleCount={sampleTotal || distTotal} />
 
           <RunComparisonPanel datasourceId={currentDatasourceId} />
 

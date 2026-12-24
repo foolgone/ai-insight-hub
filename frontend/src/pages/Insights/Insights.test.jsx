@@ -101,4 +101,37 @@ describe('InsightsPage', () => {
     renderPage()
     expect(await screen.findByText('尚未选择数据源')).toBeInTheDocument()
   })
+
+  it('有摘要但痛点为空时展示一致的分析说明；分析中显示痛点提取中', async () => {
+    getLatestInsights.mockResolvedValueOnce({
+      datasource_id: 'ds-1',
+      status: 'completed',
+      sentiment_distribution: { 正面: 0.8, 中性: 0.2 },
+      intent_distribution: { 物流发货咨询: 10 },
+      top_questions: [{ question: '什么时候发货？', frequency: 10 }],
+      pain_points: [],
+      emerging_topics: [],
+    })
+    const { unmount } = renderPage()
+
+    expect(
+      await screen.findByText(
+        '已完成本轮洞察分析（覆盖 1 类意图、1 个高频提问），当前样本中未聚出显著负面痛点。'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText('暂无洞察分析结果')).toBeNull()
+    unmount()
+
+    getLatestInsights.mockResolvedValueOnce({
+      datasource_id: 'ds-1',
+      status: 'running',
+      pain_points: [],
+      intent_distribution: {},
+      top_questions: [],
+      sentiment_distribution: {},
+      emerging_topics: [],
+    })
+    renderPage()
+    expect(await screen.findByText('痛点提取中，完成后将自动展示识别结果…')).toBeInTheDocument()
+  })
 })

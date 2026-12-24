@@ -59,9 +59,11 @@ describe('Sidebar', () => {
       '质量评估',
       '知识库',
       '报告中心',
+      '账号与设置',
     ]) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
     }
+    expect(screen.getByRole('link', { name: '账号与设置' })).toHaveAttribute('href', '/settings')
     expect(screen.getByRole('link', { name: '清洗结果与人工筛选' })).toHaveAttribute(
       'href',
       '/data-cleaning/review'
@@ -97,6 +99,13 @@ describe('Sidebar', () => {
     const cleaningLink = screen.getByRole('link', { name: '数据清洗' })
     expect(reviewLink).toHaveAttribute('aria-current', 'page')
     expect(cleaningLink).not.toHaveAttribute('aria-current', 'page')
+  })
+
+  it('访问 /settings 时高亮账号与设置', () => {
+    mockMatchMedia(false)
+    renderSidebar('/settings')
+
+    expect(screen.getByRole('link', { name: '账号与设置' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('移动端抽屉可关闭', () => {

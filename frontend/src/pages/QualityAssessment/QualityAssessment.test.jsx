@@ -141,4 +141,34 @@ describe('QualityAssessmentPage', () => {
     await waitFor(() => expect(useDatasourceStore.getState().currentId).toBeNull())
     expect(await screen.findByText('尚未选择数据源')).toBeInTheDocument()
   })
+
+  it('指标卡与 4 档分布共用同一聚合口径：小样本加注仅供参考，空样本显示 —', async () => {
+    const threeItems = [
+      { ...RESULT, id: 'q-ex', overall_score: 91, quality_level: 'excellent' },
+      { ...RESULT, id: 'q-gd', overall_score: 88, quality_level: 'good' },
+      { ...RESULT, id: 'q-fr', overall_score: 64, quality_level: 'fair' },
+    ]
+    listQualityResults.mockResolvedValue({
+      items: threeItems,
+      pagination: { page: 1, limit: 10, total: 3, pages: 1 },
+      summary: { total: 3, avg_overall_score: 81.0, needs_review_count: 1 },
+    })
+    const { unmount } = renderPage()
+
+    expect(await screen.findByText('81.0')).toBeInTheDocument()
+    expect(screen.getAllByText('33%').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('样本较少（n=3），当前均值与占比指标仅供参考。')).toBeInTheDocument()
+    unmount()
+
+    listQualityResults.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 10, total: 0, pages: 0 },
+      summary: { total: 0, avg_overall_score: 0, needs_review_count: 0 },
+    })
+    renderPage()
+
+    expect(await screen.findByText('暂无评估结果，先新建评估任务')).toBeInTheDocument()
+    expect(screen.queryByText('0%')).toBeNull()
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(5)
+  })
 })

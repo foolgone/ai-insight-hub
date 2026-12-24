@@ -74,6 +74,20 @@ export default function QaDatasets() {
   const detailQuery = useQaDatasetQuery(selectedId)
   const versions = useMemo(() => detailQuery.data?.versions ?? [], [detailQuery.data])
   const selectedVersion = versions.find(version => version.id === selectedVersionId) || null
+  const syncedDatasets = useMemo(() => {
+    const detail = detailQuery.data
+    if (!detail?.id) return datasets
+    const latestVersion = detail.versions?.[0] || null
+    return datasets.map(dataset =>
+      dataset.id === detail.id
+        ? {
+            ...dataset,
+            latest_version: latestVersion,
+            updated_at: detail.updated_at || dataset.updated_at,
+          }
+        : dataset
+    )
+  }, [datasets, detailQuery.data])
 
   const statsQuery = useQaDatasetStatsQuery(selectedId, selectedVersionId)
   const itemsQuery = useQaDatasetItemsQuery(selectedId, selectedVersionId, {
@@ -158,8 +172,18 @@ export default function QaDatasets() {
     notify.success(`已创建数据集「${created.name}」`)
   }
 
+  const handleSelectDataset = nextId => {
+    setSelectedId(nextId)
+    if (nextId) {
+      queryClient.invalidateQueries({ queryKey: qaDatasetKeys.detail(nextId) })
+    }
+  }
+
   const handleVersionCreated = async created => {
-    await detailQuery.refetch()
+    await Promise.all([
+      detailQuery.refetch(),
+      queryClient.invalidateQueries({ queryKey: qaDatasetKeys.all }),
+    ])
     setSelectedVersionId(created.id)
     setItemPage(1)
     notify.success(`已创建草稿版本 v${created.version}`)
@@ -179,7 +203,11 @@ export default function QaDatasets() {
   }
 
   const handlePublished = async published => {
-    await Promise.all([detailQuery.refetch(), statsQuery.refetch()])
+    await Promise.all([
+      detailQuery.refetch(),
+      statsQuery.refetch(),
+      queryClient.invalidateQueries({ queryKey: qaDatasetKeys.all }),
+    ])
     notify.success(`v${published.version} 已发布，发布后不可修改`)
   }
 
@@ -208,7 +236,11 @@ export default function QaDatasets() {
   const handleArchiveVersion = async version => {
     try {
       const archived = await archiveQaDatasetVersion(selectedId, version.id)
-      await Promise.all([detailQuery.refetch(), statsQuery.refetch()])
+      await Promise.all([
+        detailQuery.refetch(),
+        statsQuery.refetch(),
+        queryClient.invalidateQueries({ queryKey: qaDatasetKeys.all }),
+      ])
       notify.success(`v${archived.version} 已归档，不可再发起新评测`)
     } catch (err) {
       notify.error(qaDatasetActionError(err))
@@ -220,7 +252,10 @@ export default function QaDatasets() {
       await deleteQaDatasetVersion(selectedId, version.id)
       setSelectedVersionId(null)
       setItemPage(1)
-      await detailQuery.refetch()
+      await Promise.all([
+        detailQuery.refetch(),
+        queryClient.invalidateQueries({ queryKey: qaDatasetKeys.all }),
+      ])
       notify.success(`已删除草稿版本 v${version.version}`)
     } catch (err) {
       notify.error(qaDatasetActionError(err))
@@ -276,9 +311,9 @@ export default function QaDatasets() {
           isLoading={listQuery.isLoading}
           isError={listQuery.isError}
           error={listQuery.error}
-          datasets={datasets}
+          datasets={syncedDatasets}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={handleSelectDataset}
           canWrite={canWrite}
           onCreateDataset={() => setCreateDatasetOpen(true)}
           pagination={listPagination}
