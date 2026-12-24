@@ -243,6 +243,7 @@ export function DataSourceTypeManager({ open, onClose }) {
                     variant="ghost"
                     aria-label={`删除 ${item.label}`}
                     disabled={busy}
+                    className="text-error-600 hover:bg-error-50 hover:text-error-700"
                     onClick={() => {
                       setConfirmingId(item.id)
                       setEditingId(null)

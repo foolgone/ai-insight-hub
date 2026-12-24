@@ -367,4 +367,35 @@ describe('ObservabilityPage', () => {
     const closeBtns = within(modal).getAllByRole('button', { name: '关闭' })
     await user.click(closeBtns[closeBtns.length - 1])
   })
+
+  it('无调用数据时显示明确提示且错误率展示为 — 而非 0%', async () => {
+    getObservabilityOverview.mockResolvedValue({
+      ...OVERVIEW,
+      total_spans: 0,
+      trace_count: 0,
+      scoped_calls: 0,
+      scoped_errors: 0,
+      success_rate: 0,
+      p50_duration_ms: null,
+      p95_duration_ms: null,
+      avg_duration_ms: null,
+      input_tokens: 0,
+      output_tokens: 0,
+      cost_usd: 0,
+      by_agent: [],
+    })
+    listObservabilityTraces.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, pages: 0 },
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '暂无调用数据，产生 Trace 后自动汇总'
+    )
+    expect(screen.getByText(/错误率 —/)).toBeInTheDocument()
+    expect(screen.queryByText(/0\.0%/)).toBeNull()
+    expect(screen.queryByText(/\(0%\)/)).toBeNull()
+  })
 })

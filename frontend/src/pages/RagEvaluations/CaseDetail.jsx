@@ -245,19 +245,19 @@ export default function RagEvaluationCaseDetail() {
       >
         <div className="space-y-4">
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-gray-400">Question</p>
+            <p className="text-xs font-medium text-gray-500">问题</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-gray-900">
               {trace?.query || item?.query || '—'}
             </p>
           </div>
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-gray-400">Answer（RAG）</p>
+            <p className="text-xs font-medium text-gray-500">RAG 回答</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-gray-900">
               {trace?.answer || '—（本次 Trace 没有 answer）'}
             </p>
           </div>
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-gray-400">Gold answer</p>
+            <p className="text-xs font-medium text-gray-500">参考答案</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-gray-600">
               {item?.gold_answer || '—'}
             </p>

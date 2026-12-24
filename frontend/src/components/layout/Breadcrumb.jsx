@@ -16,16 +16,15 @@ const ROOT_LABELS = {
 }
 
 /**
- * 顶部面包屑：一级取路由段映射，二级（详情页 id）显示「详情」。
+ * 顶部面包屑：一级页面已由侧边栏高亮与页头标题表达，仅在二级/详情路由展示父级返回路径。
  */
 export function Breadcrumb() {
   const { pathname } = useLocation()
   const segments = pathname.split('/').filter(Boolean)
-  if (segments.length === 0) return null
+  if (segments.length < 2) return null
 
   const [root, child] = segments
   const rootLabel = ROOT_LABELS[root] || root
-  const hasChild = Boolean(child)
   const childLabel =
     root === 'rag-evaluations' && child === 'playground'
       ? '单题调试'
@@ -36,28 +35,17 @@ export function Breadcrumb() {
           : '详情'
 
   return (
-    <nav
-      aria-label="面包屑"
-      className="flex min-w-0 items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em]"
-    >
-      {hasChild ? (
-        <Link
-          to={`/${root}`}
-          className="truncate text-gray-500 transition-colors hover:text-gray-900"
-        >
-          {rootLabel}
-        </Link>
-      ) : (
-        <span className="truncate text-gray-900">{rootLabel}</span>
-      )}
-      {hasChild ? (
-        <>
-          <span className="text-gray-400" aria-hidden="true">
-            /
-          </span>
-          <span className="truncate text-gray-700">{childLabel}</span>
-        </>
-      ) : null}
+    <nav aria-label="面包屑" className="flex min-w-0 items-center gap-2 text-xs font-medium">
+      <Link
+        to={`/${root}`}
+        className="truncate text-gray-600 transition-colors hover:text-gray-900"
+      >
+        {rootLabel}
+      </Link>
+      <span className="text-gray-400" aria-hidden="true">
+        /
+      </span>
+      <span className="truncate text-gray-800">{childLabel}</span>
     </nav>
   )
 }
