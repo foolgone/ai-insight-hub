@@ -25,6 +25,8 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Tabs } from '../../components/Tabs'
 import { PageLoading } from '../../components/common/PageLoading'
+import { PageHeader } from '../../components/common/PageHeader'
+import { AsyncState } from '../../components/common/AsyncState'
 import { useAuth } from '../../hooks/useAuth'
 import { useCredentialStatusQuery } from '../../hooks/useLlmCredential'
 import { isDemoUser } from '../../lib/demoAccount'
@@ -59,6 +61,7 @@ export default function Settings() {
   }
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
   const [account, setAccount] = useState(null)
   const [providers, setProviders] = useState([])
   const [busyProvider, setBusyProvider] = useState(null)
@@ -73,6 +76,7 @@ export default function Settings() {
 
   const loadData = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [identityData, providerData] = await Promise.all([
         fetchAccountIdentities(),
@@ -81,6 +85,7 @@ export default function Settings() {
       setAccount(identityData)
       setProviders(providerData?.providers || [])
     } catch (error) {
+      setLoadError(error)
       notify.error(getErrorMessage(error))
     } finally {
       setLoading(false)
@@ -175,11 +180,11 @@ export default function Settings() {
   }
 
   if (loading && !account) {
-    return (
-      <div className="py-20">
-        <PageLoading label="正在加载账号安全信息..." />
-      </div>
-    )
+    return <PageLoading variant="form" label="正在加载账号安全信息..." onRetry={loadData} />
+  }
+
+  if (loadError && !account) {
+    return <AsyncState error={loadError} onRetry={loadData} />
   }
 
   const identities = account?.identities || []
@@ -201,15 +206,12 @@ export default function Settings() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <header className="border-b border-gray-200 pb-5">
-        <p className="eyebrow">Settings / 账号与设置</p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-gray-900">
-          账号与设置
-        </h1>
-        <p className="mt-1.5 text-sm text-gray-600">
-          统一管理您的账号安全、第三方登录绑定，以及模型与语音转写凭据。
-        </p>
-      </header>
+      <PageHeader
+        index="10"
+        eyebrow="Settings"
+        title="账号与设置"
+        description="统一管理您的账号安全、第三方登录绑定，以及模型与语音转写凭据。"
+      />
 
       <Tabs items={tabItems} value={activeTab} onChange={handleTabChange} />
 

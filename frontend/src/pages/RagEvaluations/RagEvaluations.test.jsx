@@ -406,4 +406,20 @@ describe('RagEvaluationsPage', () => {
     expect(dialog).toHaveTextContent('答案相关性')
     expect(dialog).toHaveTextContent('规则断言通过率')
   })
+
+  it('更多下拉菜单提供刷新与导入外部日志入口', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'RAG 评测' })
+
+    expect(screen.queryByRole('button', { name: '导入外部日志' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '更多操作' }))
+
+    expect(await screen.findByRole('button', { name: '刷新' })).toBeInTheDocument()
+    const importBtn = screen.getByRole('button', { name: '导入外部日志' })
+    expect(importBtn).toBeInTheDocument()
+
+    await user.click(importBtn)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
 })

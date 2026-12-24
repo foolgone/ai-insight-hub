@@ -69,4 +69,18 @@ describe('Select', () => {
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('alert')).toHaveTextContent('请选择数据源')
   })
+
+  it('触发器保留完整 title 提示且下拉选项允许换行展示', async () => {
+    const longLabel = '混合检索（向量语义相似度与关键词 pg_trgm 召回加权融合）'
+    const user = userEvent.setup()
+    render(<Select options={[{ label: longLabel, value: 'hybrid' }]} value="hybrid" />)
+
+    const textNode = screen.getByText(longLabel)
+    expect(textNode).toHaveAttribute('title', longLabel)
+
+    await user.click(screen.getByRole('combobox'))
+    const option = await screen.findByRole('option', { name: longLabel })
+    expect(option.querySelector('span')?.className).toContain('break-words')
+    expect(option.querySelector('span')?.className).not.toContain('truncate')
+  })
 })

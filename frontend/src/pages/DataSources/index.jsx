@@ -155,7 +155,14 @@ export default function DataSources() {
       </div>
 
       <div className="mt-4 overflow-hidden border border-gray-200 bg-white">
-        {query.isLoading ? <PageLoading label="正在加载数据源..." /> : null}
+        {query.isLoading ? (
+          <PageLoading
+            variant="list"
+            hideHeader
+            label="正在加载数据源..."
+            onRetry={() => query.refetch()}
+          />
+        ) : null}
 
         {query.isError ? (
           <div className="p-4">

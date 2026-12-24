@@ -6,6 +6,7 @@ import { Sidebar } from './Sidebar'
 import { ErrorBoundary } from '../common/ErrorBoundary'
 import { PageLoading } from '../common/PageLoading'
 import { APIKeyModalHost } from '../APIKeyModal'
+import { getRouteSkeletonVariant } from '../../lib/routeSkeleton'
 
 /**
  * 应用主布局（03 §1.1）：Header + Sidebar + 内容区 + 全局凭据弹窗宿主（BYOK D11）。
@@ -25,10 +26,12 @@ export function AppLayout() {
           <main className="min-w-0 flex-1">
             <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-10 lg:px-10">
               <Suspense
+                key={pathname}
                 fallback={
-                  <div className="min-h-[60vh]">
-                    <PageLoading label="正在加载页面..." />
-                  </div>
+                  <PageLoading
+                    variant={getRouteSkeletonVariant(pathname)}
+                    label="正在加载页面..."
+                  />
                 }
               >
                 <motion.div

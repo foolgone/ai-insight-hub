@@ -339,7 +339,14 @@ export default function KnowledgeBase() {
                 </div>
               </div>
 
-              {faqQuery.isLoading ? <PageLoading label="正在加载知识条目..." /> : null}
+              {faqQuery.isLoading ? (
+                <PageLoading
+                  variant="list"
+                  hideHeader
+                  label="正在加载知识条目..."
+                  onRetry={() => faqQuery.refetch()}
+                />
+              ) : null}
               {faqQuery.isError ? (
                 <AsyncState error={faqQuery.error} onRetry={() => faqQuery.refetch()} />
               ) : null}
@@ -414,7 +421,14 @@ export default function KnowledgeBase() {
                 ) : null}
               </div>
 
-              {gapsQuery.isLoading ? <PageLoading label="正在加载知识盲区..." /> : null}
+              {gapsQuery.isLoading ? (
+                <PageLoading
+                  variant="list"
+                  hideHeader
+                  label="正在加载知识盲区..."
+                  onRetry={() => gapsQuery.refetch()}
+                />
+              ) : null}
               {gapsQuery.isError ? (
                 <AsyncState error={gapsQuery.error} onRetry={() => gapsQuery.refetch()} />
               ) : null}
@@ -526,7 +540,14 @@ export default function KnowledgeBase() {
                 </Button>
               </form>
 
-              {searchQuery.isLoading ? <PageLoading label="正在检索..." /> : null}
+              {searchQuery.isLoading ? (
+                <PageLoading
+                  variant="list"
+                  hideHeader
+                  label="正在检索..."
+                  onRetry={() => searchQuery.refetch()}
+                />
+              ) : null}
               {searchQuery.isError ? (
                 <AsyncState error={searchQuery.error} onRetry={() => searchQuery.refetch()} />
               ) : null}
