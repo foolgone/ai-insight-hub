@@ -6,9 +6,9 @@ const CAPABILITIES = [
 
 /**
  * 认证页共享左右分栏布局：45% / 55% 比例分栏，左右内容各自居中限宽，兼顾宽屏平衡感与表单聚焦度。
- * @param {{ eyebrow: string, title: string, subtitle?: string, children: import('react').ReactNode }} props
+ * @param {{ eyebrow: string, title: string, subtitle?: string, compact?: boolean, children: import('react').ReactNode }} props
  */
-export function AuthShell({ eyebrow, title, subtitle, children }) {
+export function AuthShell({ eyebrow, title, subtitle, compact = false, children }) {
   return (
     <div className="grid min-h-screen bg-gray-50 lg:grid-cols-[0.9fr_1.1fr]">
       {/* 左：品牌侧栏（45% 比例，内部居中限宽） */}
@@ -68,9 +68,27 @@ export function AuthShell({ eyebrow, title, subtitle, children }) {
       </aside>
 
       {/* 右：居中主表单舞台 */}
-      <main className="flex flex-col items-center justify-center px-6 py-10 sm:px-10">
-        <div className="w-full max-w-[460px] rounded-2xl border border-gray-200 bg-white p-8 shadow-md sm:p-10 xl:max-w-[480px]">
-          <div className="mb-7 flex items-center gap-3 lg:hidden">
+      <main
+        className={
+          compact
+            ? 'flex flex-col items-center justify-center px-6 py-5 sm:px-10 sm:py-6'
+            : 'flex flex-col items-center justify-center px-6 py-10 sm:px-10'
+        }
+      >
+        <div
+          className={
+            compact
+              ? 'w-full max-w-[460px] rounded-2xl border border-gray-200 bg-white px-7 py-6 shadow-md sm:px-8 sm:py-6 xl:max-w-[480px]'
+              : 'w-full max-w-[460px] rounded-2xl border border-gray-200 bg-white p-8 shadow-md sm:p-10 xl:max-w-[480px]'
+          }
+        >
+          <div
+            className={
+              compact
+                ? 'mb-4 flex items-center gap-3 lg:hidden'
+                : 'mb-7 flex items-center gap-3 lg:hidden'
+            }
+          >
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-600 font-display text-[13px] font-semibold leading-none text-white">
               AI
             </div>
@@ -82,11 +100,25 @@ export function AuthShell({ eyebrow, title, subtitle, children }) {
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary-700">
             {eyebrow}
           </p>
-          <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight text-gray-900">
+          <h2
+            className={
+              compact
+                ? 'mt-1 font-display text-2xl font-semibold tracking-tight text-gray-900'
+                : 'mt-2 font-display text-2xl font-semibold tracking-tight text-gray-900'
+            }
+          >
             {title}
           </h2>
           {subtitle ? (
-            <p className="mt-1.5 text-sm leading-relaxed text-gray-600">{subtitle}</p>
+            <p
+              className={
+                compact
+                  ? 'mt-1 text-sm leading-relaxed text-gray-600'
+                  : 'mt-1.5 text-sm leading-relaxed text-gray-600'
+              }
+            >
+              {subtitle}
+            </p>
           ) : null}
 
           {children}

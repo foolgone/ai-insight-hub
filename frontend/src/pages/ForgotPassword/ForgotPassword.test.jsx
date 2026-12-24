@@ -48,6 +48,7 @@ describe('ForgotPassword', () => {
     expect(await screen.findByLabelText('邮箱验证码')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /60s 后重试/ })).toBeDisabled()
     expect(screen.getByText('至少 8 位字符（必填）')).toBeInTheDocument()
+    expect(screen.getByText('包含字母和数字（必填）')).toBeInTheDocument()
 
     // 支持返回第一步更换邮箱
     await user.click(screen.getByRole('button', { name: '更换邮箱' }))

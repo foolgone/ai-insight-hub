@@ -6,6 +6,7 @@ import { PasswordStrengthHint } from '../../components/auth/PasswordStrengthHint
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { validatePassword } from '../../lib/passwordRules'
 import { notify } from '../../lib/toast'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -88,8 +89,8 @@ export default function ForgotPassword() {
     if (!code) nextErrors.verification_code = '请输入 6 位邮箱验证码'
     else if (!CODE_PATTERN.test(code)) nextErrors.verification_code = '验证码为 6 位数字'
 
-    if (!form.new_password) nextErrors.new_password = '请输入新密码'
-    else if (form.new_password.length < 8) nextErrors.new_password = '新密码至少 8 位'
+    const passwordError = validatePassword(form.new_password, { fieldLabel: '新密码' })
+    if (passwordError) nextErrors.new_password = passwordError
 
     if (!form.confirmPassword) nextErrors.confirmPassword = '请再次输入新密码'
     else if (form.confirmPassword !== form.new_password) {

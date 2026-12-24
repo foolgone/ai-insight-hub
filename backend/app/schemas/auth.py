@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import EmailStr, Field
 
-from app.schemas.base import BaseSchema, ORMSchema
+from app.schemas.base import BaseSchema, ORMSchema, StrongPassword
 
 EmailCodePurpose = Literal["register", "reset_password", "bind_email"]
 
@@ -25,7 +25,7 @@ class SendEmailCodeResponse(BaseSchema):
 
 class RegisterRequest(BaseSchema):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: StrongPassword
     name: str | None = Field(default=None, max_length=100)
     verification_code: str | None = Field(default=None, min_length=6, max_length=6)
 
@@ -33,7 +33,7 @@ class RegisterRequest(BaseSchema):
 class PasswordResetRequest(BaseSchema):
     email: EmailStr
     verification_code: str = Field(min_length=6, max_length=6)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: StrongPassword
 
 
 class LoginRequest(BaseSchema):
@@ -111,7 +111,7 @@ class AccountIdentitiesResponse(BaseSchema):
 
 class SetPasswordRequest(BaseSchema):
     current_password: str | None = Field(default=None, max_length=128)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: StrongPassword
 
 
 __all__ = [

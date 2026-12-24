@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import EmailStr, Field
 
-from app.schemas.base import BaseSchema, ORMSchema
+from app.schemas.base import BaseSchema, ORMSchema, StrongPassword
 
 
 class UserMe(ORMSchema):
@@ -31,7 +31,7 @@ class UserUpdateRequest(BaseSchema):
 
 class PasswordChangeRequest(BaseSchema):
     current_password: str
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: StrongPassword
 
 
 __all__ = ["PasswordChangeRequest", "UserMe", "UserUpdateRequest"]

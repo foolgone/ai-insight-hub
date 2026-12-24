@@ -6,10 +6,12 @@ import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { useOAuthProviders } from '../../hooks/useOAuthProviders'
 import { PasswordStrengthHint } from '../../components/auth/PasswordStrengthHint'
 import { Button } from '../../components/Button'
+import { Checkbox } from '../../components/Checkbox'
 import { Input } from '../../components/Input'
 import { Modal } from '../../components/Modal'
 import { useAuth } from '../../hooks/useAuth'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { validatePassword } from '../../lib/passwordRules'
 import { notify } from '../../lib/toast'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -20,7 +22,7 @@ const LEGAL_DOCS = {
   terms: {
     title: '服务条款',
     paragraphs: [
-      '欢迎使用 AI Insight Hub。注册或使用本平台即表示您同意遵守相关法律法规，并妥善保管账号凭据。',
+      '请在注册前仔细阅读本条款，勾选同意并完成注册后，即表示您同意遵守相关法律法规，并妥善保管账号凭据。',
       '请勿通过本平台上传侵犯他人隐私、知识产权或违反合规要求的数据；您对所接入的外部模型与 RAG 服务调用承担相应责任。',
       '平台保留根据安全与运维需要调整功能或暂停异常账号的权利。如有疑问，请联系平台管理员。',
     ],
@@ -47,6 +49,7 @@ export default function Register() {
     password: '',
     confirmPassword: '',
   })
+  const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [errors, setErrors] = useState({})
   const [sendingCode, setSendingCode] = useState(false)
   const [cooldown, setCooldown] = useState(0)
@@ -102,12 +105,14 @@ export default function Register() {
     if (!code) nextErrors.verification_code = '请输入 6 位邮箱验证码'
     else if (!CODE_PATTERN.test(code)) nextErrors.verification_code = '验证码为 6 位数字'
 
-    if (!form.password) nextErrors.password = '请输入密码'
-    else if (form.password.length < 8) nextErrors.password = '密码至少 8 位'
+    const passwordError = validatePassword(form.password, { fieldLabel: '密码' })
+    if (passwordError) nextErrors.password = passwordError
 
     if (!form.confirmPassword) nextErrors.confirmPassword = '请再次输入密码'
     else if (form.confirmPassword !== form.password)
       nextErrors.confirmPassword = '两次输入的密码不一致'
+
+    if (!agreedToTerms) nextErrors.terms = '请先阅读并勾选同意《服务条款》与《隐私政策》'
 
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
@@ -148,25 +153,23 @@ export default function Register() {
 
   return (
     <AuthShell
+      compact
       eyebrow="Sign up / 注册"
       title="创建账号"
       subtitle="通过邮箱验证码快速开通个人工作台。"
     >
-      <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-2.5">
         {errors.form ? (
           <div
             role="alert"
-            className="rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-sm text-error-700"
+            className="rounded-lg border border-error-200 bg-error-50 px-3.5 py-2 text-sm text-error-700"
           >
             {errors.form}
           </div>
         ) : null}
 
         <div>
-          <label
-            htmlFor="register-email"
-            className="mb-1.5 block text-xs font-medium text-gray-700"
-          >
+          <label htmlFor="register-email" className="mb-1 block text-xs font-medium text-gray-700">
             邮箱
           </label>
           <Input
@@ -182,7 +185,7 @@ export default function Register() {
         </div>
 
         <div>
-          <label htmlFor="register-code" className="mb-1.5 block text-xs font-medium text-gray-700">
+          <label htmlFor="register-code" className="mb-1 block text-xs font-medium text-gray-700">
             邮箱验证码
           </label>
           <div className="flex items-start gap-2">
@@ -214,7 +217,7 @@ export default function Register() {
         </div>
 
         <div>
-          <label htmlFor="register-name" className="mb-1.5 block text-xs font-medium text-gray-700">
+          <label htmlFor="register-name" className="mb-1 block text-xs font-medium text-gray-700">
             昵称（选填）
           </label>
           <Input
@@ -231,7 +234,7 @@ export default function Register() {
         <div>
           <label
             htmlFor="register-password"
-            className="mb-1.5 block text-xs font-medium text-gray-700"
+            className="mb-1 block text-xs font-medium text-gray-700"
           >
             密码
           </label>
@@ -245,13 +248,13 @@ export default function Register() {
             disabled={submitting}
             autoComplete="new-password"
           />
-          <PasswordStrengthHint password={form.password} />
+          <PasswordStrengthHint password={form.password} compact />
         </div>
 
         <div>
           <label
             htmlFor="register-confirm-password"
-            className="mb-1.5 block text-xs font-medium text-gray-700"
+            className="mb-1 block text-xs font-medium text-gray-700"
           >
             确认密码
           </label>
@@ -267,33 +270,55 @@ export default function Register() {
           />
         </div>
 
-        <Button type="submit" fullWidth size="lg" loading={submitting} disabled={submitting}>
+        <div className="pt-0.5">
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="register-terms"
+              checked={agreedToTerms}
+              onCheckedChange={checked => {
+                setAgreedToTerms(checked === true)
+                setErrors(current => ({ ...current, terms: undefined, form: undefined }))
+              }}
+              disabled={submitting}
+              ariaLabel="我已阅读并同意服务条款与隐私政策"
+              className="mt-0.5"
+            />
+            <p className="text-xs leading-relaxed text-gray-600">
+              <label htmlFor="register-terms" className="cursor-pointer">
+                我已阅读并同意
+              </label>
+              <button
+                type="button"
+                onClick={() => setLegalDoc('terms')}
+                className="mx-0.5 font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800"
+              >
+                《服务条款》
+              </button>
+              与
+              <button
+                type="button"
+                onClick={() => setLegalDoc('privacy')}
+                className="mx-0.5 font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800"
+              >
+                《隐私政策》
+              </button>
+            </p>
+          </div>
+          {errors.terms ? (
+            <p role="alert" className="mt-1 text-xs text-error-600">
+              {errors.terms}
+            </p>
+          ) : null}
+        </div>
+
+        <Button type="submit" fullWidth size="md" loading={submitting} disabled={submitting}>
           {submitting ? '注册中...' : '注册并进入工作台'}
         </Button>
-
-        <p className="text-center text-xs leading-relaxed text-gray-600">
-          注册即表示同意
-          <button
-            type="button"
-            onClick={() => setLegalDoc('terms')}
-            className="mx-0.5 font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800"
-          >
-            《服务条款》
-          </button>
-          与
-          <button
-            type="button"
-            onClick={() => setLegalDoc('privacy')}
-            className="mx-0.5 font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800"
-          >
-            《隐私政策》
-          </button>
-        </p>
       </form>
 
-      <OAuthButtons actionLabel="继续" providers={providers} />
+      <OAuthButtons actionLabel="继续" providers={providers} compact />
 
-      <p className="mt-6 text-center text-sm text-gray-600">
+      <p className="mt-4 text-center text-sm text-gray-600">
         已有账号？{' '}
         <Link to="/login" className="font-medium text-primary-700 underline underline-offset-4">
           立即登录

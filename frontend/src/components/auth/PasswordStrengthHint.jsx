@@ -1,41 +1,22 @@
 import { LuCheck } from 'react-icons/lu'
-
-function evaluatePassword(password) {
-  const value = password || ''
-  const hasMinLength = value.length >= 8
-  const hasLetterAndNumber = /[A-Za-z]/.test(value) && /\d/.test(value)
-  const hasMixedOrSpecial =
-    (/[a-z]/.test(value) && /[A-Z]/.test(value)) || /[^A-Za-z0-9]/.test(value)
-
-  const score = [hasMinLength, hasLetterAndNumber, hasMixedOrSpecial].filter(Boolean).length
-
-  let level = { label: '弱', textClass: 'text-error-700', barClass: 'bg-error-500', bars: 1 }
-  if (score === 2) {
-    level = { label: '中', textClass: 'text-warning-700', barClass: 'bg-warning-500', bars: 2 }
-  } else if (score === 3) {
-    level = { label: '强', textClass: 'text-success-700', barClass: 'bg-success-500', bars: 3 }
-  }
-
-  return {
-    rules: [
-      { key: 'length', label: '至少 8 位字符（必填）', met: hasMinLength },
-      { key: 'alnum', label: '包含字母和数字（建议）', met: hasLetterAndNumber },
-      { key: 'complex', label: '包含大小写或特殊字符（建议）', met: hasMixedOrSpecial },
-    ],
-    level,
-  }
-}
+import { evaluatePassword } from '../../lib/passwordRules'
 
 /**
- * 密码规则常驻提示与实时强度条（注册与重置密码复用）。
- * @param {{ password?: string }} props
+ * 密码规则常驻提示与实时强度条（注册、重置密码复用）。
+ * @param {{ password?: string, compact?: boolean }} props
  */
-export function PasswordStrengthHint({ password = '' }) {
+export function PasswordStrengthHint({ password = '', compact = false }) {
   const { rules, level } = evaluatePassword(password)
   const showStrength = password.length > 0
 
   return (
-    <div className="mt-2 space-y-2 rounded-lg border border-gray-200 bg-gray-50/80 p-2.5">
+    <div
+      className={
+        compact
+          ? 'mt-1.5 space-y-1.5 rounded-lg border border-gray-200 bg-gray-50/80 px-2.5 py-1.5'
+          : 'mt-2 space-y-2 rounded-lg border border-gray-200 bg-gray-50/80 p-2.5'
+      }
+    >
       {showStrength ? (
         <div className="flex items-center justify-between gap-2">
           <div className="grid flex-1 grid-cols-3 gap-1" aria-hidden="true">
@@ -52,7 +33,12 @@ export function PasswordStrengthHint({ password = '' }) {
         </div>
       ) : null}
 
-      <ul className="space-y-1 text-xs" aria-label="密码规则">
+      <ul
+        className={
+          compact ? 'flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]' : 'space-y-1 text-xs'
+        }
+        aria-label="密码规则"
+      >
         {rules.map(rule => (
           <li
             key={rule.key}
@@ -68,7 +54,7 @@ export function PasswordStrengthHint({ password = '' }) {
                 aria-hidden="true"
               />
             )}
-            <span>{rule.label}</span>
+            <span>{compact ? rule.compactLabel : rule.label}</span>
           </li>
         ))}
       </ul>
