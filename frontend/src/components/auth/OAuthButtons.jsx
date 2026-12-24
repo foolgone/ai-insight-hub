@@ -19,38 +19,69 @@ function ProviderIcon({ provider }) {
 }
 
 /**
- * 动态第三方登录按钮：按后端 `GET /auth/oauth/providers` 返回列表渲染，未配置时静默隐藏。
- * @param {{ actionLabel?: string, providers?: Array<{ provider: string, name: string }>, compact?: boolean }} props
+ * 动态第三方登录按钮：按后端 `GET /auth/oauth/providers` 返回列表渲染。
+ * 加载期间渲染等高占位避免页面高度跳变，确定未配置后静默隐藏。
+ * @param {{ actionLabel?: string, providers?: Array<{ provider: string, name: string }>, loading?: boolean, compact?: boolean }} props
  */
 export function OAuthButtons({
   actionLabel = '登录',
   providers: externalProviders,
+  loading: externalLoading,
   compact = false,
 }) {
   const hasExternal = Array.isArray(externalProviders)
-  const { providers: fetchedProviders } = useOAuthProviders(!hasExternal)
+  const { providers: fetchedProviders, loading: fetchedLoading } = useOAuthProviders(!hasExternal)
   const providers = hasExternal ? externalProviders : fetchedProviders
+  const loading = hasExternal ? Boolean(externalLoading) : fetchedLoading
+
+  const wrapperClass = compact ? 'mt-3.5' : 'mt-6'
+  const dividerClass = compact
+    ? 'relative flex items-center py-1'
+    : 'relative flex items-center py-2'
+  const listClass = compact ? 'mt-2 space-y-2' : 'mt-3 space-y-2.5'
+  const btnHeightClass = compact ? 'min-h-[38px] py-2' : 'min-h-[42px] py-2.5'
+
+  if (providers.length === 0 && loading) {
+    return (
+      <div
+        className={wrapperClass}
+        data-testid="oauth-placeholder"
+        aria-busy="true"
+        aria-label="加载第三方登录方式"
+      >
+        <div className={dividerClass}>
+          <div className="flex-grow border-t border-gray-200" />
+          <span className="mx-3 shrink-0 text-xs font-medium text-gray-400">或使用第三方账号</span>
+          <div className="flex-grow border-t border-gray-200" />
+        </div>
+
+        <div className={listClass}>
+          <div
+            className={`flex w-full animate-pulse items-center justify-center rounded-lg border border-gray-200 bg-gray-100 px-4 text-sm ${btnHeightClass}`}
+          >
+            <span className="h-4 w-28 rounded bg-gray-200" />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (providers.length === 0) return null
 
   return (
-    <div className={compact ? 'mt-3.5' : 'mt-6'}>
-      <div
-        className={compact ? 'relative flex items-center py-1' : 'relative flex items-center py-2'}
-      >
+    <div className={wrapperClass}>
+      <div className={dividerClass}>
         <div className="flex-grow border-t border-gray-200" />
         <span className="mx-3 shrink-0 text-xs font-medium text-gray-500">或使用第三方账号</span>
         <div className="flex-grow border-t border-gray-200" />
       </div>
 
-      <div className={compact ? 'mt-2 space-y-2' : 'mt-3 space-y-2.5'}>
+      <div className={listClass}>
         {providers.map(item => (
           <a
             key={item.provider}
             href={getOAuthAuthorizeUrl(item.provider)}
-            className={`flex w-full items-center justify-center gap-2.5 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 shadow-sm transition-all hover:border-primary-400 hover:bg-primary-50/40 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-              compact ? 'min-h-[38px] py-2' : 'min-h-[42px] py-2.5'
-            }`}
+            className={`flex w-full items-center justify-center gap-2.5 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 shadow-sm transition-all hover:border-primary-400 hover:bg-primary-50/40 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${btnHeightClass}`}
           >
             <ProviderIcon provider={item.provider} />
             <span>

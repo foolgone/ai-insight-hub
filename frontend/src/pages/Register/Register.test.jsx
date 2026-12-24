@@ -9,6 +9,7 @@ import {
   register as registerApi,
   sendEmailCode,
 } from '../../api/auth'
+import { clearOAuthProvidersCache } from '../../hooks/useOAuthProviders'
 import { clearAuth } from '../../lib/authStorage'
 import { clearAccessToken } from '../../lib/token'
 import { useAuthStore } from '../../stores/authStore'
@@ -40,6 +41,7 @@ function renderRegister() {
 describe('Register', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearOAuthProvidersCache()
     fetchOAuthProviders.mockResolvedValue({ providers: [] })
     clearAuth()
     clearAccessToken()
@@ -47,6 +49,7 @@ describe('Register', () => {
   })
 
   afterEach(() => {
+    clearOAuthProvidersCache()
     clearAuth()
     clearAccessToken()
     useAuthStore.setState({ user: null, remember: false })
