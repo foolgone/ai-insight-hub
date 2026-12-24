@@ -29,6 +29,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useCredentialStatusQuery } from '../../hooks/useLlmCredential'
 import { isDemoUser } from '../../lib/demoAccount'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { validatePassword } from '../../lib/passwordRules'
 import { notify } from '../../lib/toast'
 
 const PROVIDER_DISPLAY = {
@@ -139,10 +140,9 @@ export default function Settings() {
     if (hasPassword && !passwordForm.current_password) {
       nextErrors.current_password = '请输入当前密码'
     }
-    if (!passwordForm.new_password) {
-      nextErrors.new_password = '请输入新密码'
-    } else if (passwordForm.new_password.length < 8) {
-      nextErrors.new_password = '新密码至少 8 位'
+    const passwordError = validatePassword(passwordForm.new_password, { fieldLabel: '新密码' })
+    if (passwordError) {
+      nextErrors.new_password = passwordError
     }
     if (!passwordForm.confirmPassword) {
       nextErrors.confirmPassword = '请再次输入新密码'

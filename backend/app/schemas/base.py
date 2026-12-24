@@ -11,9 +11,10 @@
 """
 from __future__ import annotations
 
-from typing import Any, Generic, TypeVar
+import re
+from typing import Annotated, Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
@@ -89,6 +90,20 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
+def validate_password_strength(value: str) -> str:
+    """校验密码复杂度：至少包含字母与数字。"""
+    if not (re.search(r"[A-Za-z]", value) and re.search(r"\d", value)):
+        raise ValueError("密码需同时包含字母和数字")
+    return value
+
+
+StrongPassword = Annotated[
+    str,
+    Field(min_length=8, max_length=128),
+    AfterValidator(validate_password_strength),
+]
+
+
 __all__ = [
     "DEFAULT_PAGE_SIZE",
     "MAX_PAGE_SIZE",
@@ -98,4 +113,6 @@ __all__ = [
     "ORMSchema",
     "Page",
     "Pagination",
+    "StrongPassword",
+    "validate_password_strength",
 ]
