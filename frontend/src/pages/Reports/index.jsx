@@ -176,7 +176,12 @@ export default function Reports() {
           {reportsQuery.isError ? (
             <AsyncState error={reportsQuery.error} onRetry={() => reportsQuery.refetch()} />
           ) : reportsQuery.isLoading ? (
-            <PageLoading label="正在加载报告..." />
+            <PageLoading
+              variant="list"
+              hideHeader
+              label="正在加载报告..."
+              onRetry={() => reportsQuery.refetch()}
+            />
           ) : filteredReports.length === 0 ? (
             <Empty
               title={formatFilter || keyword.trim() ? '暂无符合条件的报告' : '暂无报告'}

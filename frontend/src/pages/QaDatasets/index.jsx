@@ -294,7 +294,12 @@ export default function QaDatasets() {
               <Empty title="选择一个数据集" description="左侧选择数据集后查看版本与条目" />
             </div>
           ) : detailQuery.isLoading ? (
-            <PageLoading label="正在加载数据集..." />
+            <PageLoading
+              variant="list"
+              hideHeader
+              label="正在加载数据集..."
+              onRetry={() => detailQuery.refetch()}
+            />
           ) : detailQuery.isError ? (
             <div className="p-4">
               <AsyncState error={detailQuery.error} onRetry={() => detailQuery.refetch()} />

@@ -4,6 +4,7 @@ import {
   LuArrowLeftRight,
   LuBookOpen,
   LuInfo,
+  LuMoreHorizontal,
   LuPlay,
   LuPlus,
   LuRefreshCw,
@@ -11,6 +12,7 @@ import {
   LuSquare,
   LuUpload,
 } from 'react-icons/lu'
+import * as Popover from '@radix-ui/react-popover'
 import { AsyncState } from '../../components/common/AsyncState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Badge } from '../../components/Badge'
@@ -88,6 +90,7 @@ export default function RagEvaluations() {
   const [createOpen, setCreateOpen] = useState(false)
   const [byoOpen, setByoOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeRunId, setNoticeRunId] = useState('')
   const [actionError, setActionError] = useState('')
@@ -375,36 +378,63 @@ export default function RagEvaluations() {
             >
               指标说明
             </Button>
-            <Button
-              variant="outline"
-              icon={<LuRefreshCw className="h-4 w-4" />}
-              onClick={() => query.refetch()}
-            >
-              刷新
-            </Button>
             <Link
               to="/rag-evaluations/compare"
-              className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50 whitespace-nowrap"
             >
               <LuArrowLeftRight className="h-4 w-4" aria-hidden="true" />
               对比 Run
             </Link>
             <Link
               to="/rag-evaluations/playground"
-              className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              className="inline-flex h-10 items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm text-gray-700 transition-colors hover:bg-gray-50 whitespace-nowrap"
             >
               <LuPlay className="h-4 w-4" aria-hidden="true" />
               单题调试
             </Link>
-            {canWrite ? (
-              <Button
-                variant="outline"
-                icon={<LuUpload className="h-4 w-4" />}
-                onClick={() => setByoOpen(true)}
-              >
-                导入外部日志
-              </Button>
-            ) : null}
+            <Popover.Root open={moreOpen} onOpenChange={setMoreOpen}>
+              <Popover.Trigger asChild>
+                <Button
+                  variant="outline"
+                  aria-label="更多操作"
+                  icon={<LuMoreHorizontal className="h-4 w-4" />}
+                >
+                  更多
+                </Button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  sideOffset={6}
+                  align="end"
+                  className="z-50 min-w-[168px] rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg focus:outline-none"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false)
+                      query.refetch()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                  >
+                    <LuRefreshCw className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                    <span>刷新</span>
+                  </button>
+                  {canWrite ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false)
+                        setByoOpen(true)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                    >
+                      <LuUpload className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                      <span>导入外部日志</span>
+                    </button>
+                  ) : null}
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
             <Button icon={<LuPlus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
               新建评测
             </Button>
@@ -509,8 +539,8 @@ export default function RagEvaluations() {
             </p>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+          <div className="grid gap-4 xl:grid-cols-12">
+            <div className="xl:col-span-7">
               <RagMetricsTrendCard
                 runs={items}
                 trendsItems={activeTrendDatasetId ? trendsQuery.data?.items || [] : null}
@@ -524,7 +554,7 @@ export default function RagEvaluations() {
                 onRetry={() => trendsQuery.refetch()}
               />
             </div>
-            <div className="lg:col-span-5">
+            <div className="xl:col-span-5">
               <RagCalibrationCard
                 calibration={calibrationQuery.data}
                 loading={calibrationQuery.isLoading}

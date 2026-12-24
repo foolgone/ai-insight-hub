@@ -100,7 +100,10 @@ export function Select({
               disabled && 'cursor-not-allowed bg-gray-50 opacity-60'
             )}
           >
-            <span className={clsx('truncate', labelText ? 'text-gray-900' : 'text-gray-400')}>
+            <span
+              title={labelText || undefined}
+              className={clsx('truncate', labelText ? 'text-gray-900' : 'text-gray-400')}
+            >
               {labelText || placeholder}
             </span>
             <LuChevronDown
@@ -116,7 +119,7 @@ export function Select({
           <Popover.Content
             sideOffset={4}
             align="start"
-            className="z-50 w-[var(--radix-popover-trigger-width)] rounded border border-gray-200 bg-white p-1 shadow-lg focus:outline-none"
+            className="z-50 min-w-[var(--radix-popover-trigger-width)] max-w-[min(24rem,90vw)] rounded border border-gray-200 bg-white p-1 shadow-lg focus:outline-none"
           >
             {searchable ? (
               <div className="flex items-center gap-2 border-b border-gray-100 px-2 py-1.5">
@@ -147,15 +150,15 @@ export function Select({
                       aria-selected={selected}
                       onClick={() => handleSelect(option)}
                       className={clsx(
-                        'flex cursor-pointer items-center justify-between gap-2 rounded px-3 py-2 text-sm',
+                        'flex cursor-pointer items-start justify-between gap-2 rounded px-3 py-2 text-sm',
                         selected
                           ? 'bg-primary-50 text-primary-700'
                           : 'text-gray-700 hover:bg-gray-50'
                       )}
                     >
-                      <span className="truncate">{option.label}</span>
+                      <span className="break-words leading-snug">{option.label}</span>
                       {selected ? (
-                        <LuCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <LuCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       ) : null}
                     </li>
                   )

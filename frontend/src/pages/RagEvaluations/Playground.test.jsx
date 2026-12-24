@@ -247,4 +247,19 @@ describe('RagEvaluationPlayground', () => {
     expect(await screen.findByText(/0\.40 → 0\.95 \(\+0\.550\)/)).toBeInTheDocument()
     expect(screen.getByText(/0\.00 → 1\.00 \(\+1\.000\)/)).toBeInTheDocument()
   })
+
+  it('问题为空时禁用开始按钮并提示原因；点击示例问题仅填入不自动提交', async () => {
+    const user = userEvent.setup()
+    renderPlayground()
+
+    const runBtn = await screen.findByRole('button', { name: '立即运行调试' })
+    expect(runBtn).toBeDisabled()
+    expect(runBtn).toHaveAttribute('title', '先输入问题')
+    expect(screen.getByText('先输入问题后即可开始调试')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '7天无理由退货运费谁承担？' }))
+    expect(screen.getByLabelText('测试问题（Query）')).toHaveValue('7天无理由退货运费谁承担？')
+    expect(runBtn).toBeEnabled()
+    expect(runRagPlayground).not.toHaveBeenCalled()
+  })
 })

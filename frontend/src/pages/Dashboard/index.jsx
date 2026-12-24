@@ -127,7 +127,7 @@ export default function Dashboard() {
   }
 
   if (isLoading) {
-    return <PageLoading label="正在加载数据概览..." />
+    return <PageLoading variant="metrics" label="正在加载数据概览..." onRetry={refetch} />
   }
 
   return (

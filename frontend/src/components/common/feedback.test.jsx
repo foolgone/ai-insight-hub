@@ -58,7 +58,7 @@ describe('AsyncState', () => {
     expect(screen.queryByText('内容')).toBeNull()
   })
 
-  it('error 渲染错误文案与重试按钮', async () => {
+  it('error 渲染错误文案、重试按钮与返回概览入口（无需 Router 包裹）', async () => {
     const onRetry = vi.fn()
     const user = userEvent.setup()
     render(
@@ -67,7 +67,9 @@ describe('AsyncState', () => {
       </AsyncState>
     )
 
+    expect(screen.getByRole('alert')).toHaveTextContent('页面数据加载失败')
     expect(screen.getByRole('alert')).toHaveTextContent('数据源不存在')
+    expect(screen.getByRole('link', { name: '返回概览' })).toHaveAttribute('href', '/dashboard')
     await user.click(screen.getByRole('button', { name: '重试' }))
 
     expect(onRetry).toHaveBeenCalledTimes(1)

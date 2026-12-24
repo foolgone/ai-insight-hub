@@ -113,7 +113,12 @@ export default function Insights() {
           }
         />
       ) : insightsQuery.isLoading ? (
-        <PageLoading label="正在加载对话洞察..." />
+        <PageLoading
+          variant="metrics"
+          hideHeader
+          label="正在加载对话洞察..."
+          onRetry={() => insightsQuery.refetch()}
+        />
       ) : insightsQuery.isError ? (
         <AsyncState error={insightsQuery.error} onRetry={() => insightsQuery.refetch()} />
       ) : !hasInsight ? (

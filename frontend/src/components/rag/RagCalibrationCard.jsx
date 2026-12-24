@@ -65,7 +65,7 @@ export function RagCalibrationCard({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {onChangeMetricName ? (
-              <div className="w-44">
+              <div className="w-52 min-w-[200px]">
                 <Select
                   ariaLabel="校准对齐指标"
                   options={METRIC_OPTIONS}
@@ -75,7 +75,7 @@ export function RagCalibrationCard({
               </div>
             ) : null}
             {onChangeDays ? (
-              <div className="w-24">
+              <div className="w-28 min-w-[116px]">
                 <Select
                   ariaLabel="校准统计窗口"
                   options={DAYS_OPTIONS}
@@ -89,7 +89,7 @@ export function RagCalibrationCard({
 
         <AsyncState loading={loading} error={error} onRetry={onRetry}>
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div className="rounded border border-gray-100 bg-gray-50 p-2.5">
                 <p className="text-[11px] text-gray-500">累计复核</p>
                 <p className="mt-1 font-mono text-lg font-semibold text-gray-900">
@@ -112,7 +112,13 @@ export function RagCalibrationCard({
                     <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
                   </p>
                 </Tooltip>
-                <p className="mt-1 font-mono text-lg font-semibold text-gray-900">
+                <p
+                  className={
+                    typeof judgeErrRate === 'number'
+                      ? 'mt-1 font-mono text-lg font-semibold text-gray-900'
+                      : 'mt-1 whitespace-nowrap text-base font-semibold text-gray-500'
+                  }
+                >
                   {typeof judgeErrRate === 'number'
                     ? `${(judgeErrRate * 100).toFixed(1)}%`
                     : '暂无样本'}
@@ -132,7 +138,13 @@ export function RagCalibrationCard({
                     <LuInfo className="h-3 w-3 text-gray-400" aria-hidden="true" />
                   </p>
                 </Tooltip>
-                <p className="mt-1 font-mono text-lg font-semibold text-gray-900">
+                <p
+                  className={
+                    typeof alignment.mae === 'number'
+                      ? 'mt-1 font-mono text-lg font-semibold text-gray-900'
+                      : 'mt-1 whitespace-nowrap text-base font-semibold text-gray-500'
+                  }
+                >
                   {typeof alignment.mae === 'number' ? alignment.mae.toFixed(3) : '暂无样本'}
                 </p>
                 <p className="text-[10px] text-gray-400">

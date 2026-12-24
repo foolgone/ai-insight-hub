@@ -312,7 +312,12 @@ export default function QualityAssessment() {
       ) : listQuery.isError ? (
         <AsyncState error={listQuery.error} onRetry={() => listQuery.refetch()} />
       ) : listQuery.isLoading ? (
-        <PageLoading label="正在加载评估结果..." />
+        <PageLoading
+          variant="metrics"
+          hideHeader
+          label="正在加载评估结果..."
+          onRetry={() => listQuery.refetch()}
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">

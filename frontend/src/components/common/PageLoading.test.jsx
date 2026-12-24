@@ -38,4 +38,29 @@ describe('PageLoading', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
+
+  it('支持 list / metrics / form 三套骨架屏并在 8s 超时后显示重试按钮', () => {
+    vi.useFakeTimers()
+    const onRetry = vi.fn()
+    const { rerender } = render(
+      <PageLoading variant="list" label="加载列表..." onRetry={onRetry} />
+    )
+
+    expect(screen.getByTestId('page-skeleton-list')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('加载列表...')
+
+    rerender(<PageLoading variant="metrics" label="加载指标..." onRetry={onRetry} />)
+    expect(screen.getByTestId('page-skeleton-metrics')).toBeInTheDocument()
+
+    rerender(<PageLoading variant="form" label="加载表单..." onRetry={onRetry} />)
+    expect(screen.getByTestId('page-skeleton-form')).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(8000)
+    })
+
+    const retryBtn = screen.getByRole('button', { name: '加载较慢，点此重试' })
+    fireEvent.click(retryBtn)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
 })

@@ -9,6 +9,7 @@ import {
   LuPlay,
 } from 'react-icons/lu'
 import { Badge } from '../../components/Badge'
+import { PageHeader } from '../../components/common/PageHeader'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Empty } from '../../components/Empty'
@@ -73,6 +74,12 @@ const JUDGE_METRIC_OPTIONS = [
   { key: 'faithfulness', label: 'Faithfulness（忠实度 · F）' },
   { key: 'answer_correctness', label: 'Answer Correctness（答案正确性 · C）' },
   { key: 'answer_relevancy', label: 'Answer Relevancy（答案相关性 · R）' },
+]
+
+const SAMPLE_QUERIES = [
+  '7天无理由退货运费谁承担？',
+  '订单签收后电子发票多久开具？',
+  '商品收到破损怎么申请换货或赔付？',
 ]
 
 function splitCommaTerms(text) {
@@ -360,7 +367,7 @@ export default function RagEvaluationPlayground() {
 
   return (
     <section className="space-y-6">
-      <div>
+      <div className="space-y-3">
         <Link
           to={sourceRunId ? `/rag-evaluations/${sourceRunId}` : '/rag-evaluations'}
           className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
@@ -368,21 +375,21 @@ export default function RagEvaluationPlayground() {
           <LuArrowLeft className="h-4 w-4" aria-hidden="true" />
           {sourceRunId ? '返回原评测 Run' : '返回 RAG 评测'}
         </Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 lg:text-3xl">单题 Playground 调试</h1>
-            <p className="mt-1 text-xs text-gray-500">
-              针对单条 Badcase 或任意提问即时重跑检索与生成，实时查看中文指标得分与原 Run 变化对比。
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            icon={<LuBookOpen className="h-4 w-4" />}
-            onClick={() => setGuideOpen(true)}
-          >
-            指标说明
-          </Button>
-        </div>
+        <PageHeader
+          index="07B"
+          eyebrow="Playground"
+          title="单题 Playground 调试"
+          description="针对单条 Badcase 或任意提问即时重跑检索与生成，实时查看中文指标得分与原 Run 变化对比。"
+          actions={
+            <Button
+              variant="outline"
+              icon={<LuBookOpen className="h-4 w-4" />}
+              onClick={() => setGuideOpen(true)}
+            >
+              指标说明
+            </Button>
+          }
+        />
       </div>
 
       {sourceRunId && sourceItemId ? (
@@ -402,8 +409,8 @@ export default function RagEvaluationPlayground() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-4 rounded-md border border-gray-200 bg-white p-4 lg:col-span-5">
+      <div className="grid gap-6 lg:grid-cols-[minmax(380px,420px)_minmax(0,1fr)]">
+        <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
           <h2 className="text-sm font-semibold text-gray-900">调试输入与调参</h2>
 
           <div>
@@ -423,7 +430,7 @@ export default function RagEvaluationPlayground() {
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <div>
               <span className="mb-1 block text-xs font-medium text-gray-700">期望行为</span>
               <Select
@@ -526,7 +533,7 @@ export default function RagEvaluationPlayground() {
             ) : null}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <div>
               <span className="mb-1 block text-xs font-medium text-gray-700">RAG 适配器</span>
               <Select
@@ -584,7 +591,7 @@ export default function RagEvaluationPlayground() {
                   ariaLabel="目标知识库数据源"
                 />
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="space-y-2.5">
                 <div>
                   <span className="mb-1 block text-[11px] font-medium text-gray-700">检索模式</span>
                   <Select
@@ -594,41 +601,43 @@ export default function RagEvaluationPlayground() {
                     ariaLabel="检索模式"
                   />
                 </div>
-                {retrievalMode === 'hybrid' ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {retrievalMode === 'hybrid' ? (
+                    <div>
+                      <label
+                        className="mb-1 block text-[11px] font-medium text-gray-700"
+                        htmlFor="playground-alpha"
+                      >
+                        向量权重（0–1）
+                      </label>
+                      <Input
+                        id="playground-alpha"
+                        type="number"
+                        step="0.05"
+                        value={hybridAlpha}
+                        onChange={setHybridAlpha}
+                      />
+                    </div>
+                  ) : null}
                   <div>
                     <label
                       className="mb-1 block text-[11px] font-medium text-gray-700"
-                      htmlFor="playground-alpha"
+                      htmlFor="playground-threshold"
                     >
-                      向量权重（0–1）
+                      相似度阈值
                     </label>
                     <Input
-                      id="playground-alpha"
+                      id="playground-threshold"
                       type="number"
                       step="0.05"
-                      value={hybridAlpha}
-                      onChange={setHybridAlpha}
+                      value={scoreThreshold}
+                      onChange={setScoreThreshold}
                     />
                   </div>
-                ) : null}
-                <div>
-                  <label
-                    className="mb-1 block text-[11px] font-medium text-gray-700"
-                    htmlFor="playground-threshold"
-                  >
-                    相似度阈值
-                  </label>
-                  <Input
-                    id="playground-threshold"
-                    type="number"
-                    step="0.05"
-                    value={scoreThreshold}
-                    onChange={setScoreThreshold}
-                  />
                 </div>
               </div>
               {executionMode === 'query' ? (
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-2.5">
                   <div>
                     <span className="mb-1 block text-[11px] font-medium text-gray-700">
                       回答生成模式
@@ -716,23 +725,50 @@ export default function RagEvaluationPlayground() {
             </p>
           ) : null}
 
-          <Button
-            className="w-full"
-            icon={<LuPlay className="h-4 w-4" />}
-            loading={playgroundMutation.isPending}
-            onClick={handleRun}
-          >
-            立即运行调试
-          </Button>
+          <div className="space-y-1.5">
+            <Button
+              className="w-full"
+              icon={<LuPlay className="h-4 w-4" />}
+              loading={playgroundMutation.isPending}
+              disabled={!query.trim() || playgroundMutation.isPending}
+              title={!query.trim() ? '先输入问题' : undefined}
+              onClick={handleRun}
+            >
+              立即运行调试
+            </Button>
+            {!query.trim() ? (
+              <p className="text-center text-xs text-gray-500">先输入问题后即可开始调试</p>
+            ) : null}
+          </div>
         </div>
 
-        <div className="space-y-4 lg:col-span-7">
+        <div className="min-w-0 space-y-4">
           {!activeResult ? (
-            <div className="rounded-md border border-dashed border-gray-300 bg-white p-8">
+            <div className="flex h-full min-h-[460px] flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
               <Empty
                 title="准备好开始单题调试"
-                description="在左侧调整提问、检索或生成参数，点击「立即运行调试」即可即时查看回答、引用片段和指标得分。"
+                description="在左侧输入问题并调整检索或生成参数，点击「立即运行调试」即可即时查看回答、引用片段与指标得分。"
               />
+              <div className="mt-5 max-w-lg space-y-2.5">
+                <p className="text-xs font-medium text-gray-500">
+                  示例问题快捷填入（点击仅填入，不会自动提交）
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {SAMPLE_QUERIES.map(sample => (
+                    <button
+                      key={sample}
+                      type="button"
+                      onClick={() => {
+                        setQuery(sample)
+                        setSubmitError('')
+                      }}
+                      className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             <>

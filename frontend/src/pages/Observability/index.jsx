@@ -224,6 +224,7 @@ export default function ObservabilityPage() {
       />
 
       <AsyncState
+        skeleton="metrics"
         loading={overviewQuery.isLoading}
         error={overviewQuery.isError ? overviewQuery.error : null}
         onRetry={() => overviewQuery.refetch()}
@@ -382,6 +383,7 @@ export default function ObservabilityPage() {
         </div>
 
         <AsyncState
+          skeleton="list"
           loading={tracesQuery.isLoading}
           error={tracesQuery.isError ? tracesQuery.error : null}
           onRetry={() => tracesQuery.refetch()}
