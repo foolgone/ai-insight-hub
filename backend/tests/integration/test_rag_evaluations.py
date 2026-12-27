@@ -232,6 +232,8 @@ async def test_query_mode_copies_judge_outcomes(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         return [
             JudgeOutcome(
@@ -389,6 +391,8 @@ async def test_retry_reuses_evaluated_results_and_reruns_failed_metric(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         requested = list(metrics or [])
         fingerprints = build_judge_config(requested)["metric_fingerprints"]
@@ -704,6 +708,8 @@ async def test_retry_copies_parent_snapshot_when_default_model_changes(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         requested = list(metrics or [])
         fingerprints = build_judge_config(requested)["metric_fingerprints"]
@@ -864,6 +870,8 @@ async def test_v3_dual_rows_and_aggregate(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         del session, trace, item, agent_factory, prompt_version, schema_version
         rows: list[JudgeOutcome] = []
@@ -994,6 +1002,8 @@ async def test_v3_invalid_rows_persist_and_count(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         del session, trace, item, agent_factory, prompt_version, schema_version
         return [
@@ -1139,6 +1149,8 @@ async def test_version_preflight_and_query_with_retrieval_metrics(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
         return [
             JudgeOutcome(
