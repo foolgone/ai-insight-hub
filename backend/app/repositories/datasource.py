@@ -82,19 +82,19 @@ async def list_datasources(
 
 
 async def count_related_records(session: AsyncSession, datasource_id: uuid.UUID) -> int:
-    """统计级联相关表记录总数（force 删除审计用）。"""
-    total = 0
-    for model in _RELATED_MODELS:
-        column = getattr(model, "datasource_id", None)
-        if column is None:
-            continue
-        total += int(
-            await session.scalar(
-                select(func.count()).select_from(model).where(column == datasource_id)
-            )
-            or 0
-        )
-    return total
+    """单次 SQL 汇总 6 张关联表记录总数（force 删除审计用，6 次往返收敛为 1 次）。"""
+    subqueries = [
+        select(func.count())
+        .select_from(model)
+        .where(getattr(model, "datasource_id") == datasource_id)
+        .scalar_subquery()
+        for model in _RELATED_MODELS
+        if getattr(model, "datasource_id", None) is not None
+    ]
+    if not subqueries:
+        return 0
+    row = (await session.execute(select(*subqueries))).one()
+    return sum(int(val or 0) for val in row)
 
 
 async def delete(session: AsyncSession, datasource: DataSource) -> None:

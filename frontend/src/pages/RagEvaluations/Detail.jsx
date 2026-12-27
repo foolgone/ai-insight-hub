@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   LuArrowLeft,
@@ -29,8 +29,11 @@ import { ProbeAndAbstentionPanel } from '../../components/rag/ProbeAndAbstention
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { RagCaseQuickReviewModal } from '../../components/rag/RagCaseQuickReviewModal'
 import { RemediationPlanDrawer } from '../../components/rag/RemediationPlanDrawer'
-import { CopilotDrawer } from '../../components/copilot/CopilotDrawer'
 import { useCopilotConfigQuery } from '../../hooks/useCopilot'
+
+const CopilotDrawer = lazy(() =>
+  import('../../components/copilot/CopilotDrawer').then(mod => ({ default: mod.CopilotDrawer }))
+)
 import { usePermissions } from '../../hooks/usePermissions'
 import {
   useCancelRagEvaluation,
@@ -931,19 +934,23 @@ export default function RagEvaluationDetail() {
 
       <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
 
-      <CopilotDrawer
-        open={copilotOpen}
-        onClose={() => setCopilotOpen(false)}
-        scopeType="rag_run"
-        scopeId={run.id}
-        title="RAG 评测调优助手"
-        onCitationClick={cit => {
-          if (cit?.kind === 'rag_case' && cit?.id) {
-            setCopilotOpen(false)
-            navigate(`/rag-evaluations/${cit.meta?.run_id || run.id}/cases/${cit.id}`)
-          }
-        }}
-      />
+      {copilotOpen ? (
+        <Suspense fallback={null}>
+          <CopilotDrawer
+            open={copilotOpen}
+            onClose={() => setCopilotOpen(false)}
+            scopeType="rag_run"
+            scopeId={run.id}
+            title="RAG 评测调优助手"
+            onCitationClick={cit => {
+              if (cit?.kind === 'rag_case' && cit?.id) {
+                setCopilotOpen(false)
+                navigate(`/rag-evaluations/${cit.meta?.run_id || run.id}/cases/${cit.id}`)
+              }
+            }}
+          />
+        </Suspense>
+      ) : null}
     </section>
   )
 }

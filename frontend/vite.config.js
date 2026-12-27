@@ -20,7 +20,12 @@ export default defineConfig({
           ) {
             return 'vendor-data'
           }
-          if (id.includes('react-dom') || id.includes('react-router') || id.includes('/react/')) {
+          if (
+            id.includes('react-dom') ||
+            id.includes('react-router') ||
+            id.includes('/react/') ||
+            id.includes('/clsx/')
+          ) {
             return 'vendor-react'
           }
           return undefined

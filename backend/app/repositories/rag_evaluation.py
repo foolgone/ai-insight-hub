@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Select, and_, func, select, update
+from sqlalchemy import Select, and_, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -47,6 +47,42 @@ async def get_run_by_task_id(session: AsyncSession, task_id: uuid.UUID) -> RagEv
     return await session.scalar(
         select(RagEvaluationRun).where(RagEvaluationRun.task_id == task_id).limit(1)
     )
+
+
+async def get_run_status(session: AsyncSession, run_id: uuid.UUID) -> tuple[str, str | None] | None:
+    """轻量读取 Run 当前状态与 error_message（替代逐条 session.refresh 整行回查）。"""
+    row = (
+        await session.execute(
+            select(RagEvaluationRun.status, RagEvaluationRun.error_message).where(
+                RagEvaluationRun.id == run_id
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return str(row[0]), (str(row[1]) if row[1] is not None else None)
+
+
+async def has_evaluated_retrieval_or_faithfulness(session: AsyncSession, run_id: uuid.UUID) -> bool:
+    """轻量 EXISTS 查询判断 Run 是否存在已评分的检索指标或 faithfulness（供 Copilot 边界检测）。"""
+    metrics = (
+        "hit_rate",
+        "mrr",
+        "context_recall",
+        "context_precision_at_k",
+        "context_precision_ap_at_k",
+        "faithfulness",
+    )
+    hit = await session.scalar(
+        select(RagEvaluationResult.id)
+        .where(
+            RagEvaluationResult.run_id == run_id,
+            RagEvaluationResult.status == "evaluated",
+            RagEvaluationResult.metric_name.in_(metrics),
+        )
+        .limit(1)
+    )
+    return hit is not None
 
 
 async def find_latest_completed_baseline(
@@ -163,7 +199,7 @@ async def list_reviews_and_judge_scores_for_calibration(
     user_id: uuid.UUID | None,
     dataset_id: uuid.UUID | None,
     since: Any,
-) -> tuple[list[RagCaseReview], list[RagEvaluationResult]]:
+) -> tuple[list[RagCaseReview], list[Any]]:
     """查询人工复核记录及对应的主 Judge 指标评分（排除派生指标）。"""
     stmt = (
         select(RagCaseReview)
@@ -182,12 +218,16 @@ async def list_reviews_and_judge_scores_for_calibration(
     if not paired_reviews:
         return reviews, []
 
-    run_ids = list({row.run_id for row in paired_reviews})
-    item_ids = list({row.dataset_item_id for row in paired_reviews})
-    results_stmt = select(RagEvaluationResult).where(
+    pairs = list({(row.run_id, row.dataset_item_id) for row in paired_reviews})
+    results_stmt = select(
+        RagEvaluationResult.run_id,
+        RagEvaluationResult.dataset_item_id,
+        RagEvaluationResult.metric_name,
+        RagEvaluationResult.score,
+        RagEvaluationResult.derived_from_result_id,
+    ).where(
         and_(
-            RagEvaluationResult.run_id.in_(run_ids),
-            RagEvaluationResult.dataset_item_id.in_(item_ids),
+            tuple_(RagEvaluationResult.run_id, RagEvaluationResult.dataset_item_id).in_(pairs),
             RagEvaluationResult.status == "evaluated",
             RagEvaluationResult.score.is_not(None),
             RagEvaluationResult.metric_name.in_(
@@ -196,7 +236,7 @@ async def list_reviews_and_judge_scores_for_calibration(
             RagEvaluationResult.derived_from_result_id.is_(None),
         )
     )
-    results = list((await session.execute(results_stmt)).scalars().all())
+    results = list((await session.execute(results_stmt)).all())
     return reviews, results
 
 
@@ -506,6 +546,9 @@ __all__ = [
     "get_case_review",
     "get_result_by_key",
     "get_run",
+    "get_run_by_task_id",
+    "get_run_status",
+    "has_evaluated_retrieval_or_faithfulness",
     "list_case_reviews",
     "list_child_runs",
     "list_results",

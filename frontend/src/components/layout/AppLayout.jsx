@@ -1,11 +1,14 @@
-import { Suspense } from 'react'
+import { Suspense, lazy } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
 import { ErrorBoundary } from '../common/ErrorBoundary'
 import { PageLoading } from '../common/PageLoading'
-import { APIKeyModalHost } from '../APIKeyModal'
 import { getRouteSkeletonVariant } from '../../lib/routeSkeleton'
+
+const APIKeyModalHost = lazy(() =>
+  import('../APIKeyModal').then(mod => ({ default: mod.APIKeyModalHost }))
+)
 
 /**
  * 应用主布局（03 §1.1）：Header + Sidebar + 内容区 + 全局凭据弹窗宿主（BYOK D11）。
@@ -38,7 +41,9 @@ export function AppLayout() {
           </div>
         </main>
       </div>
-      <APIKeyModalHost />
+      <Suspense fallback={null}>
+        <APIKeyModalHost />
+      </Suspense>
     </div>
   )
 }

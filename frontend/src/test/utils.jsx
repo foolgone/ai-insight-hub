@@ -35,6 +35,7 @@ export function renderWithProviders(ui, { route = '/' } = {}) {
  */
 export async function preloadRoutes() {
   await Promise.all([
+    import('../components/layout/AppLayout'),
     import('../pages/Login'),
     import('../pages/Dashboard'),
     import('../pages/DataSources'),

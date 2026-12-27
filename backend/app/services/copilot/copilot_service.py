@@ -116,8 +116,11 @@ class CopilotService:
             return ctx, prompt, f"数据清洗 · {ds.name}"
 
         run = await self._require_run(session, user, scope_id)
-        results = await eval_repo.results_for_run(session, run.id)
-        boundary, _ = _detect_epistemic_boundary(run, results)
+        boundary, _ = _detect_epistemic_boundary(run, None)
+        if boundary == "blackbox_only" and await eval_repo.has_evaluated_retrieval_or_faithfulness(
+            session, run.id
+        ):
+            boundary = "graybox_full"
         compare_label = None
         if compare_run_id:
             comp = await eval_repo.get_run(session, compare_run_id)
@@ -187,7 +190,10 @@ class CopilotService:
         scope_type: ScopeType,
         scope_id: uuid.UUID,
     ) -> bool:
-        await self._resolve_scope(session, user, scope_type=scope_type, scope_id=scope_id)
+        if scope_type == "cleaning_datasource":
+            await datasource_service.get(session, user=user, datasource_id=scope_id)
+        else:
+            await self._require_run(session, user, scope_id)
         return await copilot_repo.delete_session_by_scope(
             session, user_id=user.id, scope_type=scope_type, scope_id=scope_id
         )

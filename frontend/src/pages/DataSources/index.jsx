@@ -16,6 +16,7 @@ import { DeleteDataSourceModal } from '../../components/datasource/DeleteDataSou
 import { EditDataSourceModal } from '../../components/datasource/EditDataSourceModal'
 import { UploadDataModal } from '../../components/datasource/UploadDataModal'
 import { useDataSourcesQuery } from '../../hooks/useDataSources'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useDatasourceStore } from '../../stores/datasourceStore'
 import { useDatasourceTypeOptions } from '../../hooks/useDatasourceTypes'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -40,6 +41,7 @@ export default function DataSources() {
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const [detailTarget, setDetailTarget] = useState(null)
   const [editTarget, setEditTarget] = useState(null)
   const [uploadTarget, setUploadTarget] = useState(null)
@@ -61,9 +63,9 @@ export default function DataSources() {
       sort: '-created_at',
       ...(status ? { status } : {}),
       ...(type ? { type } : {}),
-      ...(keyword.trim() ? { search: keyword.trim() } : {}),
+      ...(debouncedKeyword.trim() ? { search: debouncedKeyword.trim() } : {}),
     }),
-    [page, status, type, keyword]
+    [page, status, type, debouncedKeyword]
   )
 
   const query = useDataSourcesQuery(params)

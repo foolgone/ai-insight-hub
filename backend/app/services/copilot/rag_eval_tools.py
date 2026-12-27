@@ -121,6 +121,13 @@ class RagEvalToolAdapter(CopilotToolPort):
         self._user = user
         self._allow_playground_probe = allow_playground_probe
         self._probe_runs_used = 0
+        self._results_cache: list[RagEvaluationResult] | None = None
+
+    async def _load_results(self) -> list[RagEvaluationResult]:
+        """同轮 ReAct 对话内复用当前 Run 结果，避免多工具调用重复查库。"""
+        if self._results_cache is None:
+            self._results_cache = await eval_repo.results_for_run(self._session, self._run.id)
+        return self._results_cache
 
     def list_tools(self) -> tuple[CopilotToolSpec, ...]:
         readonly_list: list[CopilotToolSpec] = [
@@ -400,7 +407,7 @@ class RagEvalToolAdapter(CopilotToolPort):
         }
 
     async def _run_summary(self) -> CopilotToolResult:
-        results = await eval_repo.results_for_run(self._session, self._run.id)
+        results = await self._load_results()
         boundary, forbidden = _detect_epistemic_boundary(self._run, results)
         data = {
             "run_id": str(self._run.id),
@@ -430,7 +437,7 @@ class RagEvalToolAdapter(CopilotToolPort):
         )
 
     async def _list_badcases(self, args: dict[str, Any]) -> CopilotToolResult:
-        results = await eval_repo.results_for_run(self._session, self._run.id)
+        results = await self._load_results()
         reviews = await eval_repo.list_case_reviews(self._session, self._run.id)
         review_by_item = {r.dataset_item_id: r for r in reviews}
 
@@ -675,7 +682,7 @@ class RagEvalToolAdapter(CopilotToolPort):
             deltas[metric_name] = {"baseline": base_mean, "current": cur_mean, "delta": diff}
 
         # 计算逐题涨跌
-        cur_rows = await eval_repo.results_for_run(self._session, self._run.id)
+        cur_rows = await self._load_results()
         base_rows = await eval_repo.results_for_run(self._session, baseline.id)
         cur_map = {
             (r.dataset_item_id, r.metric_name): r.score for r in cur_rows if r.score is not None
@@ -799,7 +806,7 @@ class RagEvalToolAdapter(CopilotToolPort):
                     )
             explicit_ids = parsed_ids
 
-        results = await eval_repo.results_for_run(self._session, self._run.id)
+        results = await self._load_results()
         reviews = await eval_repo.list_case_reviews(self._session, self._run.id)
         try:
             selected_ids = select_badcase_item_ids(

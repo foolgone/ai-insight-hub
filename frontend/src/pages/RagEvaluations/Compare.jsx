@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LuArrowLeft,
@@ -23,8 +23,11 @@ import { MetricGuideDrawer } from '../../components/rag/MetricGuideDrawer'
 import { MetricHeaderLabel, MetricTooltip } from '../../components/rag/MetricHint'
 import { RagBetaNotice } from '../../components/rag/RagBetaNotice'
 import { ComparisonReportModal } from '../../components/reports/ComparisonReportModal'
-import { CopilotDrawer } from '../../components/copilot/CopilotDrawer'
 import { useCopilotConfigQuery } from '../../hooks/useCopilot'
+
+const CopilotDrawer = lazy(() =>
+  import('../../components/copilot/CopilotDrawer').then(mod => ({ default: mod.CopilotDrawer }))
+)
 import {
   useAllDatasetItemsQuery,
   useAllRagEvaluationResultsQuery,
@@ -801,21 +804,23 @@ export default function RagEvaluationCompare() {
 
       <MetricGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
 
-      {targetId ? (
-        <CopilotDrawer
-          open={copilotOpen}
-          onClose={() => setCopilotOpen(false)}
-          scopeType="rag_run"
-          scopeId={targetId}
-          compareRunId={baseId || null}
-          title="RAG 对比诊断助手"
-          onCitationClick={cit => {
-            if (cit?.kind === 'rag_case' && cit?.id) {
-              setCopilotOpen(false)
-              navigate(`/rag-evaluations/${cit.meta?.run_id || targetId}/cases/${cit.id}`)
-            }
-          }}
-        />
+      {targetId && copilotOpen ? (
+        <Suspense fallback={null}>
+          <CopilotDrawer
+            open={copilotOpen}
+            onClose={() => setCopilotOpen(false)}
+            scopeType="rag_run"
+            scopeId={targetId}
+            compareRunId={baseId || null}
+            title="RAG 对比诊断助手"
+            onCitationClick={cit => {
+              if (cit?.kind === 'rag_case' && cit?.id) {
+                setCopilotOpen(false)
+                navigate(`/rag-evaluations/${cit.meta?.run_id || targetId}/cases/${cit.id}`)
+              }
+            }}
+          />
+        </Suspense>
       ) : null}
     </section>
   )
