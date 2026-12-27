@@ -1,0 +1,114 @@
+# 可复用 GitHub Actions 模板：在任意外部 RAG 仓库的 PR / Nightly 自动执行回归门禁
+#
+# 配置步骤：
+#   1. 将本文件复制到目标 RAG 仓库的 `.github/workflows/rag-regression-gate.yml`
+#   2. 将 `docs/examples/.aiih-gate.example.yaml` 复制为 `.aiih-gate.yaml` 并填入数据集版本与被测目标 ID
+#   3. 在目标仓库 Settings → Secrets and variables → Actions 中配置：
+#      - Secrets:
+#          AIIH_API_KEY              （AI Insight Hub 设置页签发，勾选 rag:eval + rag:read）
+#      - Variables:
+#          AIIH_BASE_URL             （如 https://bjwplus.dpdns.org:8443）
+#          AIIH_DATASET_VERSION_ID   （已发布 QA 考题集版本 UUID）
+#          AIIH_TARGET_ID            （已配置的第三方 RAG 被测目标 UUID）
+
+name: RAG Regression Gate
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    # 每天凌晨 02:00 UTC（北京时间 10:00）自动跑全量回归
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  rag-gate:
+    name: AI Insight Hub RAG 回归门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch lightweight aiih_eval.py CLI (zero dependencies)
+        run: |
+          if [ ! -f scripts/aiih_eval.py ]; then
+            mkdir -p scripts
+            curl -fsSL "https://raw.githubusercontent.com/foolgone/ai-insight-hub/main/scripts/aiih_eval.py" \
+              -o scripts/aiih_eval.py
+          fi
+
+      - name: Run RAG regression gate
+        id: gate
+        continue-on-error: true
+        env:
+          AIIH_BASE_URL: ${{ vars.AIIH_BASE_URL }}
+          AIIH_API_KEY: ${{ secrets.AIIH_API_KEY }}
+          AIIH_DATASET_VERSION_ID: ${{ vars.AIIH_DATASET_VERSION_ID }}
+          AIIH_TARGET_ID: ${{ vars.AIIH_TARGET_ID }}
+        run: |
+          set +e
+          python3 scripts/aiih_eval.py gate \
+            --config .aiih-gate.yaml \
+            --timeout 600 \
+            --markdown-out gate-summary.md \
+            --json-out gate-report.json
+          EXIT_CODE=$?
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Publish gate report to Job Summary
+        if: always() && hashFiles('gate-summary.md') != ''
+        run: cat gate-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post or update PR comment with CaseDetail links
+        if: always() && github.event_name == 'pull_request' && hashFiles('gate-summary.md') != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const marker = '<!-- ai-insight-hub-rag-gate -->'
+            const summary = fs.readFileSync('gate-summary.md', 'utf8')
+            const body = `${marker}\n${summary}`
+            const { owner, repo } = context.repo
+            const issue_number = context.issue.number
+
+            const comments = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            })
+            const existing = comments.data.find(
+              c => c.body && c.body.includes(marker)
+            )
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              })
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              })
+            }
+
+      - name: Enforce gate exit code
+        run: |
+          EXIT_CODE="${{ steps.gate.outputs.exit_code }}"
+          echo "Gate exit code: ${EXIT_CODE}"
+          exit "${EXIT_CODE:-2}"
