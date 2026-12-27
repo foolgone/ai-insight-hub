@@ -43,6 +43,35 @@ async def get_run(session: AsyncSession, run_id: uuid.UUID) -> RagEvaluationRun 
     return await session.get(RagEvaluationRun, run_id)
 
 
+async def find_latest_completed_baseline(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    adapter: str,
+    target_id: uuid.UUID | None = None,
+    exclude_run_id: uuid.UUID | None = None,
+) -> RagEvaluationRun | None:
+    """查找同用户、同数据集、同适配器（及目标）最近一次已完成的完整 Run 作为默认基线。"""
+    stmt = select(RagEvaluationRun).where(
+        RagEvaluationRun.user_id == user_id,
+        RagEvaluationRun.dataset_id == dataset_id,
+        RagEvaluationRun.adapter == adapter,
+        RagEvaluationRun.status == "completed",
+        RagEvaluationRun.retry_scope == "all",
+        RagEvaluationRun.aggregate.is_not(None),
+    )
+    if target_id is not None:
+        stmt = stmt.where(RagEvaluationRun.target_id == target_id)
+    if exclude_run_id is not None:
+        stmt = stmt.where(RagEvaluationRun.id != exclude_run_id)
+    stmt = stmt.order_by(
+        RagEvaluationRun.completed_at.desc(),
+        RagEvaluationRun.created_at.desc(),
+    ).limit(1)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
 async def list_runs(
     session: AsyncSession,
     *,

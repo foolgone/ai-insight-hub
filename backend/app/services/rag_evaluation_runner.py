@@ -14,7 +14,11 @@ from typing import Any
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.blackbox_rules import METRIC_ASSERTION_PASS, evaluate_assertions
+from app.application.blackbox_rules import (
+    METRIC_ASSERTION_PASS,
+    evaluate_assertions,
+    merge_assertions,
+)
 from app.application.metrics import (
     MetricResult,
     EvidenceRef,
@@ -486,7 +490,15 @@ async def _evaluate_trace(
                 )
             )
     if METRIC_ASSERTION_PASS in deterministic_metrics:
-        assertion = evaluate_assertions(trace.answer, (item.item_metadata or {}).get("assertions"))
+        merged_assertions = merge_assertions(
+            (item.item_metadata or {}).get("assertions"),
+            service.run_assertions_of(run),
+        )
+        assertion = evaluate_assertions(
+            trace.answer,
+            merged_assertions,
+            latency_ms=trace.latency_ms,
+        )
         det_details = dict(assertion.details or {})
         det_details["trace_reused"] = trace_reused
         if trace_reused:

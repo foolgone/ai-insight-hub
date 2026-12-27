@@ -49,6 +49,9 @@ from app.schemas.rag_evaluation import (
     RagEvaluationSummary,
     RagEvaluationTrendPoint,
     RagEvaluationTrendsResponse,
+    RagGateCreatedResponse,
+    RagGateCreateRequest,
+    RagGateReportResponse,
     RagPlaygroundRequest,
     RagPlaygroundResponse,
     RagPromoteGapRequest,
@@ -175,6 +178,14 @@ def _result_read(row) -> RagEvaluationResultRead:  # noqa: ANN001 - ORM 行
     )
 
 
+def _needs_llm_credential(payload: RagEvaluationCreate) -> bool:
+    if payload.execution_mode != "query":
+        return False
+    if payload.judge_metrics:
+        return True
+    return payload.adapter == "knowledge_base" and payload.synthesis_mode == "llm"
+
+
 @router.post(
     "",
     response_model=RagEvaluationCreated,
@@ -187,14 +198,39 @@ async def create_evaluation(
     user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
-    # P1-7：query 模式会调用 LLM Judge，需执行 BYOK 凭据守门；retrieve 模式不调用 LLM
-    if payload.execution_mode == "query":
+    # P1-7：仅当启用 LLM Judge 或知识库 LLM 合成时执行 BYOK 凭据守门；纯确定性断言模式 0 LLM 依赖
+    if _needs_llm_credential(payload):
         await require_llm_credential(user=user, session=session)
     run, task = await service.create_run(session, user=user, payload=payload)
     # 先提交 Run/Task，避免 worker 抢跑读不到；入队失败时把两者标记失败（可重试）
     await session.commit()
     await _dispatch(session, run, task)
     return RagEvaluationCreated(run_id=run.id, task_id=task.id, status=run.status)
+
+
+@router.post(
+    "/gate",
+    response_model=RagGateCreatedResponse,
+    response_model_by_alias=False,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="触发 CI/CD 回归门禁评测（202，自动解析基线并落 gate_policy 快照）",
+)
+async def create_gate_evaluation(
+    payload: RagGateCreateRequest,
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagGateCreatedResponse:
+    if _needs_llm_credential(payload):
+        await require_llm_credential(user=user, session=session)
+    run, task, baseline_id = await service.create_gate_run(session, user=user, payload=payload)
+    await session.commit()
+    await _dispatch(session, run, task)
+    return RagGateCreatedResponse(
+        run_id=run.id,
+        task_id=task.id,
+        status=run.status,
+        baseline_run_id=baseline_id,
+    )
 
 
 @router.get(
@@ -414,6 +450,29 @@ async def get_evaluation(
     run = await service.get_run(session, user=user, run_id=run_id)
     task = await session.get(Task, run.task_id) if run.task_id else None
     return _run_read(run, task)
+
+
+@router.get(
+    "/{run_id}/gate-report",
+    response_model=RagGateReportResponse,
+    response_model_by_alias=False,
+    summary="获取 CI/CD 回归门禁判定报告（含结构化结论与 PR 评论 Markdown）",
+)
+async def get_evaluation_gate_report(
+    run_id: uuid.UUID,
+    baseline_run_id: uuid.UUID | None = Query(default=None),
+    base_ui_url: str | None = Query(default=None, max_length=255),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
+    session: AsyncSession = Depends(get_db),
+) -> RagGateReportResponse:
+    report = await service.get_gate_report(
+        session,
+        user=user,
+        run_id=run_id,
+        baseline_run_id=baseline_run_id,
+        base_ui_url=base_ui_url,
+    )
+    return RagGateReportResponse.model_validate(report)
 
 
 @router.get(
