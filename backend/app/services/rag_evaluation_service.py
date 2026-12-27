@@ -87,6 +87,25 @@ TERMINAL_RUN_STATUSES = (RUN_COMPLETED, RUN_PARTIAL_FAILED, RUN_FAILED, RUN_CANC
 now_naive = _now_naive
 
 
+def needs_llm_credential(
+    *,
+    execution_mode: str,
+    judge_metrics: Sequence[str] | None = None,
+    adapter: str | None = None,
+    synthesis_mode: str | None = None,
+    run_judge: bool = True,
+) -> bool:
+    """判定本次 RAG 评测 / 重跑 / Playground 是否真正依赖用户 BYOK LLM 凭据。
+
+    纯检索模式、确定性断言模式或 FAQ 原文拼接模式均 0 LLM 依赖，不拦截。
+    """
+    if execution_mode != "query":
+        return False
+    if run_judge and judge_metrics:
+        return True
+    return adapter == "knowledge_base" and synthesis_mode == "llm"
+
+
 def metric_version_for(metric_name: str, prompt_version: str | None = None) -> str:
     """指标版本：Judge/派生指标按 Prompt；检索指标始终 v1。"""
     if metric_name in RAG_JUDGE_METRICS or metric_name == FAITHFULNESS_STRICT_METRIC:

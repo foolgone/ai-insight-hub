@@ -8,6 +8,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
+    TaskAlreadyRunningError,
     TaskNotCancellableError,
     TaskNotFoundError,
     TaskNotRetryableError,
@@ -17,6 +18,7 @@ from app.core.pagination import PaginationParams
 from app.core.task_events import publish_task_event
 from app.core.time import now_utc_naive as _now_naive
 from app.models import Report, Task, User
+from app.repositories import rag_evaluation as rag_eval_repo
 from app.repositories import task as task_repo
 from app.schemas.base import Pagination
 
@@ -24,6 +26,54 @@ from app.schemas.base import Pagination
 DispatchFn = Callable[[AsyncSession, Task], Awaitable[str]]
 
 CANCELLABLE_STATUSES = {"pending", "running"}
+ACTIVE_STATUSES = ("pending", "running")
+
+
+async def ensure_no_running_task(
+    session: AsyncSession,
+    *,
+    datasource_id: uuid.UUID,
+    task_type: str,
+) -> None:
+    """同数据源同类任务在跑 → 409 TASK_ALREADY_RUNNING。"""
+    running = await task_repo.count_active_by_type(
+        session,
+        datasource_id=datasource_id,
+        task_type=task_type,
+        active_statuses=ACTIVE_STATUSES,
+    )
+    if running:
+        raise TaskAlreadyRunningError(
+            details={"datasource_id": str(datasource_id), "task_type": task_type}
+        )
+
+
+async def create_task(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    datasource_id: uuid.UUID | None,
+    task_type: str,
+    task_name: str,
+    params: dict | None = None,
+    check_running: bool = False,
+) -> Task:
+    """统一的任务创建入口（可选同数据源同类并发护栏）。"""
+    if check_running and datasource_id is not None:
+        await ensure_no_running_task(session, datasource_id=datasource_id, task_type=task_type)
+    task = Task(
+        task_type=task_type,
+        task_name=task_name[:255],
+        datasource_id=datasource_id,
+        user_id=user_id,
+        params=params or {},
+        status="pending",
+        progress=0,
+    )
+    session.add(task)
+    await session.flush()
+    await session.refresh(task)
+    return task
 
 
 async def _get_or_404(session: AsyncSession, task_id: uuid.UUID, user: User) -> Task:
@@ -92,8 +142,8 @@ async def cancel(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Ta
     if task.status not in CANCELLABLE_STATUSES:
         raise TaskNotCancellableError(details={"status": task.status})
 
-    task.status = "cancelled"
-    task.completed_at = _now_naive()
+    now = _now_naive()
+    task.mark_cancelled(completed_at=now)
 
     # 报告任务：同步把报告置为失败，避免前端一直显示 generating
     if task.task_type == "report":
@@ -101,9 +151,11 @@ async def cancel(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Ta
         if report_id:
             report = await session.get(Report, uuid.UUID(str(report_id)))
             if report is not None and report.status == "generating":
-                report.status = "failed"
-                report.error_message = "cancelled by user"
-                report.completed_at = _now_naive()
+                report.mark_failed("cancelled by user", completed_at=now)
+    elif task.task_type == "rag_eval":
+        run = await rag_eval_repo.get_run_by_task_id(session, task.id)
+        if run is not None and run.status in CANCELLABLE_STATUSES:
+            run.mark_cancelled(completed_at=now)
 
     if task.celery_task_id:
         _revoke(task.celery_task_id)
@@ -167,8 +219,11 @@ async def retry(
 
 
 __all__ = [
+    "ACTIVE_STATUSES",
     "CANCELLABLE_STATUSES",
     "cancel",
+    "create_task",
+    "ensure_no_running_task",
     "get",
     "get_by_ids",
     "list_recent_for_stream",

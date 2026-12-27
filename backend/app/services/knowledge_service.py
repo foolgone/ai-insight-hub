@@ -44,11 +44,11 @@ from app.schemas.knowledge import (
 )
 from app.services.credential_service import credential_service
 from app.services import (
-    cleaning_service,
     datasource_service,
     embedding_service,
     knowledge_dedup,
     onboarding_service,
+    task_service,
 )
 
 EXTRACT_TASK_TYPE = "extract"
@@ -105,22 +105,15 @@ async def create_extraction_task(
     datasource_id: uuid.UUID,
     request: KnowledgeExtractionRequest,
 ) -> Task:
-    await cleaning_service.ensure_no_running_task(
-        session, datasource_id=datasource_id, task_type=EXTRACT_TASK_TYPE
-    )
-    task = Task(
+    return await task_service.create_task(
+        session,
+        user_id=user.id,
+        datasource_id=datasource_id,
         task_type=EXTRACT_TASK_TYPE,
         task_name="知识提取",
-        datasource_id=datasource_id,
-        user_id=user.id,
         params=request.model_dump(),
-        status="pending",
-        progress=0,
+        check_running=True,
     )
-    session.add(task)
-    await session.flush()
-    await session.refresh(task)
-    return task
 
 
 async def _load_dialogues(session: AsyncSession, datasource_id: uuid.UUID) -> list[dict[str, Any]]:

@@ -203,5 +203,30 @@ class CostTracker:
         value = await self._session.scalar(stmt)
         return Decimal(str(value or 0)).quantize(_COST_QUANT)
 
+    async def get_server_cost_since(self, *, since: datetime) -> tuple[float, int]:
+        """平台级统计自 ``since`` 起服务端 Key 的累计成本与调用次数。"""
+        row = (
+            await self._session.execute(
+                select(
+                    func.coalesce(func.sum(LlmCall.total_cost), 0),
+                    func.count(),
+                ).where(LlmCall.created_at >= since, LlmCall.key_source == "server")
+            )
+        ).one()
+        return float(row[0] or 0), int(row[1] or 0)
+
+    async def get_daily_success_cost(self, *, start: datetime) -> Decimal:
+        """平台级统计自 ``start`` 起全部成功调用的总成本。"""
+        total = (
+            await self._session.scalar(
+                select(func.coalesce(func.sum(LlmCall.total_cost), 0)).where(
+                    LlmCall.status == "success",
+                    LlmCall.created_at >= start,
+                )
+            )
+            or 0
+        )
+        return Decimal(str(total))
+
 
 __all__ = ["CostTracker"]

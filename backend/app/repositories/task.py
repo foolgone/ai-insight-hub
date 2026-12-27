@@ -24,6 +24,23 @@ async def get_by_id(session: AsyncSession, task_id: uuid.UUID) -> Task | None:
     return await session.get(Task, task_id)
 
 
+async def get_status(session: AsyncSession, task_id: uuid.UUID) -> str | None:
+    """轻量查询任务状态（绕开身份映射缓存，供任务控制检查取消态）。"""
+    return await session.scalar(select(Task.status).where(Task.id == task_id))
+
+
+async def summarize_since(session: AsyncSession, *, since: datetime) -> list[tuple[str, str, int]]:
+    """平台级汇总自 ``since`` 起按 (task_type, status) 分组的任务数量。"""
+    rows = (
+        await session.execute(
+            select(Task.task_type, Task.status, func.count())
+            .where(Task.created_at >= since)
+            .group_by(Task.task_type, Task.status)
+        )
+    ).all()
+    return [(str(t), str(s), int(c)) for t, s, c in rows]
+
+
 async def get_by_ids(session: AsyncSession, task_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Task]:
     ids = list(task_ids)
     if not ids:
@@ -173,8 +190,10 @@ __all__ = [
     "get_by_id",
     "get_by_ids",
     "get_latest_completed",
+    "get_status",
     "list_by_datasource_and_type",
     "list_recent_for_datasource",
     "list_recent_for_stream",
     "list_tasks",
+    "summarize_since",
 ]

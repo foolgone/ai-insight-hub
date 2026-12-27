@@ -66,6 +66,7 @@ from app.services import (
     cleaned_data_export,
     cleaning_service,
     datasource_service,
+    onboarding_service,
     parsers,
     storage_service,
     structure_task_service,
@@ -342,7 +343,7 @@ async def upload_file(
         await session.flush()
         await session.refresh(raw_data)
 
-        datasource.workflow_status = "data_uploaded"
+        onboarding_service.advance_workflow_status(datasource, "data_uploaded")
 
         task = await cleaning_service.create_clean_task(
             session,

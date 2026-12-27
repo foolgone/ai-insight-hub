@@ -73,3 +73,8 @@ class Report(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     view_count: Mapped[int | None] = mapped_column(Integer, server_default=text("0"))
     download_count: Mapped[int | None] = mapped_column(Integer, server_default=text("0"))
+
+    def mark_failed(self, error_message: str, *, completed_at: datetime) -> None:
+        self.status = "failed"
+        self.error_message = error_message[:1000]
+        self.completed_at = completed_at

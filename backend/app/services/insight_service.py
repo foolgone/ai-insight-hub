@@ -31,7 +31,7 @@ from app.schemas.insight import (
     InsightTopQuestion,
 )
 from app.services.credential_service import credential_service
-from app.services import cleaning_service, datasource_service
+from app.services import datasource_service, task_service
 
 INSIGHT_TASK_TYPE = "analyze"
 MAX_DIALOGUES = 200
@@ -66,22 +66,15 @@ async def create_insight_task(
     datasource_id: uuid.UUID,
     request: InsightRequest,
 ) -> Task:
-    await cleaning_service.ensure_no_running_task(
-        session, datasource_id=datasource_id, task_type=INSIGHT_TASK_TYPE
-    )
-    task = Task(
+    return await task_service.create_task(
+        session,
+        user_id=user.id,
+        datasource_id=datasource_id,
         task_type=INSIGHT_TASK_TYPE,
         task_name="洞察分析",
-        datasource_id=datasource_id,
-        user_id=user.id,
         params=request.model_dump(),
-        status="pending",
-        progress=0,
+        check_running=True,
     )
-    session.add(task)
-    await session.flush()
-    await session.refresh(task)
-    return task
 
 
 async def _load_dialogues(

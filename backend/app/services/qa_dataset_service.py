@@ -23,7 +23,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
-    DataSourceNotFoundError,
     QaDatasetImmutableError,
     QaDatasetImportInvalidError,
     QaDatasetNameExistsError,
@@ -718,10 +717,11 @@ async def generate_draft_items(
     version = await _version_or_404(session, dataset, version_id)
     _ensure_draft(version)
 
-    datasource = await repo.get_source_datasource(session, payload.datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(payload.datasource_id)})
-    assert_owner(datasource.user_id, user)
+    from app.services import datasource_service
+
+    datasource = await datasource_service.get(
+        session, user=user, datasource_id=payload.datasource_id
+    )
 
     existing_keys = await repo.existing_item_keys(session, version.id)
     seen_keys = set(existing_keys)
@@ -846,6 +846,65 @@ async def generate_draft_items(
     )
 
 
+async def append_items_to_draft(
+    session: AsyncSession,
+    *,
+    user: User,
+    dataset_id: uuid.UUID,
+    items: Sequence[QaDatasetItem],
+    version_id: uuid.UUID | None = None,
+    auto_create_draft: bool = True,
+    draft_note: str = "自动创建草稿",
+) -> tuple[QaDataset, QaDatasetVersion, bool, int, int]:
+    """统一跨上下文回流入口：校验归属 → 解析/自动建草稿版本 → 幂等追加条目 → 刷新版本计数。
+
+    返回 ``(dataset, version, created_draft_version, inserted_count, skipped_count)``。
+    """
+    dataset = await _dataset_or_404(session, dataset_id, user)
+    created_draft = False
+    if version_id is not None:
+        version = await _version_or_404(session, dataset, version_id)
+        if version.status != DRAFT:
+            raise QaDatasetImmutableError(
+                "仅支持回流到草稿（draft）版本，已发布版本快照不可直接修改",
+                details={"version_id": str(version.id), "status": version.status},
+            )
+    else:
+        versions = await repo.list_versions(session, dataset.id)
+        draft = next((v for v in versions if v.status == DRAFT), None)
+        if draft is not None:
+            version = draft
+        elif auto_create_draft:
+            latest_published = next((v for v in versions if v.status == PUBLISHED), None)
+            version = await create_version(
+                session,
+                user=user,
+                dataset_id=dataset.id,
+                note=draft_note,
+                from_version_id=latest_published.id if latest_published else None,
+            )
+            created_draft = True
+        else:
+            raise QaDatasetImmutableError(
+                "目标数据集当前没有草稿版本，请先创建草稿或允许自动新建草稿",
+                details={"dataset_id": str(dataset.id)},
+            )
+
+    inserted = 0
+    skipped = 0
+    for item in items:
+        item.version_id = version.id
+        if await repo.insert_item_ignore_conflict(session, item):
+            inserted += 1
+        else:
+            skipped += 1
+
+    if inserted > 0 or created_draft:
+        total_count = await repo.count_items(session, version.id)
+        await repo.update_version_counts(session, version, item_count=total_count)
+    return dataset, version, created_draft, inserted, skipped
+
+
 # --------------------------------------------------------------------------- 导出
 
 
@@ -854,6 +913,7 @@ __all__ = [
     "CHECKSUM_FIELDS",
     "DRAFT",
     "PUBLISHED",
+    "append_items_to_draft",
     "archive_version",
     "canonical_item",
     "compute_checksum",

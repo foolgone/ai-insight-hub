@@ -15,12 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import pagination_params, require_roles
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.errors import ErrorCode
-from app.core.exceptions import AIInsightHubException, RagTraceNotFoundError
-from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.models import RagTrace, User
-from app.repositories import rag_trace as trace_repo
 from app.schemas.base import Page
 from app.schemas.rag import (
     RagAdapterHealth,
@@ -77,14 +73,6 @@ def _trace_to_read(trace: RagTrace) -> RagTraceRead:
     )
 
 
-async def _trace_or_404(session: AsyncSession, *, user: User, trace_id: uuid.UUID) -> RagTrace:
-    trace = await trace_repo.get_trace(session, trace_id)
-    if trace is None:
-        raise RagTraceNotFoundError(details={"trace_id": str(trace_id)})
-    assert_owner(trace.user_id, user)
-    return trace
-
-
 @router.post(
     "/queries",
     response_model=RagTraceRead,
@@ -109,22 +97,8 @@ async def run_query(
     if payload.top_k is not None:
         config["top_k"] = payload.top_k
 
-    # P0-2 防跨租户 IDOR：非 platform_admin 禁止在请求体中覆盖共享 WeKnora 的 KB/Agent/Tenant 标识
     resolved_adapter = (payload.adapter or settings.RAG_ADAPTER or "mock").strip().lower()
-    if resolved_adapter == "weknora" and user.role != "admin":
-        restricted = {
-            "knowledge_base_id": settings.WEKNORA_KB_ID,
-            "agent_id": settings.WEKNORA_AGENT_ID,
-            "tenant_id": settings.WEKNORA_TENANT_ID,
-        }
-        for key, allowed_default in restricted.items():
-            if key in config and str(config[key] or "") != str(allowed_default or ""):
-                raise AIInsightHubException(
-                    "非管理员不可覆盖外部 WeKnora 知识库或 Agent 标识",
-                    code=ErrorCode.AUTH_FORBIDDEN,
-                    status_code=403,
-                    details={"field": key, "adapter": "weknora"},
-                )
+    rag_execute.assert_weknora_config_allowed(user, resolved_adapter, config)
 
     adapter = build_adapter(payload.adapter)
     try:
@@ -158,10 +132,9 @@ async def list_traces(
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagTraceListItem]:
-    scope = None if user.role == "admin" else user.id
-    rows, pagination = await trace_repo.list_traces(
+    rows, pagination = await rag_execute.list_traces(
         session,
-        user_id=scope,
+        user=user,
         task_id=task_id,
         dataset_item_id=dataset_item_id,
         status=trace_status,
@@ -200,7 +173,7 @@ async def get_trace(
     user: User = Depends(require_roles(*READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagTraceRead:
-    trace = await _trace_or_404(session, user=user, trace_id=trace_id)
+    trace = await rag_execute.get_trace(session, user=user, trace_id=trace_id)
     return _trace_to_read(trace)
 
 

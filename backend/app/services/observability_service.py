@@ -11,9 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import (
-    QaDatasetImmutableError,
     QaDatasetImportInvalidError,
-    QaDatasetNotFoundError,
     RagTraceNotFoundError,
 )
 from app.core.ownership import assert_owner
@@ -362,50 +360,10 @@ async def promote_trace_to_dataset_item(
 
     gold_evidence = _map_promote_evidence(payload.gold_evidence, rag_trace)
 
-    dataset = await qa_repo.get_dataset(session, payload.dataset_id)
-    if dataset is None:
-        raise QaDatasetNotFoundError(details={"dataset_id": str(payload.dataset_id)})
-    assert_owner(dataset.user_id, user)
-
-    created_draft_version = False
-    if payload.version_id is not None:
-        version = await qa_repo.get_version(session, payload.version_id)
-        if version is None or version.dataset_id != dataset.id:
-            raise QaDatasetNotFoundError(
-                details={"dataset_id": str(dataset.id), "version_id": str(payload.version_id)}
-            )
-        if version.status != qa_dataset_service.DRAFT:
-            raise QaDatasetImmutableError(
-                "仅支持回流到草稿（draft）版本，已发布版本快照不可直接修改",
-                details={"version_id": str(version.id), "status": version.status},
-            )
-    else:
-        versions = await qa_repo.list_versions(session, dataset.id)
-        draft_version = next((v for v in versions if v.status == qa_dataset_service.DRAFT), None)
-        if draft_version is not None:
-            version = draft_version
-        elif payload.auto_create_draft:
-            latest_published = next(
-                (v for v in versions if v.status == qa_dataset_service.PUBLISHED), None
-            )
-            version = await qa_dataset_service.create_version(
-                session,
-                user=user,
-                dataset_id=dataset.id,
-                note="从可观测 Trace 回流自动创建草稿",
-                from_version_id=latest_published.id if latest_published else None,
-            )
-            created_draft_version = True
-        else:
-            raise QaDatasetImmutableError(
-                "目标数据集当前没有草稿版本，请先创建草稿或允许自动新建草稿",
-                details={"dataset_id": str(dataset.id)},
-            )
-
     key_suffix = payload.rag_trace_id or trace_id
     item_key = f"TRACE-{key_suffix}"[:80]
     new_item = QaDatasetItem(
-        version_id=version.id,
+        version_id=uuid.UUID(int=0),
         item_key=item_key,
         query=query_text[:10000],
         gold_answer=gold_answer,
@@ -419,12 +377,24 @@ async def promote_trace_to_dataset_item(
             "source_rag_trace_id": str(resolved_rag_trace_id) if resolved_rag_trace_id else None,
         },
     )
-    inserted = await qa_repo.insert_item_ignore_conflict(session, new_item)
+    (
+        dataset,
+        version,
+        created_draft_version,
+        inserted_count,
+        _,
+    ) = await qa_dataset_service.append_items_to_draft(
+        session,
+        user=user,
+        dataset_id=payload.dataset_id,
+        items=[new_item],
+        version_id=payload.version_id,
+        auto_create_draft=payload.auto_create_draft,
+        draft_note="从可观测 Trace 回流自动创建草稿",
+    )
     stored = await qa_repo.get_item_by_key(session, version.id, item_key)
     assert stored is not None
-    if inserted:
-        version.item_count = await qa_repo.count_items(session, version.id)
-        await session.flush()
+    inserted = inserted_count > 0
 
     return PromoteTraceDatasetItemResponse(
         dataset_id=dataset.id,

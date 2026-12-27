@@ -16,8 +16,15 @@ from typing import Any
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import QaDatasetNotFoundError
+from app.core.config import settings
+from app.core.errors import ErrorCode
+from app.core.exceptions import (
+    AIInsightHubException,
+    QaDatasetNotFoundError,
+    RagTraceNotFoundError,
+)
 from app.core.ownership import assert_owner
+from app.core.pagination import PaginationParams
 from app.core.tracing import (
     SpanData,
     current_trace_context,
@@ -32,6 +39,7 @@ from app.models import QaDatasetItem, RagTrace, User
 from app.ports.rag import RAGMode, RAGPort, RAGResult, RetrievedContext
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_trace as trace_repo
+from app.schemas.base import Pagination
 
 
 def _context_payload(context: RetrievedContext) -> dict[str, Any]:
@@ -63,6 +71,59 @@ async def load_item_for_user(
     return item
 
 
+def assert_weknora_config_allowed(
+    user: User,
+    adapter_name: str,
+    config: Mapping[str, Any] | None,
+) -> None:
+    """防跨租户 IDOR：非管理员禁止覆盖共享 WeKnora 的 KB/Agent/Tenant 标识。"""
+    if adapter_name.strip().lower() != "weknora" or user.role == "admin" or not config:
+        return
+    restricted = {
+        "knowledge_base_id": settings.WEKNORA_KB_ID,
+        "agent_id": settings.WEKNORA_AGENT_ID,
+        "tenant_id": settings.WEKNORA_TENANT_ID,
+    }
+    for key, allowed_default in restricted.items():
+        if key in config and str(config[key] or "") != str(allowed_default or ""):
+            raise AIInsightHubException(
+                "非管理员不可覆盖外部 WeKnora 知识库或 Agent 标识",
+                code=ErrorCode.AUTH_FORBIDDEN,
+                status_code=403,
+                details={"field": key, "adapter": "weknora"},
+            )
+
+
+async def list_traces(
+    session: AsyncSession,
+    *,
+    user: User,
+    task_id: uuid.UUID | None = None,
+    dataset_item_id: uuid.UUID | None = None,
+    status: str | None = None,
+    adapter: str | None = None,
+    params: PaginationParams,
+) -> tuple[list[RagTrace], Pagination]:
+    scope = None if user.role == "admin" else user.id
+    return await trace_repo.list_traces(
+        session,
+        user_id=scope,
+        task_id=task_id,
+        dataset_item_id=dataset_item_id,
+        status=status,
+        adapter=adapter,
+        params=params,
+    )
+
+
+async def get_trace(session: AsyncSession, *, user: User, trace_id: uuid.UUID) -> RagTrace:
+    trace = await trace_repo.get_trace(session, trace_id)
+    if trace is None:
+        raise RagTraceNotFoundError(details={"trace_id": str(trace_id)})
+    assert_owner(trace.user_id, user)
+    return trace
+
+
 async def execute_query(
     session: AsyncSession,
     *,
@@ -76,6 +137,7 @@ async def execute_query(
     idempotency_key: str | None = None,
 ) -> RagTrace:
     """执行一次查询并返回 trace；同一幂等键重复调用返回既有 trace。"""
+    assert_weknora_config_allowed(user, adapter.name, config)
     if dataset_item_id is not None:
         await load_item_for_user(session, user=user, dataset_item_id=dataset_item_id)
 
@@ -249,4 +311,11 @@ def context_available(trace: RagTrace) -> bool:
     return bool(trace.retrieved_contexts)
 
 
-__all__ = ["context_available", "execute_query", "load_item_for_user"]
+__all__ = [
+    "assert_weknora_config_allowed",
+    "context_available",
+    "execute_query",
+    "get_trace",
+    "list_traces",
+    "load_item_for_user",
+]

@@ -15,7 +15,7 @@ from typing import Any, Literal
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import AIInsightHubException
 from app.models import CopilotSession, RagEvaluationRun, Task, User
-from app.models.qa_dataset import QaDataset, QaDatasetItem, QaDatasetVersion
+from app.models.qa_dataset import QaDataset, QaDatasetItem
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as eval_repo
 from app.schemas.cleaned_data import (
@@ -50,28 +50,6 @@ def _merge_payload(
     return merged
 
 
-async def _resolve_or_create_draft_version(
-    session: Any,
-    *,
-    user: User,
-    dataset: QaDataset,
-    note: str,
-) -> tuple[QaDatasetVersion, bool]:
-    versions = await qa_repo.list_versions(session, dataset.id)
-    draft = next((v for v in versions if v.status == qa_dataset_service.DRAFT), None)
-    if draft is not None:
-        return draft, False
-    latest_published = next((v for v in versions if v.status == qa_dataset_service.PUBLISHED), None)
-    created = await qa_dataset_service.create_version(
-        session,
-        user=user,
-        dataset_id=dataset.id,
-        note=note,
-        from_version_id=latest_published.id if latest_published else None,
-    )
-    return created, True
-
-
 async def _upsert_draft_qa_items(
     session: Any,
     *,
@@ -90,13 +68,8 @@ async def _upsert_draft_qa_items(
     if not normalized_items:
         raise _bad_request("请至少保留 1 条有效考题再执行写入")
 
-    version, created_draft = await _resolve_or_create_draft_version(
-        session, user=user, dataset=dataset, note=version_note
-    )
-
-    inserted = 0
-    skipped = 0
     short_aid = action_id.replace("-", "")[:8] or "copilot"
+    rows: list[QaDatasetItem] = []
     for idx, entry in enumerate(normalized_items, start=1):
         query_text = str(entry["query"]).strip()[:10000]
         gold_answer_raw = entry.get("gold_answer")
@@ -121,26 +94,35 @@ async def _upsert_draft_qa_items(
         if entry.get("record_id"):
             meta["source_record_id"] = str(entry["record_id"])
 
-        row = QaDatasetItem(
-            version_id=version.id,
-            item_key=f"COPILOT-{short_aid}-{idx:02d}"[:80],
-            query=query_text,
-            gold_answer=gold_answer,
-            gold_evidence=gold_evidence,
-            category=str(entry.get("category") or "").strip()[:100] or None,
-            difficulty=str(entry.get("difficulty") or "").strip()[:20] or None,
-            source="copilot_hitl",
-            split="test",
-            item_metadata=meta,
+        rows.append(
+            QaDatasetItem(
+                version_id=uuid.UUID(int=0),
+                item_key=f"COPILOT-{short_aid}-{idx:02d}"[:80],
+                query=query_text,
+                gold_answer=gold_answer,
+                gold_evidence=gold_evidence,
+                category=str(entry.get("category") or "").strip()[:100] or None,
+                difficulty=str(entry.get("difficulty") or "").strip()[:20] or None,
+                source="copilot_hitl",
+                split="test",
+                item_metadata=meta,
+            )
         )
-        was_inserted = await qa_repo.insert_item_ignore_conflict(session, row)
-        if was_inserted:
-            inserted += 1
-        else:
-            skipped += 1
 
-    total_count = await qa_repo.count_items(session, version.id)
-    await qa_repo.update_version_counts(session, version, item_count=total_count)
+    (
+        dataset,
+        version,
+        created_draft,
+        inserted,
+        skipped,
+    ) = await qa_dataset_service.append_items_to_draft(
+        session,
+        user=user,
+        dataset_id=dataset.id,
+        items=rows,
+        auto_create_draft=True,
+        draft_note=version_note,
+    )
     return {
         "dataset_id": str(dataset.id),
         "dataset_name": dataset.name,

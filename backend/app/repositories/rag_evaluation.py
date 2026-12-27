@@ -43,6 +43,12 @@ async def get_run(session: AsyncSession, run_id: uuid.UUID) -> RagEvaluationRun 
     return await session.get(RagEvaluationRun, run_id)
 
 
+async def get_run_by_task_id(session: AsyncSession, task_id: uuid.UUID) -> RagEvaluationRun | None:
+    return await session.scalar(
+        select(RagEvaluationRun).where(RagEvaluationRun.task_id == task_id).limit(1)
+    )
+
+
 async def find_latest_completed_baseline(
     session: AsyncSession,
     *,

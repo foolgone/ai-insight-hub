@@ -139,22 +139,6 @@ def _run_list_item(run: RagEvaluationRun, task: Task | None) -> RagEvaluationRun
     )
 
 
-async def _dispatch(session: AsyncSession, run: RagEvaluationRun, task: Task) -> None:
-    """入队；失败时把 Run/Task 标记为 failed，用户可重试（不留下永远 pending 的僵尸行）。"""
-    try:
-        task.celery_task_id = enqueue.enqueue_rag_evaluation(str(run.id))
-    except Exception as exc:  # noqa: BLE001 - broker 故障要落到 Run 上
-        run.status = service.RUN_FAILED
-        run.error_message = f"enqueue_failed: {exc}"[:1000]
-        run.completed_at = service.now_naive()
-        task.status = "failed"
-        task.error_message = "enqueue_failed"
-        task.completed_at = service.now_naive()
-        await session.commit()
-        raise
-    await session.flush()
-
-
 def _result_read(row) -> RagEvaluationResultRead:  # noqa: ANN001 - ORM 行
     return RagEvaluationResultRead(
         id=row.id,
@@ -178,14 +162,6 @@ def _result_read(row) -> RagEvaluationResultRead:  # noqa: ANN001 - ORM 行
     )
 
 
-def _needs_llm_credential(payload: RagEvaluationCreate) -> bool:
-    if payload.execution_mode != "query":
-        return False
-    if payload.judge_metrics:
-        return True
-    return payload.adapter == "knowledge_base" and payload.synthesis_mode == "llm"
-
-
 @router.post(
     "",
     response_model=RagEvaluationCreated,
@@ -199,12 +175,21 @@ async def create_evaluation(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     # P1-7：仅当启用 LLM Judge 或知识库 LLM 合成时执行 BYOK 凭据守门；纯确定性断言模式 0 LLM 依赖
-    if _needs_llm_credential(payload):
+    if service.needs_llm_credential(
+        execution_mode=payload.execution_mode,
+        judge_metrics=payload.judge_metrics,
+        adapter=payload.adapter,
+        synthesis_mode=payload.synthesis_mode,
+    ):
         await require_llm_credential(user=user, session=session)
     run, task = await service.create_run(session, user=user, payload=payload)
-    # 先提交 Run/Task，避免 worker 抢跑读不到；入队失败时把两者标记失败（可重试）
-    await session.commit()
-    await _dispatch(session, run, task)
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_rag_evaluation,
+        dispatch_id=str(run.id),
+        extra_targets=(run,),
+    )
     return RagEvaluationCreated(run_id=run.id, task_id=task.id, status=run.status)
 
 
@@ -220,11 +205,21 @@ async def create_gate_evaluation(
     user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagGateCreatedResponse:
-    if _needs_llm_credential(payload):
+    if service.needs_llm_credential(
+        execution_mode=payload.execution_mode,
+        judge_metrics=payload.judge_metrics,
+        adapter=payload.adapter,
+        synthesis_mode=payload.synthesis_mode,
+    ):
         await require_llm_credential(user=user, session=session)
     run, task, baseline_id = await service.create_gate_run(session, user=user, payload=payload)
-    await session.commit()
-    await _dispatch(session, run, task)
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_rag_evaluation,
+        dispatch_id=str(run.id),
+        extra_targets=(run,),
+    )
     return RagGateCreatedResponse(
         run_id=run.id,
         task_id=task.id,
@@ -400,15 +395,13 @@ async def run_rag_playground(
     user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagPlaygroundResponse:
-    needs_judge_llm = (
-        payload.execution_mode == "query" and payload.run_judge and bool(payload.judge_metrics)
-    )
-    needs_kb_llm = (
-        payload.execution_mode == "query"
-        and payload.adapter == "knowledge_base"
-        and payload.synthesis_mode == "llm"
-    )
-    if needs_judge_llm or needs_kb_llm:
+    if service.needs_llm_credential(
+        execution_mode=payload.execution_mode,
+        judge_metrics=payload.judge_metrics,
+        adapter=payload.adapter,
+        synthesis_mode=payload.synthesis_mode,
+        run_judge=payload.run_judge,
+    ):
         await require_llm_credential(user=user, session=session)
     result = await rag_playground_service.run_playground(session, user=user, payload=payload)
     await session.commit()
@@ -448,7 +441,7 @@ async def get_evaluation(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationRunRead:
     run = await service.get_run(session, user=user, run_id=run_id)
-    task = await session.get(Task, run.task_id) if run.task_id else None
+    task = (await _tasks_by_id(session, [run])).get(run.task_id) if run.task_id else None
     return _run_read(run, task)
 
 
@@ -544,8 +537,13 @@ async def retry_evaluation(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     run, task = await service.retry_run(session, user=user, run_id=run_id)
-    await session.commit()
-    await _dispatch(session, run, task)
+    await enqueue.commit_and_dispatch(
+        session,
+        task,
+        enqueue.enqueue_rag_evaluation,
+        dispatch_id=str(run.id),
+        extra_targets=(run,),
+    )
     return RagEvaluationCreated(run_id=run.id, task_id=task.id, status=run.status)
 
 
@@ -563,7 +561,16 @@ async def rerun_evaluation_badcases(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     parent = await service.get_run(session, user=user, run_id=run_id)
-    if parent.execution_mode == "query":
+    parent_judge_metrics = (parent.judge_config or {}).get("metrics") or []
+    effective_synthesis = payload.synthesis_mode or (parent.retrieval_config or {}).get(
+        "synthesis_mode"
+    )
+    if service.needs_llm_credential(
+        execution_mode=parent.execution_mode,
+        judge_metrics=parent_judge_metrics,
+        adapter=parent.adapter,
+        synthesis_mode=effective_synthesis,
+    ):
         await require_llm_credential(user=user, session=session)
     run, task = await service.rerun_badcases(session, user=user, run_id=run_id, payload=payload)
     await enqueue.commit_and_dispatch(
@@ -588,7 +595,7 @@ async def cancel_evaluation(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationRunRead:
     run = await service.cancel_run(session, user=user, run_id=run_id)
-    task = await session.get(Task, run.task_id) if run.task_id else None
+    task = (await _tasks_by_id(session, [run])).get(run.task_id) if run.task_id else None
     return _run_read(run, task)
 
 

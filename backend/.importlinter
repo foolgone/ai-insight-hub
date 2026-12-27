@@ -90,3 +90,19 @@ forbidden_modules =
     app.application
     app.agents
     app.tasks
+
+
+[importlinter:contract:composition-is-root]
+name = 组合根（app.composition）仅允许由 api / tasks / main 调用，禁止下层反向依赖
+type = forbidden
+source_modules =
+    app.services
+    app.application
+    app.agents
+    app.repositories
+    app.ports
+    app.models
+    app.schemas
+    app.core
+forbidden_modules =
+    app.composition

@@ -14,7 +14,6 @@ from __future__ import annotations
 import uuid
 
 from loguru import logger
-from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_encryption as crypto
@@ -33,7 +32,6 @@ from app.core.llm import (
 from app.core.url_guard import UnsafeUrlError, assert_safe_base_url_async
 from app.ports.credential import ApiCredential
 from app.models.llm_credential import UserLLMCredential
-from app.models.security import AuditLog
 from app.repositories import credential as credential_repo
 
 __all__ = ["credential_service", "PROVIDER_LLM", "PROVIDER_ASR"]
@@ -51,22 +49,22 @@ def _resource_type(provider: str) -> str:
     return "asr_credential" if provider == PROVIDER_ASR else "llm_credential"
 
 
-def _write_audit(
-    session,
+async def _write_audit(
+    session: AsyncSession,
     user_id: uuid.UUID,
     action: str,
     provider: str,
 ) -> None:
     """写一条最小审计（不含任何 Key 信息）；resource_id 为 UUID 列。"""
-    session.add(
-        AuditLog(
-            event_id=uuid.uuid4(),
-            user_id=user_id,
-            action=action,
-            resource_type=_resource_type(provider),
-            resource_id=user_id,
-            details={"provider": provider},
-        )
+    from app.services import audit_service
+
+    await audit_service.record_low_risk(
+        session,
+        action=action,
+        resource_type=_resource_type(provider),
+        user_id=user_id,
+        resource_id=user_id,
+        details={"provider": provider},
     )
 
 
@@ -232,7 +230,7 @@ class CredentialService:
             row.status = "active"
             row.verified_at = _utc_now_naive()
             row.updated_at = _utc_now_naive()
-        _write_audit(session, user_id, AUDIT_CREDENTIAL_CONFIGURED, provider)
+        await _write_audit(session, user_id, AUDIT_CREDENTIAL_CONFIGURED, provider)
         await session.flush()
         return row
 
@@ -243,16 +241,13 @@ class CredentialService:
         provider: str = PROVIDER_LLM,
     ) -> bool:
         """删除凭据；返回是否真的删掉了（幂等）。"""
-        result = await session.execute(
-            delete(UserLLMCredential).where(
-                UserLLMCredential.user_id == user_id,
-                UserLLMCredential.provider == provider,
-            )
+        deleted = await credential_repo.delete_by_user_and_provider(
+            session, user_id=user_id, provider=provider
         )
-        if result.rowcount:
-            _write_audit(session, user_id, AUDIT_CREDENTIAL_DELETED, provider)
+        if deleted:
+            await _write_audit(session, user_id, AUDIT_CREDENTIAL_DELETED, provider)
         await session.flush()
-        return bool(result.rowcount)
+        return deleted
 
     def decrypt_credential(self, row: UserLLMCredential) -> str:
         """解密凭据；密钥更换/缺失 → ``LLMCredentialDecryptError``（500）。"""
@@ -271,19 +266,16 @@ class CredentialService:
         """
         try:
             async with SessionLocal() as session:
-                result = await session.execute(
-                    update(UserLLMCredential)
-                    .where(
-                        UserLLMCredential.user_id == user_id,
-                        UserLLMCredential.provider == provider,
-                        UserLLMCredential.status != "invalid",
-                    )
-                    .values(status="invalid", updated_at=_utc_now_naive())
+                updated = await credential_repo.mark_invalid_if_active(
+                    session,
+                    user_id=user_id,
+                    provider=provider,
+                    updated_at=_utc_now_naive(),
                 )
-                if result.rowcount:
-                    _write_audit(session, user_id, AUDIT_CREDENTIAL_INVALID, provider)
+                if updated:
+                    await _write_audit(session, user_id, AUDIT_CREDENTIAL_INVALID, provider)
                 await session.commit()
-                return bool(result.rowcount)
+                return updated
         except Exception:  # noqa: BLE001 - 标记失败不能掩盖原始 401
             logger.exception(
                 "credential mark_invalid failed user_id={} provider={}", user_id, provider

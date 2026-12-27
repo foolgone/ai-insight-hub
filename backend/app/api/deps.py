@@ -30,6 +30,7 @@ from app.core.pagination import PaginationParams
 from app.core.redis import is_token_blacklisted
 from app.core.security import decode_token
 from app.models import ApiKey, User
+from app.repositories import user as user_repo
 from app.services import api_key_service
 from app.services.credential_service import credential_service
 
@@ -89,7 +90,7 @@ async def _load_jwt_user(session: AsyncSession, payload: dict) -> User:
     except ValueError as exc:  # pragma: no cover - 已由 decode_token 保证
         raise TokenExpiredError("Invalid token subject") from exc
 
-    user = await session.get(User, user_id)
+    user = await user_repo.get_by_id(session, user_id)
     if user is None or user.deleted_at is not None:
         raise UserNotFoundError()
     if not user.is_active:
