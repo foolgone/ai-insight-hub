@@ -245,16 +245,34 @@ describe('Settings', () => {
     await user.click(await screen.findByRole('tab', { name: 'API 密钥（CI/CD）' }))
     expect(screen.getByRole('heading', { name: 'API 密钥（CI/CD）' })).toBeInTheDocument()
 
+    // 空名称拦截校验
+    await user.click(screen.getByRole('button', { name: '创建 API 密钥' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('请输入密钥名称')
+
+    // 勾选/调整 Scope 与有效期
     await user.type(screen.getByLabelText('密钥名称'), 'GitHub Gate')
+    await user.selectOptions(screen.getByLabelText('有效期'), '30')
+    await user.click(screen.getByLabelText(/dataset:read/))
     await user.click(screen.getByRole('button', { name: '创建 API 密钥' }))
 
     expect(createApiKey).toHaveBeenCalledWith({
       name: 'GitHub Gate',
-      scopes: ['rag:read', 'rag:eval'],
-      expires_in_days: 90,
+      scopes: ['rag:read', 'rag:eval', 'dataset:read'],
+      expires_in_days: 30,
     })
     expect(await screen.findByText('aiih_live_Ab12_secret_once')).toBeInTheDocument()
     expect(screen.getByText('aiih_live_Ab12…')).toBeInTheDocument()
+
+    // 复制一次性明文并关闭提示横幅
+    const writeText = vi.fn().mockResolvedValueOnce(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    await user.click(screen.getByRole('button', { name: '复制密钥' }))
+    expect(writeText).toHaveBeenCalledWith('aiih_live_Ab12_secret_once')
+    await user.click(screen.getByRole('button', { name: '已保存，关闭' }))
+    expect(screen.queryByText('aiih_live_Ab12_secret_once')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '吊销' }))
     expect(revokeApiKey).toHaveBeenCalledWith('k1')

@@ -149,14 +149,16 @@ async def test_api_key_tenant_isolation_and_viewer_block(
     assert obs_ok.status_code == 200
 
     # 其他用户不能吊销本人的 API Key（404 API_KEY_NOT_FOUND）
-    other_user = await persist(db_session, UserFactory.build(role="user"))
+    other_user = UserFactory.build(role="user")
+    await persist(db_session, other_user)
     other_token, _ = create_access_token(str(other_user.id), other_user.role)
     other_del = await client.delete(f"{API_KEYS_BASE}/{key_id}", headers=_bearer(other_token))
     assert other_del.status_code == 404
     assert other_del.json()["error"]["code"] == "API_KEY_NOT_FOUND"
 
     # viewer 角色不能创建或列举 API Key（403 AUTH_FORBIDDEN）
-    viewer = await persist(db_session, UserFactory.build(role="viewer"))
+    viewer = UserFactory.build(role="viewer")
+    await persist(db_session, viewer)
     viewer_token, _ = create_access_token(str(viewer.id), viewer.role)
     viewer_resp = await client.get(API_KEYS_BASE, headers=_bearer(viewer_token))
     assert viewer_resp.status_code == 403
