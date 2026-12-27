@@ -125,6 +125,14 @@ def judge_prompt_version_of(run: RagEvaluationRun) -> str:
     return str(config.get("prompt_version") or snapshot.get("prompt_version") or "v1.0.0")
 
 
+def use_judge_cache_of(run: RagEvaluationRun) -> bool:
+    """Run 是否启用 Judge 请求级缓存；历史未写入快照的 Run 默认 True。"""
+    snapshot = run.config_snapshot or {}
+    if "use_judge_cache" in snapshot:
+        return bool(snapshot["use_judge_cache"])
+    return True
+
+
 def build_retrieval_config(
     *,
     adapter: str,
@@ -437,6 +445,7 @@ async def create_run(
             "category": payload.category,
         },
         "judge_config": judge_config,
+        "use_judge_cache": payload.use_judge_cache,
         "max_items": settings.RAG_EVAL_MAX_ITEMS,
         **({"target_snapshot": target_snapshot} if target_snapshot is not None else {}),
     }
@@ -1161,6 +1170,19 @@ def build_aggregate(
     failed_items = getattr(run, "failed_items", 0) or 0
     skipped_items = getattr(run, "skipped_items", 0) or 0
     processed = evaluated_items + invalid_items + failed_items + skipped_items
+    judge_cache_hits = sum(
+        1
+        for row in results
+        if row.metric_name in RAG_JUDGE_METRICS and bool((row.details or {}).get("cache_hit"))
+    )
+    judge_cache_misses = sum(
+        1
+        for row in results
+        if row.metric_name in RAG_JUDGE_METRICS
+        and row.status in ("evaluated", "invalid", "failed")
+        and not bool((row.details or {}).get("cache_hit"))
+    )
+    judge_cache_total = judge_cache_hits + judge_cache_misses
     aggregate: dict[str, Any] = {
         "dataset_id": str(run.dataset_id) if run.dataset_id else None,
         "dataset_name": run.dataset_name,
@@ -1180,6 +1202,14 @@ def build_aggregate(
             "success_rate": round(evaluated_items / total, 6) if total else 0.0,
         },
         "metrics": metrics_payload,
+        "judge_cache": {
+            "enabled": use_judge_cache_of(run) and settings.RAG_JUDGE_CACHE_ENABLED,
+            "hits": judge_cache_hits,
+            "misses": judge_cache_misses,
+            "hit_rate": (
+                round(judge_cache_hits / judge_cache_total, 4) if judge_cache_total > 0 else 0.0
+            ),
+        },
     }
     if gate_payload is not None:
         aggregate["gate"] = gate_payload
@@ -1978,6 +2008,7 @@ async def import_byo_traces(
             or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
         },
         "judge_config": judge_config,
+        "use_judge_cache": payload.use_judge_cache,
         "byo_import": {
             "source_label": payload.source_label,
             "matched_items": len(matched_entries),
@@ -2210,4 +2241,5 @@ __all__ = [
     "top_k_of",
     "update_task_progress",
     "upsert_case_review",
+    "use_judge_cache_of",
 ]

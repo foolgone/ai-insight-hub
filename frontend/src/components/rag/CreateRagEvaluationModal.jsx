@@ -113,6 +113,7 @@ export function CreateRagEvaluationModal({
     'answer_correctness',
     'answer_relevancy',
   ])
+  const [useJudgeCache, setUseJudgeCache] = useState(true)
   const [faithfulnessThreshold, setFaithfulnessThreshold] = useState('0.85')
   const [correctnessThreshold, setCorrectnessThreshold] = useState('0.80')
   const [hitRateThreshold, setHitRateThreshold] = useState('0.85')
@@ -159,6 +160,7 @@ export function CreateRagEvaluationModal({
     setPrecisionMode('at_k')
     setEvidenceMatchMode('exact')
     setSelectedJudgeMetrics(['faithfulness', 'answer_correctness', 'answer_relevancy'])
+    setUseJudgeCache(true)
     setFaithfulnessThreshold('0.85')
     setCorrectnessThreshold('0.80')
     setHitRateThreshold('0.85')
@@ -334,6 +336,7 @@ export function CreateRagEvaluationModal({
           ? {
               include_retrieval_metrics: includeRetrievalMetrics,
               judge_metrics: selectedJudgeMetrics,
+              use_judge_cache: useJudgeCache,
             }
           : {}),
         thresholds: {
@@ -758,6 +761,17 @@ export function CreateRagEvaluationModal({
                           </p>
                         </div>
                       ))}
+                    </div>
+                    <div className="mt-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2.5">
+                      <Switch
+                        checked={useJudgeCache}
+                        onCheckedChange={setUseJudgeCache}
+                        label="复用 Judge 评测缓存"
+                      />
+                      <p className="mt-1 text-[11px] text-gray-500">
+                        相同问题、回答、上下文与 Judge 模型/Prompt 配置直接复用 7 天内有效评分（0
+                        额外费用）；做稳定性方差测试时可关闭。
+                      </p>
                     </div>
                   </div>
                 ) : null}

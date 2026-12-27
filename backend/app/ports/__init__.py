@@ -20,6 +20,7 @@
   但生产代码 0 调用、且静态上不可满足（模块函数 vs 带 self 的方法），已删除。
 """
 from app.ports.asr import AsrConfig, TranscriberPort
+from app.ports.cache import EvalCachePort
 from app.ports.email import EmailSenderPort
 from app.ports.llm import LLMPort
 from app.ports.oauth import OAuthProviderPort, OAuthUserProfile
@@ -27,6 +28,7 @@ from app.ports.tracing import SpanRecorderPort
 
 __all__ = [
     "AsrConfig",
+    "EvalCachePort",
     "EmailSenderPort",
     "LLMPort",
     "OAuthProviderPort",

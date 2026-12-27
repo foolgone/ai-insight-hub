@@ -114,6 +114,7 @@ class RagEvaluationCreate(BaseSchema):
     metrics: list[str] | None = None
     judge_metrics: list[str] | None = None
     judge_prompt_version: str | None = Field(default=None, max_length=20)
+    use_judge_cache: bool = True
     thresholds: dict[str, float] | None = None
     item_ids: list[uuid.UUID] | None = None
 
@@ -436,6 +437,7 @@ class RagByoImportRequest(BaseSchema):
     metrics: list[str] | None = None
     judge_metrics: list[str] | None = None
     judge_prompt_version: str | None = Field(default=None, max_length=20)
+    use_judge_cache: bool = True
     thresholds: dict[str, float] | None = None
     source_label: str | None = Field(default=None, max_length=80)
 

@@ -234,6 +234,9 @@ class Settings(BaseSettings):
     RAG_JUDGE_MAX_TOKENS: int = 8192
     # Judge Prompt 版本：经 Phase 4 阶段 0 自检定标，默认切换为 v1.2.5（Schema v3）
     RAG_JUDGE_PROMPT_VERSION: str = "v1.2.5"
+    # Phase 6 Step 1B：RAG Judge 请求级确定性缓存（默认开启，TTL 7 天，仅缓存 evaluated）
+    RAG_JUDGE_CACHE_ENABLED: bool = True
+    RAG_JUDGE_CACHE_TTL_SECONDS: int = 604800
     # 批量评测：单 Run 条目上限 / 时间预算（秒） / stale 判定（秒）
     RAG_EVAL_MAX_ITEMS: int = 200
     RAG_EVAL_SOFT_BUDGET_SECONDS: int = 1500

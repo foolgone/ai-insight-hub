@@ -432,6 +432,7 @@ async def _evaluate_trace(
             item=item,
             metrics=list(judge_metrics),  # type: ignore[arg-type]
             prompt_version=service.judge_prompt_version_of(run),
+            use_cache=service.use_judge_cache_of(run),
         )
         by_metric = {row.metric_name: row for row in outcomes}
         contexts = _trace_contexts(trace)
