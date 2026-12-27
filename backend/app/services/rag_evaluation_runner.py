@@ -22,7 +22,6 @@ from app.application.blackbox_rules import (
 from app.application.metrics import (
     MetricResult,
     EvidenceRef,
-    RetrievedItem,
     evaluate_retrieval,
     normalize_text,
 )
@@ -46,7 +45,8 @@ from app.services import rag_evaluation_service as service
 from app.services import rag_target_service
 from app.services.rag import build_adapter
 from app.services.rag import execute as rag_execute
-from app.services.rag_judge_service import judge_trace
+from app.services.rag_judge import judge_trace
+from app.services.rag_judge.models import retrieved_items_from_trace as _retrieved_items
 from app.application import task_control
 
 STOP_TIME_BUDGET = service.STOP_TIME_BUDGET
@@ -79,20 +79,6 @@ def _trace_contexts(trace: RagTrace) -> list[str]:
         if content:
             contexts.append(content)
     return contexts
-
-
-def _retrieved_items(trace: RagTrace) -> list[RetrievedItem]:
-    items: list[RetrievedItem] = []
-    for index, item in enumerate(trace.retrieved_contexts or [], start=1):
-        items.append(
-            RetrievedItem(
-                content=str(item.get("content") or ""),
-                document_id=item.get("document_id"),
-                chunk_id=item.get("chunk_id"),
-                rank=item.get("rank") or index,
-            )
-        )
-    return items
 
 
 def _gold_evidence(item: QaDatasetItem) -> list[EvidenceRef]:

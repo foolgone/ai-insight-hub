@@ -11,6 +11,14 @@ from app.schemas.copilot import (
     ScopeType,
 )
 
+
+def clip_text(text: str | None, limit: int = 240) -> str:
+    raw = (text or "").strip()
+    if len(raw) <= limit:
+        return raw
+    return raw[:limit] + "…"
+
+
 DEFAULT_CLEANING_PROMPTS: list[str] = [
     "总结这批数据的整体质量与异常分布",
     "挑出最值得人工复核的 10 条低分或异常对话",

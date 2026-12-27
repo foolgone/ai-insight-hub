@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now_naive
 from app.application import structure_service
 from app.core.config import settings
 from app.core.errors import FrameworkErrorCode
@@ -41,10 +41,6 @@ __all__ = [
     "run_structure_task",
     "structure_state",
 ]
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _conflict(message: str) -> AIInsightHubException:

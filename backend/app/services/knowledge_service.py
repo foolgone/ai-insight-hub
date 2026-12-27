@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from loguru import logger
@@ -21,15 +21,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if TYPE_CHECKING:
     from app.agents.extraction_agent import KnowledgeExtractionAgent
 
-from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.application import task_control
 from app.core.config import settings
-from app.core.exceptions import DataSourceNotFoundError, FaqNotFoundError, GapNotFoundError
+from app.core.exceptions import FaqNotFoundError, GapNotFoundError
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import knowledge_base as knowledge_repo
 from app.repositories import knowledge_gaps as knowledge_gap_repo
-from app.models import DataSource, KnowledgeBase, Task, User
+from app.models import KnowledgeBase, Task, User
 from app.schemas.agents.extraction import MAX_DIALOGUES_PER_RUN, MAX_EXISTING_QUESTIONS
 from app.schemas.knowledge import (
     CoverageResponse,
@@ -43,15 +43,17 @@ from app.schemas.knowledge import (
     SearchResponse,
 )
 from app.services.credential_service import credential_service
-from app.services import cleaning_service, embedding_service, knowledge_dedup, onboarding_service
+from app.services import (
+    cleaning_service,
+    datasource_service,
+    embedding_service,
+    knowledge_dedup,
+    onboarding_service,
+)
 
 EXTRACT_TASK_TYPE = "extract"
 MAX_DIALOGUES = 200
 MAX_GAP_ITEMS = 200
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _build_agent() -> KnowledgeExtractionAgent:  # 允许测试 monkeypatch
@@ -61,16 +63,6 @@ def _build_agent() -> KnowledgeExtractionAgent:  # 允许测试 monkeypatch
         embed=embedding_service.encode_texts_sync,
         credentials=credential_service,
     )
-
-
-async def _datasource_or_404(
-    session: AsyncSession, datasource_id: uuid.UUID, user: User
-) -> DataSource:
-    datasource = await session.get(DataSource, datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    assert_owner(datasource.user_id, user)
-    return datasource
 
 
 async def _faq_or_404(
@@ -459,7 +451,7 @@ async def list_faqs(
     min_frequency: int | None = None,
     status: str | None = None,
 ) -> tuple[list[KnowledgeBase], Any]:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     return await knowledge_repo.list_for_datasource(
         session,
         datasource_id,
@@ -477,7 +469,7 @@ async def create_faq(
     datasource_id: uuid.UUID,
     payload: FAQCreate,
 ) -> KnowledgeBase:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     faq = KnowledgeBase(
         datasource_id=datasource_id,
         question=payload.question,
@@ -507,7 +499,7 @@ async def update_faq(
     faq_id: uuid.UUID,
     payload: FAQUpdate,
 ) -> KnowledgeBase:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     faq = await _faq_or_404(session, datasource_id=datasource_id, faq_id=faq_id)
 
     changes = payload.model_dump(exclude_unset=True)
@@ -528,7 +520,7 @@ async def delete_faq(
     datasource_id: uuid.UUID,
     faq_id: uuid.UUID,
 ) -> None:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     faq = await _faq_or_404(session, datasource_id=datasource_id, faq_id=faq_id)
     await session.delete(faq)
     await session.flush()
@@ -546,7 +538,7 @@ async def search_faqs(
     limit: int = 10,
     threshold: float = 0.3,
 ) -> SearchResponse:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     try:
         vectors = await embedding_service.encode_texts([query])
@@ -599,7 +591,7 @@ async def list_gaps(
     status: str | None = None,
 ) -> GapsResponse:
     """盲区台账（累积，不再依赖最近一次提取任务的快照）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     rows = await knowledge_gap_repo.list_for_datasource(
         session, datasource_id, status=status, limit=MAX_GAP_ITEMS
@@ -645,7 +637,7 @@ async def update_gap_status(
     faq_id: uuid.UUID | None = None,
 ) -> GapItem:
     """盲区状态流转：open（待处理）/ adopted（已采纳为 FAQ）/ ignored（不处理）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     gap = await knowledge_gap_repo.get(session, gap_id)
     if gap is None or gap.datasource_id != datasource_id:
         raise GapNotFoundError(details={"gap_id": str(gap_id)})
@@ -681,7 +673,7 @@ async def coverage(
     - 当前 `cleaned_data.embedding` 尚未全量回填，窗口内没有向量时**降级为文本相似度**
       （pg_trgm），并在响应里标注 ``method="trgm"``，避免给出「0%」的假结论。
     """
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     since = _now_naive() - timedelta(days=days)
 
     max_distance = max(0.0, min(1.0, 1.0 - threshold))

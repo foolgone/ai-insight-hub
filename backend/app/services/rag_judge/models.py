@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from app.agents.rag_judge_agent import RagJudgeAgent, resolve_prompt_version
+from app.application.metrics import RetrievedItem
 from app.models import QaDatasetItem, RagTrace
 from app.schemas.agents.rag_judge import (
     JUDGE_SCHEMA_V1,
@@ -233,6 +234,19 @@ def _failure_fields(error_type: str | None) -> tuple[JudgeStatus, str | None, st
     return "failed", None, "unknown"
 
 
+def retrieved_items_from_trace(trace: RagTrace) -> list[RetrievedItem]:
+    """把 RagTrace.retrieved_contexts 转为指标计算所需的 RetrievedItem 列表。"""
+    return [
+        RetrievedItem(
+            content=str(item.get("content") or ""),
+            document_id=item.get("document_id"),
+            chunk_id=item.get("chunk_id"),
+            rank=item.get("rank") or index,
+        )
+        for index, item in enumerate(trace.retrieved_contexts or [], start=1)
+    ]
+
+
 __all__ = [
     "AgentFactory",
     "CLAIM_TYPES",
@@ -248,6 +262,7 @@ __all__ = [
     "_answer_of",
     "_contexts_from_trace",
     "_failure_fields",
+    "retrieved_items_from_trace",
     "_gold_answer_of",
     "_judge_config",
     "_payload",

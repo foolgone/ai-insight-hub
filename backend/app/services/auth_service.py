@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now_naive
 from app.core.config import settings
 from app.core.exceptions import (
     AIInsightHubException,
@@ -38,11 +39,6 @@ class TokenPair:
     refresh_token: str
     expires_in: int
     refresh_expires_in: int
-
-
-def _now_naive() -> datetime:
-    """数据库 TIMESTAMP 无时区，统一存 UTC 朴素时间。"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:

@@ -40,7 +40,7 @@ from app.core.config import settings  # noqa: E402
 from app.core.llm import LLMClient  # noqa: E402
 from app.models import QaDatasetItem, RagTrace  # noqa: E402
 from app.schemas.agents.rag_judge import RagJudgeMetric  # noqa: E402
-from app.services.rag_judge_service import JudgeOutcome, judge_trace  # noqa: E402
+from app.services.rag_judge import JudgeOutcome, judge_trace  # noqa: E402
 
 DEFAULT_ANCHORS = BACKEND_DIR / "tests" / "fixtures" / "rag_judge_golden_anchors_v1.json"
 

@@ -15,12 +15,13 @@ import ipaddress
 import secrets
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive
 from app.core.exceptions import (
     ApiKeyInvalidError,
     ApiKeyNotFoundError,
@@ -50,11 +51,6 @@ _RATE_WINDOWS: tuple[tuple[str, int, str], ...] = (
     ("requests_per_hour", 3600, "h"),
     ("requests_per_day", 86400, "d"),
 )
-
-
-def now_utc_naive() -> datetime:
-    """返回当前 UTC 无时区时间（与 ORM DateTime 列口径一致）。"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def is_api_key_token(token: str | None) -> bool:

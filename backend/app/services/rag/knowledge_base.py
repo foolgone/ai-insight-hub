@@ -16,17 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import (
     AIInsightHubException,
-    DataSourceNotFoundError,
     LLMCredentialInvalidError,
     LLMCredentialNotConfiguredError,
 )
 from app.core.llm import LLMClient
-from app.core.ownership import assert_owner
-from app.models import DataSource, User
+from app.models import User
 from app.ports.rag import RAGResult, RetrievedContext
-from app.repositories import datasource as datasource_repo
 from app.repositories import knowledge_base as knowledge_repo
-from app.services import embedding_service
+from app.services import datasource_service, embedding_service
 from app.services.credential_service import credential_service
 
 NO_MATCH_ANSWER = "知识库中暂未检索到与该问题相关的标准答案，建议转人工客服核实。"
@@ -92,19 +89,10 @@ class KnowledgeBaseRAGAdapter:
                     status_code=400,
                     details={"datasource_id": str(raw_ds)},
                 ) from exc
-            datasource = await session.get(DataSource, ds_id)
-            if datasource is None or datasource.deleted_at is not None:
-                raise DataSourceNotFoundError(details={"datasource_id": str(ds_id)})
-            assert_owner(datasource.user_id, user)
+            datasource = await datasource_service.get(session, user=user, datasource_id=ds_id)
             return datasource.id
 
-        # 未显式指定时：优先选当前用户下拥有启用知识的最近数据源
-        ds_id_found = await datasource_repo.find_preferred_kb_datasource_id(session, user=user)
-        if ds_id_found is not None:
-            return ds_id_found
-
-        # 退化：选最近一个未删除数据源
-        fallback_id = await datasource_repo.find_latest_active_id(session, user=user)
+        fallback_id = await datasource_service.resolve_kb_datasource_id(session, user=user)
         if fallback_id is not None:
             return fallback_id
 

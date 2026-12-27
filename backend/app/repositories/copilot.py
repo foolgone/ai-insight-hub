@@ -2,17 +2,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _utc_now_naive
 from app.models.copilot import CopilotConfig, CopilotMessage, CopilotSession
-
-
-def _utc_now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def get_config(session: AsyncSession, user_id: uuid.UUID) -> CopilotConfig | None:

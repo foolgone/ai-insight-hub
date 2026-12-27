@@ -40,19 +40,6 @@ async def add(session: AsyncSession, result: AnalysisResult) -> AnalysisResult:
     return result
 
 
-async def list_by_type(
-    session: AsyncSession,
-    datasource_id: uuid.UUID,
-    analysis_type: str,
-    *,
-    limit: int = 100,
-) -> list[AnalysisResult]:
-    stmt = (
-        _base(datasource_id, analysis_type).order_by(AnalysisResult.created_at.desc()).limit(limit)
-    )
-    return list((await session.execute(stmt)).scalars().all())
-
-
 async def list_for_task(
     session: AsyncSession,
     task_id: uuid.UUID,
@@ -221,7 +208,6 @@ __all__ = [
     "count_by_type",
     "delete_by_ids",
     "get_latest_by_type",
-    "list_by_type",
     "list_for_task",
     "list_ids_for_raw",
     "list_quality_paginated",

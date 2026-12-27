@@ -117,19 +117,3 @@ async def test_daily_cost_and_usage_stats(db_session, monkeypatch) -> None:
     db_now = await db_session.scalar(select(func.now()))
     daily = await tracker.get_daily_cost(user_id=user.id, now=db_now)
     assert daily == Decimal("2.00000000")
-
-    stats = await tracker.get_usage_stats(days=7, user_id=user.id)
-    assert stats["calls"] == 2
-    assert stats["total_tokens"] == 1_500_000
-    assert stats["total_cost"] == "2.00000000"
-    assert "deepseek-flash" in stats["by_model"]
-
-
-async def test_usage_stats_with_user_filter(db_session) -> None:
-    user = UserFactory()
-    await persist(db_session, user)
-    tracker = CostTracker(db_session)
-    await tracker.track(response=_response(), task_id=uuid.uuid4(), user_id=user.id)
-
-    stats = await tracker.get_usage_stats(user_id=user.id)
-    assert stats["calls"] == 1

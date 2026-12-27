@@ -8,6 +8,7 @@ import { Empty } from '../Empty'
 import { Select } from '../Select'
 import { Tooltip as UiTooltip } from '../Tooltip'
 import { useCostSummaryQuery } from '../../hooks/useCostSummary'
+import { EDITORIAL_TOOLTIP, formatTokens } from '../../lib/format'
 
 const DAY_OPTIONS = [
   { label: '最近 7 天', value: '7' },
@@ -15,26 +16,9 @@ const DAY_OPTIONS = [
   { label: '最近 30 天', value: '30' },
 ]
 
-function formatTokens(n) {
-  const num = Number(n) || 0
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}k`
-  return String(num)
-}
-
 function formatCny(v) {
   const num = Number(v) || 0
   return `¥${num.toFixed(4)}`
-}
-
-const EDITORIAL_TOOLTIP = {
-  background: '#FAF8F3',
-  border: '1px solid #D5CFC0',
-  borderRadius: 2,
-  fontSize: 12,
-  fontFamily: 'monospace',
-  color: '#17160F',
-  boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
 }
 
 const EDITORIAL_AXIS_TICK = { fill: '#5F6F85', fontSize: 10, fontFamily: 'monospace' }

@@ -15,7 +15,7 @@ from app.agents.base import AgentConfig
 from app.agents.rag_judge_agent import RagJudgeAgent
 from app.core.llm import LLMResponse, LLMUsage
 from app.models import QaDataset, QaDatasetItem, QaDatasetVersion, RagTrace
-from app.services.rag_judge_service import judge_trace
+from app.services.rag_judge import judge_trace
 from tests.factories import UserFactory, persist
 
 pytestmark = pytest.mark.integration

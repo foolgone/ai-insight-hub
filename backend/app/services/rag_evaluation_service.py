@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Mapping, Sequence
 
 from loguru import logger
@@ -36,6 +36,7 @@ from app.core.exceptions import (
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.models import (
     DataSource,
     KnowledgeGap,
@@ -47,7 +48,6 @@ from app.models import (
     Task,
     User,
 )
-from app.repositories import datasource as datasource_repo
 from app.repositories import knowledge_gaps as knowledge_gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as repo
@@ -83,11 +83,6 @@ STOP_TIME_BUDGET = "time_budget_exhausted"
 STOP_CANCELLED = "cancelled"
 
 TERMINAL_RUN_STATUSES = (RUN_COMPLETED, RUN_PARTIAL_FAILED, RUN_FAILED, RUN_CANCELLED)
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
 
 now_naive = _now_naive
 
@@ -289,6 +284,84 @@ async def _dataset_bundle(
     return dataset, version
 
 
+def _prepare_judge_and_snapshot(
+    *,
+    dataset: Any,
+    version: Any,
+    execution_mode: str,
+    adapter: str,
+    split: str,
+    limit: int,
+    include_retrieval_metrics: bool,
+    metrics: list[str],
+    judge_metrics: list[str],
+    deterministic_metrics: list[str],
+    judge_prompt_version: str | None,
+    retrieval_config: dict[str, Any],
+    thresholds: dict[str, float] | None,
+    use_judge_cache: bool,
+    extra_snapshot: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """统一构造 Judge 指纹配置与 Run ``config_snapshot``（被 create_run / import_byo_traces 共用）。"""
+    try:
+        judge_config = build_judge_config(judge_metrics, prompt_version=judge_prompt_version)
+    except RagJudgePromptError as exc:
+        raise RagEvaluationInvalidError(
+            "指定的 Judge Prompt 不可用",
+            details={
+                "judge_prompt_version": judge_prompt_version,
+                "error": str(exc)[:500],
+            },
+        ) from exc
+
+    resolved_prompt_version = judge_config.get("prompt_version")
+    derived_metrics: list[str] = (
+        [FAITHFULNESS_STRICT_METRIC]
+        if (
+            judge_schema_version(resolved_prompt_version) == JUDGE_SCHEMA_V3
+            and "faithfulness" in judge_metrics
+        )
+        else []
+    )
+    snapshot: dict[str, Any] = {
+        "dataset_id": str(dataset.id),
+        "dataset_name": dataset.name,
+        "dataset_source_type": dataset.source_type,
+        "dataset_version_id": str(version.id),
+        "dataset_version": version.version,
+        "dataset_checksum": version.checksum,
+        "execution_mode": execution_mode,
+        "adapter": adapter,
+        "split": split,
+        "limit": limit,
+        "include_retrieval_metrics": include_retrieval_metrics,
+        "metrics": metrics,
+        "judge_metrics": judge_metrics,
+        "deterministic_metrics": deterministic_metrics,
+        "derived_metrics": derived_metrics,
+        "metric_versions": {
+            metric: metric_version_for(metric, resolved_prompt_version)
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics, *derived_metrics]
+        },
+        "retrieval_config": retrieval_config,
+        "thresholds": {
+            metric: (
+                thresholds[metric]
+                if thresholds and metric in thresholds
+                else DEFAULT_THRESHOLDS[metric]
+            )
+            for metric in [*metrics, *judge_metrics, *deterministic_metrics]
+            if (thresholds and metric in thresholds)
+            or (thresholds is None and metric in DEFAULT_THRESHOLDS)
+        },
+        "judge_config": judge_config,
+        "use_judge_cache": use_judge_cache,
+        "max_items": settings.RAG_EVAL_MAX_ITEMS,
+        **(extra_snapshot or {}),
+    }
+    return judge_config, snapshot
+
+
 async def create_run(
     session: AsyncSession,
     *,
@@ -386,25 +459,6 @@ async def create_run(
     if target_id is not None and target_snapshot is not None:
         retrieval_config["target_id"] = str(target_id)
         retrieval_config["target_name"] = target_snapshot["target_name"]
-    try:
-        judge_config = build_judge_config(
-            judge_metrics, prompt_version=payload.judge_prompt_version
-        )
-    except RagJudgePromptError as exc:
-        raise RagEvaluationInvalidError(
-            "指定的 Judge Prompt 不可用",
-            details={
-                "judge_prompt_version": payload.judge_prompt_version,
-                "error": str(exc)[:500],
-            },
-        ) from exc
-    judge_prompt_version = judge_config.get("prompt_version")
-    derived_metrics: list[str] = []
-    if (
-        judge_schema_version(judge_prompt_version) == JUDGE_SCHEMA_V3
-        and "faithfulness" in judge_metrics
-    ):
-        derived_metrics = [FAITHFULNESS_STRICT_METRIC]
     run_assertions_dict = (
         payload.run_assertions.model_dump(exclude_none=True)
         if payload.run_assertions is not None and payload.run_assertions.has_any_rule()
@@ -431,38 +485,8 @@ async def create_run(
             "query 模式至少需要启用检索指标、Judge 指标或规则断言之一（纯确定性模式请配置 run_assertions 或单题断言）"
         )
 
-    config_snapshot = {
-        "dataset_id": str(dataset.id),
-        "dataset_name": dataset.name,
-        "dataset_source_type": dataset.source_type,
-        "dataset_version_id": str(version.id),
-        "dataset_version": version.version,
-        "dataset_checksum": version.checksum,
-        "execution_mode": payload.execution_mode,
-        "adapter": payload.adapter,
-        "split": payload.split,
+    extra_snapshot: dict[str, Any] = {
         "category": payload.category,
-        "limit": payload.limit,
-        "include_retrieval_metrics": payload.include_retrieval_metrics,
-        "metrics": metrics,
-        "judge_metrics": judge_metrics,
-        "deterministic_metrics": deterministic_metrics,
-        "derived_metrics": derived_metrics,
-        "metric_versions": {
-            metric: metric_version_for(metric, judge_prompt_version)
-            for metric in [*metrics, *judge_metrics, *deterministic_metrics, *derived_metrics]
-        },
-        "retrieval_config": retrieval_config,
-        "thresholds": {
-            metric: (
-                payload.thresholds[metric]
-                if payload.thresholds and metric in payload.thresholds
-                else DEFAULT_THRESHOLDS[metric]
-            )
-            for metric in [*metrics, *judge_metrics, *deterministic_metrics]
-            if (payload.thresholds and metric in payload.thresholds)
-            or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
-        },
         "tuning": {
             "top_k": payload.top_k,
             "precision_mode": payload.precision_mode,
@@ -474,13 +498,31 @@ async def create_run(
             "prompt_template": payload.prompt_template,
             "category": payload.category,
         },
-        "judge_config": judge_config,
-        "use_judge_cache": payload.use_judge_cache,
-        "max_items": settings.RAG_EVAL_MAX_ITEMS,
-        **({"run_assertions": run_assertions_dict} if run_assertions_dict is not None else {}),
-        **({"gate_policy": gate_policy} if gate_policy is not None else {}),
-        **({"target_snapshot": target_snapshot} if target_snapshot is not None else {}),
     }
+    if run_assertions_dict is not None:
+        extra_snapshot["run_assertions"] = run_assertions_dict
+    if gate_policy is not None:
+        extra_snapshot["gate_policy"] = gate_policy
+    if target_snapshot is not None:
+        extra_snapshot["target_snapshot"] = target_snapshot
+
+    judge_config, config_snapshot = _prepare_judge_and_snapshot(
+        dataset=dataset,
+        version=version,
+        execution_mode=payload.execution_mode,
+        adapter=payload.adapter,
+        split=payload.split,
+        limit=payload.limit,
+        include_retrieval_metrics=payload.include_retrieval_metrics,
+        metrics=metrics,
+        judge_metrics=judge_metrics,
+        deterministic_metrics=deterministic_metrics,
+        judge_prompt_version=payload.judge_prompt_version,
+        retrieval_config=retrieval_config,
+        thresholds=payload.thresholds,
+        use_judge_cache=payload.use_judge_cache,
+        extra_snapshot=extra_snapshot,
+    )
 
     run_id = uuid.uuid4()
     task = Task(
@@ -1039,21 +1081,6 @@ async def select_items(session: AsyncSession, run: RagEvaluationRun) -> list[QaD
         return []
     by_id = await qa_repo.get_items_by_ids(session, ids)
     return [by_id[item_id] for item_id in ids if item_id in by_id]
-
-
-async def update_task_progress(
-    session: AsyncSession,
-    *,
-    task: Task | None,
-    processed: int,
-    total: int,
-    step: str,
-) -> None:
-    if task is None:
-        return
-    task.progress = min(95, 5 + int(processed / total * 90)) if total else 5
-    task.current_step = step
-    await session.flush()
 
 
 # --------------------------------------------------------------------------- 收尾 / 聚合
@@ -1694,9 +1721,9 @@ async def promote_case_to_knowledge_gap(
     raw_ds = payload.datasource_id or (run.retrieval_config or {}).get("datasource_id")
     datasource_id: uuid.UUID | None = uuid.UUID(str(raw_ds)) if raw_ds else None
     if datasource_id is None:
-        datasource_id = await datasource_repo.find_preferred_kb_datasource_id(session, user=user)
-    if datasource_id is None:
-        datasource_id = await datasource_repo.find_latest_active_id(session, user=user)
+        from app.services import datasource_service
+
+        datasource_id = await datasource_service.resolve_kb_datasource_id(session, user=user)
     if datasource_id is None:
         raise RagEvaluationInvalidError("未找到可用的目标数据源，请先创建数据源或显式指定 datasource_id")
 
@@ -1987,69 +2014,32 @@ async def import_byo_traces(
     if payload.source_label:
         retrieval_config["source_label"] = payload.source_label
 
-    try:
-        judge_config = build_judge_config(
-            judge_metrics, prompt_version=payload.judge_prompt_version
-        )
-    except RagJudgePromptError as exc:
-        raise RagEvaluationInvalidError(
-            "指定的 Judge Prompt 不可用",
-            details={
-                "judge_prompt_version": payload.judge_prompt_version,
-                "error": str(exc)[:500],
-            },
-        ) from exc
-    judge_prompt_version = judge_config.get("prompt_version")
-    derived_metrics: list[str] = []
-    if (
-        judge_schema_version(judge_prompt_version) == JUDGE_SCHEMA_V3
-        and "faithfulness" in judge_metrics
-    ):
-        derived_metrics = [FAITHFULNESS_STRICT_METRIC]
-
     run_id = uuid.uuid4()
-    config_snapshot = {
-        "dataset_id": str(dataset.id),
-        "dataset_name": dataset.name,
-        "dataset_source_type": dataset.source_type,
-        "dataset_version_id": str(version.id),
-        "dataset_version": version.version,
-        "dataset_checksum": version.checksum,
-        "execution_mode": "query",
-        "adapter": "byo_trace",
-        "split": "all",
-        "limit": len(matched_entries),
-        "include_retrieval_metrics": payload.include_retrieval_metrics,
-        "metrics": metrics,
-        "judge_metrics": judge_metrics,
-        "deterministic_metrics": deterministic_metrics,
-        "derived_metrics": derived_metrics,
-        "metric_versions": {
-            metric: metric_version_for(metric, judge_prompt_version)
-            for metric in [*metrics, *judge_metrics, *deterministic_metrics, *derived_metrics]
+    judge_config, config_snapshot = _prepare_judge_and_snapshot(
+        dataset=dataset,
+        version=version,
+        execution_mode="query",
+        adapter="byo_trace",
+        split="all",
+        limit=len(matched_entries),
+        include_retrieval_metrics=payload.include_retrieval_metrics,
+        metrics=metrics,
+        judge_metrics=judge_metrics,
+        deterministic_metrics=deterministic_metrics,
+        judge_prompt_version=payload.judge_prompt_version,
+        retrieval_config=retrieval_config,
+        thresholds=payload.thresholds,
+        use_judge_cache=payload.use_judge_cache,
+        extra_snapshot={
+            "byo_import": {
+                "source_label": payload.source_label,
+                "matched_items": len(matched_entries),
+                "unmatched_count": unmatched_count,
+                "with_contexts_count": with_contexts_count,
+                "detected_mode": detected_mode,
+            }
         },
-        "retrieval_config": retrieval_config,
-        "thresholds": {
-            metric: (
-                payload.thresholds[metric]
-                if payload.thresholds and metric in payload.thresholds
-                else DEFAULT_THRESHOLDS[metric]
-            )
-            for metric in [*metrics, *judge_metrics, *deterministic_metrics]
-            if (payload.thresholds and metric in payload.thresholds)
-            or (payload.thresholds is None and metric in DEFAULT_THRESHOLDS)
-        },
-        "judge_config": judge_config,
-        "use_judge_cache": payload.use_judge_cache,
-        "byo_import": {
-            "source_label": payload.source_label,
-            "matched_items": len(matched_entries),
-            "unmatched_count": unmatched_count,
-            "with_contexts_count": with_contexts_count,
-            "detected_mode": detected_mode,
-        },
-        "max_items": settings.RAG_EVAL_MAX_ITEMS,
-    }
+    )
 
     task = Task(
         task_type="rag_eval",
@@ -2381,7 +2371,6 @@ __all__ = [
     "select_items",
     "summary",
     "top_k_of",
-    "update_task_progress",
     "upsert_case_review",
     "use_judge_cache_of",
 ]

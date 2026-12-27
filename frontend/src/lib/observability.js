@@ -70,12 +70,7 @@ export function formatCostUsd(usd) {
   return `$${usd.toFixed(4)}`
 }
 
-export function formatTokens(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '0'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
-  return String(Math.round(n))
-}
+export { formatTokens } from './format'
 
 function toMs(iso) {
   const t = iso ? new Date(iso).getTime() : NaN

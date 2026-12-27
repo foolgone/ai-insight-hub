@@ -12,13 +12,7 @@ from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import task as task_repo
 from app.services import cleaned_data_export
-
-
-def _clip(text: str | None, limit: int = 240) -> str:
-    raw = (text or "").strip()
-    if len(raw) <= limit:
-        return raw
-    return raw[:limit] + "…"
+from app.services.copilot.defaults import clip_text as _clip
 
 
 def _record_citation(row: Any) -> dict[str, Any]:

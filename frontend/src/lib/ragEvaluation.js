@@ -2,7 +2,6 @@
 
 export const RUN_STATUS_META = {
   pending: { label: '排队中', variant: 'warning' },
-  queued: { label: '排队中', variant: 'warning' },
   running: { label: '运行中', variant: 'info' },
   completed: { label: '已完成', variant: 'success' },
   partial_failed: { label: '部分失败', variant: 'warning' },
@@ -10,7 +9,7 @@ export const RUN_STATUS_META = {
   cancelled: { label: '已取消', variant: 'default' },
 }
 
-const ACTIVE_RUN_STATUSES = new Set(['pending', 'queued', 'running'])
+const ACTIVE_RUN_STATUSES = new Set(['pending', 'running'])
 const RETRYABLE_TERMINAL_STATUSES = new Set(['failed', 'partial_failed', 'cancelled'])
 
 /** 运行中 / 排队中的 Run 允许取消。 */
@@ -338,10 +337,6 @@ export function metricMeta(name) {
     formula: '',
     requires: '',
   }
-}
-
-export function metricZhName(name) {
-  return metricMeta(name).zhName
 }
 
 /** 聚合里的指标均值；缺失返回 null（页面显示 —，不伪装成 0）。 */

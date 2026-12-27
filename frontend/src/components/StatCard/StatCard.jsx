@@ -1,5 +1,4 @@
 import clsx from 'clsx'
-import { motion } from 'framer-motion'
 
 const ACCENT_BAR = {
   primary: 'bg-primary-500',
@@ -30,12 +29,9 @@ const ICON_TONE = {
  */
 export function StatCard({ title, value, icon, trend, color = 'primary', className }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
+    <div
       className={clsx(
-        'surface-card group relative overflow-hidden p-5 hover:-translate-y-0.5 hover:shadow-md',
+        'animate-fade-in-up surface-card group relative overflow-hidden p-5 hover:-translate-y-0.5 hover:shadow-md',
         className
       )}
     >
@@ -80,6 +76,6 @@ export function StatCard({ title, value, icon, trend, color = 'primary', classNa
           {Math.abs(trend.value)}%
         </p>
       ) : null}
-    </motion.div>
+    </div>
   )
 }

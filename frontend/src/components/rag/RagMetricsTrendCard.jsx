@@ -13,17 +13,8 @@ import {
 import { AsyncState } from '../common/AsyncState'
 import { Checkbox } from '../Checkbox'
 import { Select } from '../Select'
+import { EDITORIAL_TOOLTIP } from '../../lib/format'
 import { judgeMetricRows, shortId } from '../../lib/ragEvaluation'
-
-const EDITORIAL_TOOLTIP = {
-  background: '#FAF8F3',
-  border: '1px solid #D5CFC0',
-  borderRadius: 2,
-  fontSize: 12,
-  fontFamily: 'monospace',
-  color: '#17160F',
-  boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
-}
 
 const EDITORIAL_AXIS_TICK = { fill: '#7C776A', fontSize: 10, fontFamily: 'monospace' }
 

@@ -148,11 +148,6 @@ class ApiKeyNotFoundError(AIInsightHubException):
     default_message = "API key not found"
 
 
-class WebhookNotFoundError(AIInsightHubException):
-    code = ErrorCode.WEBHOOK_NOT_FOUND
-    default_message = "Webhook not found"
-
-
 # --------------------------------------------------------------------------- 冲突
 class UserEmailExistsError(AIInsightHubException):
     code = ErrorCode.USER_EMAIL_EXISTS
@@ -339,12 +334,6 @@ class RagTargetNameExistsError(AIInsightHubException):
     default_message = "同名被测目标已存在"
 
 
-# --------------------------------------------------------------------------- 内部错误
-class InternalError(AIInsightHubException):
-    code = ErrorCode.INTERNAL_ERROR
-    default_message = "Internal server error"
-
-
 __all__ = [
     "AIInsightHubException",
     "ApiKeyInvalidError",
@@ -366,7 +355,6 @@ __all__ = [
     "FileFormatInvalidError",
     "FileTooLargeError",
     "InsufficientCreditsError",
-    "InternalError",
     "LLMCredentialDecryptError",
     "LLMCredentialInvalidError",
     "LLMCredentialNotConfiguredError",
@@ -398,5 +386,4 @@ __all__ = [
     "TokenExpiredError",
     "UserEmailExistsError",
     "UserNotFoundError",
-    "WebhookNotFoundError",
 ]

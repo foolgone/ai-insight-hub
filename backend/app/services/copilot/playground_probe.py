@@ -33,6 +33,7 @@ from app.schemas.rag_evaluation import (
     SynthesisMode,
 )
 from app.services import rag_playground_service
+from app.services.copilot.defaults import clip_text as _clip
 
 MAX_VARIANTS_PER_CALL = 3
 MAX_PROBES_PER_TURN = 3
@@ -51,13 +52,6 @@ _PRIMARY_METRIC_ORDER: tuple[str, ...] = (
     "hit_rate",
     "answer_relevancy",
 )
-
-
-def _clip(text: str | None, limit: int = 240) -> str:
-    raw = (text or "").strip()
-    if len(raw) <= limit:
-        return raw
-    return raw[:limit] + "…"
 
 
 def _safe_int(value: Any, *, default: int, low: int, high: int) -> int:

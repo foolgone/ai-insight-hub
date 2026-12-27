@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -18,10 +18,6 @@ from app.core.cost_tracker import CostBreakdown, _COST_QUANT, _DEFAULT_SERVICE, 
 from app.core.llm import LLMResponse, LLMUsage
 from app.core.metrics import record_llm_call
 from app.models import LlmCall
-
-
-def _utc_now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _day_start(now: datetime | None = None) -> datetime:
@@ -206,51 +202,6 @@ class CostTracker:
             stmt = stmt.where(LlmCall.user_id == user_id)
         value = await self._session.scalar(stmt)
         return Decimal(str(value or 0)).quantize(_COST_QUANT)
-
-    async def get_usage_stats(
-        self, *, days: int = 7, user_id: uuid.UUID | None = None
-    ) -> dict[str, Any]:
-        """近 N 天用量统计（调用数 / token / 成本 / 按模型）。"""
-        since = _utc_now_naive() - timedelta(days=days)
-        base_filters = [LlmCall.created_at >= since, LlmCall.status == "success"]
-        if user_id is not None:
-            base_filters.append(LlmCall.user_id == user_id)
-
-        totals = (
-            await self._session.execute(
-                select(
-                    func.count().label("calls"),
-                    func.coalesce(func.sum(LlmCall.total_tokens), 0).label("tokens"),
-                    func.coalesce(func.sum(LlmCall.total_cost), 0).label("cost"),
-                ).where(*base_filters)
-            )
-        ).one()
-
-        by_model_rows = (
-            await self._session.execute(
-                select(
-                    LlmCall.model,
-                    func.count().label("calls"),
-                    func.coalesce(func.sum(LlmCall.total_cost), 0).label("cost"),
-                )
-                .where(*base_filters)
-                .group_by(LlmCall.model)
-            )
-        ).all()
-
-        return {
-            "days": days,
-            "calls": int(totals.calls or 0),
-            "total_tokens": int(totals.tokens or 0),
-            "total_cost": str(Decimal(str(totals.cost or 0)).quantize(_COST_QUANT)),
-            "by_model": {
-                str(row.model): {
-                    "calls": int(row.calls or 0),
-                    "cost": str(Decimal(str(row.cost or 0)).quantize(_COST_QUANT)),
-                }
-                for row in by_model_rows
-            },
-        }
 
 
 __all__ = ["CostTracker"]

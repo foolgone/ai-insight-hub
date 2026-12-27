@@ -14,7 +14,13 @@ from app.repositories import knowledge_gaps as gaps_repo
 from app.repositories import qa_dataset as qa_repo
 from app.repositories import rag_evaluation as eval_repo
 from app.repositories import rag_trace as trace_repo
-from app.schemas.rag_evaluation import PromptTemplate, RetrievalMode, SynthesisMode
+from app.schemas.rag_evaluation import (
+    RETRIEVAL_METRICS as _RETRIEVAL_METRICS_TUPLE,
+    PromptTemplate,
+    RetrievalMode,
+    SynthesisMode,
+)
+from app.services.copilot.defaults import clip_text
 from app.services.copilot.playground_probe import (
     MAX_PROBES_PER_TURN,
     SUPPORTED_PROBE_ADAPTERS,
@@ -22,22 +28,11 @@ from app.services.copilot.playground_probe import (
 )
 from app.services.rag_evaluation_service import TERMINAL_RUN_STATUSES, select_badcase_item_ids
 
-RETRIEVAL_METRICS = frozenset(
-    {
-        "hit_rate",
-        "mrr",
-        "context_recall",
-        "context_precision_at_k",
-        "context_precision_ap_at_k",
-    }
-)
+RETRIEVAL_METRICS = frozenset(_RETRIEVAL_METRICS_TUPLE)
 
 
 def _clip(text: str | None, limit: int = 260) -> str:
-    raw = (text or "").strip()
-    if len(raw) <= limit:
-        return raw
-    return raw[:limit] + "…"
+    return clip_text(text, limit)
 
 
 def _detect_epistemic_boundary(

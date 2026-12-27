@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from typing import Any
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,10 +65,6 @@ class DbSpanRecorder:
                 len(batch),
                 f"{type(exc).__name__}: {exc}",
             )
-
-
-def noop_session_marker() -> dict[str, Any]:
-    return {"independent_tx": True}
 
 
 __all__ = ["DbSpanRecorder", "SessionFactory"]

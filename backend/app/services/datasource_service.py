@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +16,7 @@ from app.core.exceptions import (
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.models import DataSource, User
 from app.repositories import datasource as datasource_repo
 from app.schemas.base import Pagination
@@ -24,10 +24,6 @@ from app.schemas.datasource import DataSourceCreate, DataSourceUpdate
 from app.services import datasource_type_service
 
 DEFAULT_MAX_DATASOURCES = 10
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _quota_limit(user: User) -> int:
@@ -97,6 +93,14 @@ async def list_datasources(
 
 async def get(session: AsyncSession, *, user: User, datasource_id: uuid.UUID) -> DataSource:
     return await _get_or_404(session, datasource_id, user)
+
+
+async def resolve_kb_datasource_id(session: AsyncSession, *, user: User) -> uuid.UUID | None:
+    """未显式指定数据源时，优先选含启用知识的最近数据源，否则退化为最近活跃数据源。"""
+    ds_id = await datasource_repo.find_preferred_kb_datasource_id(session, user=user)
+    if ds_id is not None:
+        return ds_id
+    return await datasource_repo.find_latest_active_id(session, user=user)
 
 
 async def update(

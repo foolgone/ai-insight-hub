@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import * as Alert from './Alert'
-import * as Avatar from './Avatar'
 import * as Badge from './Badge'
 import * as Button from './Button'
-import * as Card from './Card'
 import * as Chart from './Chart'
 import * as Checkbox from './Checkbox'
 import * as DatePicker from './DatePicker'
-import * as Divider from './Divider'
 import * as Drawer from './Drawer'
 import * as Empty from './Empty'
 import * as Input from './Input'
@@ -24,21 +20,16 @@ import * as Switch from './Switch'
 import * as Table from './Table'
 import * as Tabs from './Tabs'
 import * as Textarea from './Textarea'
-import * as Timeline from './Timeline'
 import * as Toast from './Toast'
 import * as Tooltip from './Tooltip'
 
 describe('组件 barrel 导出', () => {
   it('所有 index.js 均导出对应组件', () => {
-    expect(typeof Alert.Alert).toBe('function')
-    expect(typeof Avatar.Avatar).toBe('function')
     expect(typeof Badge.Badge).toBe('function')
     expect(Button.Button).toBeDefined()
-    expect(typeof Card.Card).toBe('function')
     expect(typeof Chart.Chart).toBe('function')
     expect(typeof Checkbox.Checkbox).toBe('function')
     expect(typeof DatePicker.DatePicker).toBe('function')
-    expect(typeof Divider.Divider).toBe('function')
     expect(typeof Drawer.Drawer).toBe('function')
     expect(typeof Empty.Empty).toBe('function')
     expect(typeof Input.Input).toBe('function')
@@ -55,7 +46,6 @@ describe('组件 barrel 导出', () => {
     expect(typeof Table.Table).toBe('function')
     expect(typeof Tabs.Tabs).toBe('function')
     expect(typeof Textarea.Textarea).toBe('function')
-    expect(typeof Timeline.Timeline).toBe('function')
     expect(typeof Toast.ToastContainer).toBe('function')
     expect(typeof Tooltip.Tooltip).toBe('function')
   })

@@ -24,7 +24,7 @@ from app.core.security import hash_password
 from app.models import QaDataset, QaDatasetItem, QaDatasetVersion, RagTarget, RagTrace
 from app.services.rag.http_generic import HttpGenericRAGAdapter
 from app.services.rag_evaluation_runner import execute_run
-from app.services.rag_judge_service import JudgeOutcome
+from app.services.rag_judge import JudgeOutcome
 from tests.factories import UserFactory, persist
 
 pytestmark = pytest.mark.integration

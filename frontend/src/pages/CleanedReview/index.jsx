@@ -494,181 +494,138 @@ export default function CleanedReview() {
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-3">
-                  <div
-                    className={`rounded-lg border p-3 transition-colors ${
-                      triageZone === 'green'
-                        ? 'border-primary-400 bg-primary-50/40'
-                        : 'border-gray-200 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTriageZone(prev => (prev === 'green' ? '' : 'green'))
-                          setResultPage(1)
-                          setSelectedRowKeys([])
-                        }}
-                        className="text-left"
-                      >
-                        <span className="text-xs font-semibold text-success-700">
-                          绿区 · 建议通过
-                        </span>
-                        <p className="mt-0.5 text-[11px] text-gray-500">≥85 分且无问题</p>
-                      </button>
-                      <div className="text-right font-mono text-xs">
-                        <div className="font-semibold text-gray-900">
-                          {reviewSummary.triage?.green ?? 0} 条
-                        </div>
-                        <div className="text-[11px] text-gray-500">
-                          待审 {reviewSummary.triage_pending?.green ?? 0}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-end">
-                      <Popconfirm
-                        title={`一键通过绿区全部 ${reviewSummary.triage_pending?.green ?? 0} 条待审记录？`}
-                        description="绿区均为高质量且无问题记录，确认后将全部标记为「已通过」。"
-                        okText="确认全部通过"
-                        onConfirm={() =>
-                          handleBatchReviewByFilter('approved', {
-                            triage_zone: 'green',
-                            current_review_status: 'pending',
-                            quality_score_min: undefined,
-                            quality_score_max: undefined,
-                            has_issues: undefined,
-                            issue: undefined,
-                            search: undefined,
-                            date_from: undefined,
-                            date_to: undefined,
-                          })
-                        }
-                      >
+                  {[
+                    {
+                      zone: 'green',
+                      title: '绿区 · 建议通过',
+                      titleClass: 'text-success-700',
+                      hint: '≥85 分且无问题',
+                      action: (
+                        <Popconfirm
+                          title={`一键通过绿区全部 ${reviewSummary.triage_pending?.green ?? 0} 条待审记录？`}
+                          description="绿区均为高质量且无问题记录，确认后将全部标记为「已通过」。"
+                          okText="确认全部通过"
+                          onConfirm={() =>
+                            handleBatchReviewByFilter('approved', {
+                              triage_zone: 'green',
+                              current_review_status: 'pending',
+                              quality_score_min: undefined,
+                              quality_score_max: undefined,
+                              has_issues: undefined,
+                              issue: undefined,
+                              search: undefined,
+                              date_from: undefined,
+                              date_to: undefined,
+                            })
+                          }
+                        >
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              batchReviewByFilterMutation.isPending ||
+                              !(reviewSummary.triage_pending?.green > 0)
+                            }
+                          >
+                            一键通过待审
+                          </Button>
+                        </Popconfirm>
+                      ),
+                    },
+                    {
+                      zone: 'gray',
+                      title: '灰区 · 重点复核',
+                      titleClass: 'text-warning-700',
+                      hint: '40–85 分或含脱敏/问题',
+                      action: (
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={
-                            batchReviewByFilterMutation.isPending ||
-                            !(reviewSummary.triage_pending?.green > 0)
+                          onClick={() => {
+                            setTriageZone('gray')
+                            setReviewStatus('pending')
+                            setResultPage(1)
+                            setSelectedRowKeys([])
+                          }}
+                        >
+                          聚焦灰区待审
+                        </Button>
+                      ),
+                    },
+                    {
+                      zone: 'red',
+                      title: '红区 · 建议丢弃',
+                      titleClass: 'text-error-700',
+                      hint: '<40 分或空消息',
+                      action: (
+                        <Popconfirm
+                          title={`一键丢弃红区全部 ${reviewSummary.triage_pending?.red ?? 0} 条待审记录？`}
+                          description="丢弃后的脏数据不会进入下游质量评估、知识提取与洞察。"
+                          okText="确认全部丢弃"
+                          onConfirm={() =>
+                            handleBatchReviewByFilter('discarded', {
+                              triage_zone: 'red',
+                              current_review_status: 'pending',
+                              review_note: '红区自动筛除',
+                              quality_score_min: undefined,
+                              quality_score_max: undefined,
+                              has_issues: undefined,
+                              issue: undefined,
+                              search: undefined,
+                              date_from: undefined,
+                              date_to: undefined,
+                            })
                           }
                         >
-                          一键通过待审
-                        </Button>
-                      </Popconfirm>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`rounded-lg border p-3 transition-colors ${
-                      triageZone === 'gray'
-                        ? 'border-primary-400 bg-primary-50/40'
-                        : 'border-gray-200 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTriageZone(prev => (prev === 'gray' ? '' : 'gray'))
-                          setResultPage(1)
-                          setSelectedRowKeys([])
-                        }}
-                        className="text-left"
-                      >
-                        <span className="text-xs font-semibold text-warning-700">
-                          灰区 · 重点复核
-                        </span>
-                        <p className="mt-0.5 text-[11px] text-gray-500">40–85 分或含脱敏/问题</p>
-                      </button>
-                      <div className="text-right font-mono text-xs">
-                        <div className="font-semibold text-gray-900">
-                          {reviewSummary.triage?.gray ?? 0} 条
-                        </div>
-                        <div className="text-[11px] text-gray-500">
-                          待审 {reviewSummary.triage_pending?.gray ?? 0}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-end">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setTriageZone('gray')
-                          setReviewStatus('pending')
-                          setResultPage(1)
-                          setSelectedRowKeys([])
-                        }}
-                      >
-                        聚焦灰区待审
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`rounded-lg border p-3 transition-colors ${
-                      triageZone === 'red'
-                        ? 'border-primary-400 bg-primary-50/40'
-                        : 'border-gray-200 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTriageZone(prev => (prev === 'red' ? '' : 'red'))
-                          setResultPage(1)
-                          setSelectedRowKeys([])
-                        }}
-                        className="text-left"
-                      >
-                        <span className="text-xs font-semibold text-error-700">
-                          红区 · 建议丢弃
-                        </span>
-                        <p className="mt-0.5 text-[11px] text-gray-500">&lt;40 分或空消息</p>
-                      </button>
-                      <div className="text-right font-mono text-xs">
-                        <div className="font-semibold text-gray-900">
-                          {reviewSummary.triage?.red ?? 0} 条
-                        </div>
-                        <div className="text-[11px] text-gray-500">
-                          待审 {reviewSummary.triage_pending?.red ?? 0}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-end">
-                      <Popconfirm
-                        title={`一键丢弃红区全部 ${reviewSummary.triage_pending?.red ?? 0} 条待审记录？`}
-                        description="丢弃后的脏数据不会进入下游质量评估、知识提取与洞察。"
-                        okText="确认全部丢弃"
-                        onConfirm={() =>
-                          handleBatchReviewByFilter('discarded', {
-                            triage_zone: 'red',
-                            current_review_status: 'pending',
-                            review_note: '红区自动筛除',
-                            quality_score_min: undefined,
-                            quality_score_max: undefined,
-                            has_issues: undefined,
-                            issue: undefined,
-                            search: undefined,
-                            date_from: undefined,
-                            date_to: undefined,
-                          })
-                        }
-                      >
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={
-                            batchReviewByFilterMutation.isPending ||
-                            !(reviewSummary.triage_pending?.red > 0)
-                          }
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              batchReviewByFilterMutation.isPending ||
+                              !(reviewSummary.triage_pending?.red > 0)
+                            }
+                          >
+                            一键丢弃待审
+                          </Button>
+                        </Popconfirm>
+                      ),
+                    },
+                  ].map(card => (
+                    <div
+                      key={card.zone}
+                      className={`rounded-lg border p-3 transition-colors ${
+                        triageZone === card.zone
+                          ? 'border-primary-400 bg-primary-50/40'
+                          : 'border-gray-200 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTriageZone(prev => (prev === card.zone ? '' : card.zone))
+                            setResultPage(1)
+                            setSelectedRowKeys([])
+                          }}
+                          className="text-left"
                         >
-                          一键丢弃待审
-                        </Button>
-                      </Popconfirm>
+                          <span className={`text-xs font-semibold ${card.titleClass}`}>
+                            {card.title}
+                          </span>
+                          <p className="mt-0.5 text-[11px] text-gray-500">{card.hint}</p>
+                        </button>
+                        <div className="text-right font-mono text-xs">
+                          <div className="font-semibold text-gray-900">
+                            {reviewSummary.triage?.[card.zone] ?? 0} 条
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            待审 {reviewSummary.triage_pending?.[card.zone] ?? 0}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-end">{card.action}</div>
                     </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             ) : null}

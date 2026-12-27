@@ -20,11 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.evaluation_agent import quality_level_for
 from app.core.errors import FrameworkErrorCode
-from app.core.exceptions import AIInsightHubException, DataSourceNotFoundError
-from app.core.ownership import assert_owner
-from app.models import AnalysisResult, DataSource, Task, User
+from app.core.exceptions import AIInsightHubException
+from app.models import AnalysisResult, Task, User
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import task as task_repo
+from app.services import datasource_service
 from app.schemas.agents.evaluation import ISSUE_CATEGORY_LABELS
 from app.schemas.analysis import (
     DialogueDelta,
@@ -293,16 +293,6 @@ def _evaluated_of(task: Task) -> int | None:
 # --------------------------------------------------------------------------- 数据库入口
 
 
-async def _datasource_or_404(
-    session: AsyncSession, datasource_id: uuid.UUID, user: User
-) -> DataSource:
-    datasource = await session.get(DataSource, datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    assert_owner(datasource.user_id, user)
-    return datasource
-
-
 async def _task_or_404(session: AsyncSession, datasource_id: uuid.UUID, task_id: uuid.UUID) -> Task:
     task = await session.get(Task, task_id)
     if task is None or task.datasource_id != datasource_id:
@@ -323,7 +313,7 @@ async def list_runs(
     limit: int = DEFAULT_RUN_LIMIT,
 ) -> list[RunItem]:
     """按时间倒序列出批次（默认只看评估），并带上每批的样本数与平均分。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     limit = max(1, min(limit, MAX_RUN_LIMIT))
     tasks = await task_repo.list_by_datasource_and_type(
@@ -370,7 +360,7 @@ async def compare_runs(
     target_task_id: uuid.UUID,
 ) -> RunComparison:
     """对比两个评估批次（target 相对 base）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     if base_task_id == target_task_id:
         raise AIInsightHubException(
@@ -498,7 +488,7 @@ async def compare_insights(
     target_task_id: uuid.UUID,
 ) -> InsightComparison:
     """对比两次洞察分析（task_type=analyze，各取最新一条 insight 结果）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     if base_task_id == target_task_id:
         raise AIInsightHubException(
             "Base and target run are the same task",

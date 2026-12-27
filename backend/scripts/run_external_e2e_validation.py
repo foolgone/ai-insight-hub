@@ -42,7 +42,7 @@ from app.services.rag.http_generic import (  # noqa: E402
     HttpGenericRAGAdapter,
     HttpTargetRuntimeConfig,
 )
-from app.services.rag_judge_service import JudgeOutcome, judge_trace  # noqa: E402
+from app.services.rag_judge import JudgeOutcome, judge_trace  # noqa: E402
 
 DEFAULT_FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "rag_external_e2e_golden_v1.json"
 

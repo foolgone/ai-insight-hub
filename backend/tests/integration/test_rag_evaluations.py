@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.services.rag_evaluation_runner import execute_run
 from app.services.rag_evaluation_service import build_judge_config, recover_stale_runs
-from app.services.rag_judge_service import JudgeOutcome
+from app.services.rag_judge import JudgeOutcome
 from app.services.rag.mock import MockRAGAdapter
 from tests.factories import UserFactory, persist
 

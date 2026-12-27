@@ -19,7 +19,7 @@ from app.services.rag_evaluation_service import (
     build_judge_config,
     metric_version_for,
 )
-from app.services.rag_judge_service import _faithfulness_score, judge_trace
+from app.services.rag_judge import _faithfulness_score, judge_trace
 
 pytestmark = pytest.mark.unit
 

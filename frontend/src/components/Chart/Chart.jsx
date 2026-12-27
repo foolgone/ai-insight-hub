@@ -22,6 +22,7 @@ import { Button } from '../Button'
 import { Empty } from '../Empty'
 import { Skeleton } from '../Skeleton'
 import { Tooltip } from '../Tooltip'
+import { EDITORIAL_TOOLTIP } from '../../lib/format'
 
 const PALETTE = [
   '#17160F',
@@ -34,15 +35,7 @@ const PALETTE = [
 const AXIS_TICK = { fill: '#5F6F85', fontSize: 10, fontFamily: 'monospace' }
 const AXIS_LINE = { stroke: '#E7E2D6' }
 const GRID_STROKE = '#E7E2D6'
-const TOOLTIP_STYLE = {
-  background: '#FAF8F3',
-  border: '1px solid #D5CFC0',
-  borderRadius: 2,
-  fontSize: 12,
-  fontFamily: 'monospace',
-  color: '#17160F',
-  boxShadow: '0 8px 24px -12px rgba(23, 22, 15, 0.16)',
-}
+const TOOLTIP_STYLE = EDITORIAL_TOOLTIP
 const LEGEND_STYLE = {
   fontSize: 10,
   fontFamily: 'monospace',

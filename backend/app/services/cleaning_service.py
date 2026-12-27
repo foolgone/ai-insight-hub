@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from app.agents.base import AgentResult
     from app.agents.cleaning_agent import DataCleaningAgent
 
+from app.core.time import now_utc_naive as _now_naive
 from app.core.config import settings
 from app.core.errors import FrameworkErrorCode
 from app.core.ownership import assert_owner
@@ -79,10 +80,6 @@ _ALLOWED_TRANSITIONS: dict[CleaningState, set[CleaningState]] = {
     CleaningState.COMPLETED: set(),
     CleaningState.FAILED: set(),
 }
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 # --------------------------------------------------------------------------- 任务编排
@@ -286,36 +283,7 @@ def _advance_state(task: Task, state: CleaningState, *, detail: str | None = Non
     task.current_step = f"{state.value} {detail}" if detail else state.value
 
 
-# --------------------------------------------------------------------------- 去重
-
-
-def _mark_near_duplicates(dialogues: list[dict[str, Any]], *, threshold: float) -> int:
-    """标记近似重复对话（相似度 ≥ threshold），返回新增标记条数。
-
-    策略：**保留记录、只打 ``duplicate`` 标签**——清洗阶段不删数据（宁低分不丢弃），
-    下游知识提取还有一层精确去重（``knowledge_dedup.dedupe_dialogues``）。
-    """
-    if len(dialogues) < 2:
-        return 0
-    if len(dialogues) > NEAR_DUP_MAX_ITEMS:
-        logger.warning(
-            "skip near-duplicate detection: too many dialogues={} limit={}",
-            len(dialogues),
-            NEAR_DUP_MAX_ITEMS,
-        )
-        return 0
-
-    from app.agents.tools import cleaning_tools
-
-    pairs = cleaning_tools.detect_duplicates(dialogues, threshold=threshold)
-    marked = 0
-    for _first, duplicate in pairs:
-        item = dialogues[duplicate]
-        issues = item.setdefault("issues", [])
-        if "duplicate" not in issues:
-            issues.append("duplicate")
-            marked += 1
-    return marked
+# --------------------------------------------------------------------------- 清洗入库
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
@@ -392,15 +360,6 @@ async def persist_dialogues(
     inserted = await cleaned_repo.insert_ignore_conflicts(session, rows)
     scored = [float(score) for _, score in inserted if score is not None]
     return len(inserted), sum(scored), len(rows), len(scored)
-
-
-def _mark_structure_unparsed(records: list[dict[str, Any]]) -> None:
-    """结构化失败时给每条记录打标记，避免「一整段」看起来像正常结果。"""
-    for record in records:
-        issues = list(record.get("issues") or [])
-        if "structure_unparsed" not in issues:
-            issues.append("structure_unparsed")
-        record["issues"] = issues
 
 
 async def _execute_clean(

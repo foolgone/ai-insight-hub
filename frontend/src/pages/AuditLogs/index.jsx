@@ -14,7 +14,7 @@ import { useAuditLogsQuery } from '../../hooks/useAuditLogs'
 import { usePermissions } from '../../hooks/usePermissions'
 import { triggerAuditLogsExport } from '../../lib/auditLogExport'
 import { getErrorMessage } from '../../lib/errorMessages'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, shortId } from '../../lib/format'
 import { notify } from '../../lib/toast'
 
 const PAGE_SIZE = 20
@@ -52,11 +52,6 @@ const RESOURCE_OPTIONS = [
   { label: 'ASR 凭据 (asr_credential)', value: 'asr_credential' },
   { label: '审计 Outbox (audit_outbox)', value: 'audit_outbox' },
 ]
-
-function shortId(value) {
-  if (!value) return '—'
-  return String(value).slice(0, 8)
-}
 
 export default function AuditLogs() {
   const { isAdmin } = usePermissions()

@@ -18,13 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if TYPE_CHECKING:
     from app.agents.insight_agent import InsightAnalysisAgent
 
-from app.core.ownership import assert_owner
 from app.application import task_control
-from app.core.exceptions import DataSourceNotFoundError
+from app.core.time import now_utc_naive as _now_naive
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import task as task_repo
-from app.models import AnalysisResult, DataSource, Task, User
+from app.models import AnalysisResult, Task, User
 from app.schemas.insight import (
     InsightPainPoint,
     InsightRequest,
@@ -32,30 +31,16 @@ from app.schemas.insight import (
     InsightTopQuestion,
 )
 from app.services.credential_service import credential_service
-from app.services import cleaning_service
+from app.services import cleaning_service, datasource_service
 
 INSIGHT_TASK_TYPE = "analyze"
 MAX_DIALOGUES = 200
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _build_agent() -> InsightAnalysisAgent:  # 允许测试 monkeypatch
     from app.agents.insight_agent import InsightAnalysisAgent
 
     return InsightAnalysisAgent(credentials=credential_service)
-
-
-async def _datasource_or_404(
-    session: AsyncSession, datasource_id: uuid.UUID, user: User
-) -> DataSource:
-    datasource = await session.get(DataSource, datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    assert_owner(datasource.user_id, user)
-    return datasource
 
 
 def _parse_bound(value: str | None) -> datetime | None:
@@ -240,7 +225,7 @@ async def list_transcript_summaries(
     limit: int = 20,
 ) -> list[AnalysisResult]:
     """转写文本的结构化摘要（``analysis_type='other'``，``kind='transcript_summary'``）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     return await analysis_repo.list_transcript_summaries(session, datasource_id, limit=limit)
 
 
@@ -252,7 +237,7 @@ async def get_latest_insights(
     start: str | None = None,
     end: str | None = None,
 ) -> InsightResponse:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     task = await task_repo.get_latest_completed(
         session,

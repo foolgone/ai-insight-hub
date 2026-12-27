@@ -1,12 +1,5 @@
 import { downloadTextFile, toCsv } from './download'
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/
-
-function safeCell(value) {
-  const str = String(value ?? '')
-  return FORMULA_PREFIX.test(str) ? `'${str}` : str
-}
-
 export function buildAuditLogsJson(items, filters = {}) {
   return {
     schema_version: 'audit_logs.export.v1',
@@ -32,17 +25,17 @@ export function buildAuditLogsCsv(items) {
     'details',
   ]
   const rows = items.map(row => [
-    safeCell(row.id),
-    safeCell(row.event_id || ''),
-    safeCell(row.created_at || ''),
-    safeCell(row.action || ''),
-    safeCell(row.resource_type || ''),
-    safeCell(row.resource_id || ''),
-    safeCell(row.user_id || ''),
-    safeCell(row.ip_address || ''),
-    safeCell(row.before ? JSON.stringify(row.before) : ''),
-    safeCell(row.after ? JSON.stringify(row.after) : ''),
-    safeCell(row.details ? JSON.stringify(row.details) : ''),
+    row.id ?? '',
+    row.event_id || '',
+    row.created_at || '',
+    row.action || '',
+    row.resource_type || '',
+    row.resource_id || '',
+    row.user_id || '',
+    row.ip_address || '',
+    row.before ? JSON.stringify(row.before) : '',
+    row.after ? JSON.stringify(row.after) : '',
+    row.details ? JSON.stringify(row.details) : '',
   ])
   return toCsv([header, ...rows])
 }

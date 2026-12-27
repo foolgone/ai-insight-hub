@@ -13,7 +13,7 @@ import pytest
 from app.agents.base import AgentResult
 from app.core.config import settings
 from app.models import QaDatasetItem, RagTrace
-from app.services.rag_judge_service import MAX_RAW_CHARS, judge_trace
+from app.services.rag_judge import MAX_RAW_CHARS, judge_trace
 
 pytestmark = pytest.mark.unit
 

@@ -31,14 +31,12 @@ numpy==1.26.3
 pgvector==0.2.5
 
 # 数据处理
-pandas==2.1.4
 openpyxl==3.1.2
 # PDF 报告渲染（T8；内置 STSong-Light CJK 字体，无需安装系统字体）
 reportlab==4.1.0
 
 # 文件存储
 minio==7.2.3
-boto3==1.34.28
 
 # 认证
 python-jose[cryptography]==3.4.0
@@ -53,15 +51,12 @@ python-dotenv==1.0.0
 celery==5.3.6
 # 锁定 kombu：5.4+ 要求 redis-py>=6.1，与 redis==5.0.1 冲突（worker 启动报 VersionMismatch）
 kombu==5.3.7
-celery-redbeat==2.2.0
 
 # 日志
 loguru==0.7.2
 
 # 工具
-python-dateutil==2.8.2
 httpx==0.26.0
-aiofiles==23.2.1
 
 # 监控
 prometheus-client==0.19.0

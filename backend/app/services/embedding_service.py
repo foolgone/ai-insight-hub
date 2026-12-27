@@ -138,14 +138,8 @@ async def encode_texts(texts: list[str], *, batch_size: int | None = None) -> li
     return await asyncio.to_thread(_encode_batch, texts, batch_size)
 
 
-async def encode_text(text: str) -> list[float]:
-    vectors = await encode_texts([text])
-    return vectors[0]
-
-
 __all__ = [
     "EmbeddingError",
-    "encode_text",
     "encode_texts",
     "encode_texts_sync",
     "model_status",

@@ -2,7 +2,7 @@ import { LuFileText } from 'react-icons/lu'
 import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Popconfirm } from '../Popconfirm'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatFileSize } from '../../lib/format'
 
 const TYPE_META = {
   quality: { label: '质量分析', variant: 'primary' },
@@ -17,13 +17,6 @@ const STATUS_META = {
   generating: { label: '生成中', variant: 'info' },
   completed: { label: '已完成', variant: 'success' },
   failed: { label: '失败', variant: 'error' },
-}
-
-function formatFileSize(size) {
-  if (!size && size !== 0) return '—'
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
 /**

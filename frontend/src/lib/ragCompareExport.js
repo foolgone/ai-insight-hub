@@ -188,6 +188,10 @@ export function buildComparisonReportPayload({ compareUrl = null, ...params }) {
   }
 }
 
+import { downloadTextFile as _downloadTextFile, FORMULA_PREFIX } from './download'
+
+export const downloadTextFile = _downloadTextFile
+
 /** CSV 单元格转义：逗号、引号、换行；中文原样保留。 */
 export function csvEscape(value) {
   if (value === null || value === undefined) return ''
@@ -198,11 +202,11 @@ export function csvEscape(value) {
   return text
 }
 
-/** CSV 单元格：转义 + Excel 公式注入防护（仅字符串）。 */
+/** CSV 单元格：转义 + Excel 公式注入防护（含 \t/\r，仅字符串）。 */
 export function csvCell(value) {
   if (value === null || value === undefined) return ''
   let text = String(value)
-  if (typeof value === 'string' && /^[=+\-@]/.test(text)) {
+  if (typeof value === 'string' && FORMULA_PREFIX.test(text)) {
     text = `'${text}`
   }
   return csvEscape(text)
@@ -288,18 +292,4 @@ export function buildCompareExportFilename(format, baseId, targetId, exportedAt 
   const iso = typeof exportedAt === 'string' ? exportedAt : exportedAt.toISOString()
   const stamp = iso.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
   return `rag-compare_${shortId(baseId)}_${shortId(targetId)}_${stamp}.${format}`
-}
-
-/** 触发浏览器下载（仅当前用户会话内，不写公开桶）。 */
-export function downloadTextFile(filename, text, mimeType) {
-  const blob = new Blob([text], { type: mimeType })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  // 等下载启动后再释放，避免部分浏览器取消 Blob 下载。
-  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
