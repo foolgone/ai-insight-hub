@@ -23,6 +23,7 @@ from app.application.blackbox_rules import (
     classify_blackbox_symptom,
     classify_graybox_root_cause,
 )
+from app.application.gate_evaluator import evaluate_gate
 from app.application.http_target_parser import normalize_contexts
 from app.application.metrics import normalize_text
 from app.core.advisory_lock import AdvisoryLock
@@ -65,6 +66,7 @@ from app.schemas.rag_evaluation import (
     RagByoImportRequest,
     RagCaseReviewUpsert,
     RagEvaluationCreate,
+    RagGateCreateRequest,
     RagPromoteGapRequest,
 )
 
@@ -131,6 +133,13 @@ def use_judge_cache_of(run: RagEvaluationRun) -> bool:
     if "use_judge_cache" in snapshot:
         return bool(snapshot["use_judge_cache"])
     return True
+
+
+def run_assertions_of(run: RagEvaluationRun) -> dict[str, Any] | None:
+    """返回 Run 级全局确定性断言配置（如有）。"""
+    snapshot = run.config_snapshot or {}
+    raw = snapshot.get("run_assertions")
+    return dict(raw) if isinstance(raw, dict) and raw else None
 
 
 def build_retrieval_config(
@@ -281,7 +290,11 @@ async def _dataset_bundle(
 
 
 async def create_run(
-    session: AsyncSession, *, user: User, payload: RagEvaluationCreate
+    session: AsyncSession,
+    *,
+    user: User,
+    payload: RagEvaluationCreate,
+    gate_policy: dict[str, Any] | None = None,
 ) -> tuple[RagEvaluationRun, Task]:
     dataset, version = await _dataset_bundle(
         session, version_id=payload.dataset_version_id, user=user
@@ -392,14 +405,31 @@ async def create_run(
         and "faithfulness" in judge_metrics
     ):
         derived_metrics = [FAITHFULNESS_STRICT_METRIC]
+    run_assertions_dict = (
+        payload.run_assertions.model_dump(exclude_none=True)
+        if payload.run_assertions is not None and payload.run_assertions.has_any_rule()
+        else None
+    )
     deterministic_metrics: list[str] = (
         [METRIC_ASSERTION_PASS]
         if (
             payload.execution_mode == "query"
-            and any((item.item_metadata or {}).get("assertions") for item in selected)
+            and (
+                bool(run_assertions_dict)
+                or any((item.item_metadata or {}).get("assertions") for item in selected)
+            )
         )
         else []
     )
+    if (
+        payload.execution_mode == "query"
+        and not metrics
+        and not judge_metrics
+        and not deterministic_metrics
+    ):
+        raise RagEvaluationInvalidError(
+            "query 模式至少需要启用检索指标、Judge 指标或规则断言之一（纯确定性模式请配置 run_assertions 或单题断言）"
+        )
 
     config_snapshot = {
         "dataset_id": str(dataset.id),
@@ -447,6 +477,8 @@ async def create_run(
         "judge_config": judge_config,
         "use_judge_cache": payload.use_judge_cache,
         "max_items": settings.RAG_EVAL_MAX_ITEMS,
+        **({"run_assertions": run_assertions_dict} if run_assertions_dict is not None else {}),
+        **({"gate_policy": gate_policy} if gate_policy is not None else {}),
         **({"target_snapshot": target_snapshot} if target_snapshot is not None else {}),
     }
 
@@ -2199,6 +2231,113 @@ async def compare_runs(
     )
 
 
+async def create_gate_run(
+    session: AsyncSession,
+    *,
+    user: User,
+    payload: RagGateCreateRequest,
+) -> tuple[RagEvaluationRun, Task, uuid.UUID | None]:
+    """创建 CI/CD 回归门禁 Run（自动解析基线并持久化 gate_policy 快照）。"""
+    dataset, _version = await _dataset_bundle(
+        session, version_id=payload.dataset_version_id, user=user
+    )
+
+    baseline_id = payload.gate_policy.baseline_run_id
+    if baseline_id is not None:
+        baseline = await get_run(session, user=user, run_id=baseline_id)
+        if baseline.dataset_id != dataset.id:
+            raise RagEvaluationInvalidError(
+                "指定的基线 Run 与当前评测数据集不一致",
+                details={
+                    "baseline_run_id": str(baseline_id),
+                    "baseline_dataset_id": str(baseline.dataset_id),
+                    "dataset_id": str(dataset.id),
+                },
+            )
+    else:
+        latest_baseline = await repo.find_latest_completed_baseline(
+            session,
+            user_id=user.id,
+            dataset_id=dataset.id,
+            adapter=payload.adapter,
+            target_id=payload.target_id,
+        )
+        baseline_id = latest_baseline.id if latest_baseline is not None else None
+
+    policy_snapshot = payload.gate_policy.model_dump(mode="json")
+    policy_snapshot["baseline_run_id"] = str(baseline_id) if baseline_id is not None else None
+
+    run, task = await create_run(
+        session,
+        user=user,
+        payload=payload,
+        gate_policy=policy_snapshot,
+    )
+    return run, task, baseline_id
+
+
+async def get_gate_report(
+    session: AsyncSession,
+    *,
+    user: User,
+    run_id: uuid.UUID,
+    baseline_run_id: uuid.UUID | None = None,
+    base_ui_url: str | None = None,
+) -> dict[str, Any]:
+    """计算并返回指定 Run 的 CI/CD 回归门禁报告与 PR 评论 Markdown。"""
+    run = await get_run(session, user=user, run_id=run_id)
+    snapshot = dict(run.config_snapshot or {})
+    stored_policy = snapshot.get("gate_policy")
+    if isinstance(stored_policy, dict):
+        policy = dict(stored_policy)
+    else:
+        policy = {
+            "absolute_floors": dict(snapshot.get("thresholds") or {}),
+            "max_relative_drop": {},
+            "max_regressed_cases": None,
+            "max_invalid_rate": 0.05,
+            "fail_on_partial": True,
+        }
+
+    effective_baseline_id = baseline_run_id
+    if effective_baseline_id is None and policy.get("baseline_run_id"):
+        try:
+            effective_baseline_id = uuid.UUID(str(policy["baseline_run_id"]))
+        except ValueError:
+            effective_baseline_id = None
+
+    baseline_run: RagEvaluationRun | None = None
+    compare_data: dict[str, Any] | None = None
+    if effective_baseline_id is not None and effective_baseline_id != run.id:
+        try:
+            baseline_run = await get_run(session, user=user, run_id=effective_baseline_id)
+        except RagEvaluationNotFoundError:
+            baseline_run = None
+
+        if baseline_run is not None and run.status not in (RUN_PENDING, RUN_RUNNING):
+            compare_data = await compare_runs(
+                session,
+                user=user,
+                baseline_run_id=baseline_run.id,
+                candidate_run_id=run.id,
+            )
+
+    return evaluate_gate(
+        run_id=str(run.id),
+        dataset_name=run.dataset_name,
+        run_status=run.status,
+        run_aggregate=run.aggregate,
+        total_items=int(run.total_items or 0),
+        invalid_items=int(run.invalid_items or 0),
+        failed_items=int(run.failed_items or 0),
+        gate_policy=policy,
+        baseline_run_id=str(baseline_run.id) if baseline_run is not None else None,
+        baseline_aggregate=baseline_run.aggregate if baseline_run is not None else None,
+        compare_data=compare_data,
+        base_ui_url=base_ui_url,
+    )
+
+
 __all__ = [
     "RETRIEVAL_METRIC_VERSION",
     "RUN_CANCELLED",
@@ -2215,11 +2354,13 @@ __all__ = [
     "build_aggregate",
     "cancel_run",
     "compare_runs",
+    "create_gate_run",
     "create_run",
     "evidence_match_mode_of",
     "expected_metrics",
     "finalize_run",
     "get_calibration",
+    "get_gate_report",
     "get_remediation_plan",
     "get_run",
     "get_trends",
@@ -2235,6 +2376,7 @@ __all__ = [
     "recover_stale_runs",
     "rerun_badcases",
     "retry_run",
+    "run_assertions_of",
     "select_badcase_item_ids",
     "select_items",
     "summary",

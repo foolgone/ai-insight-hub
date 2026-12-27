@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -110,18 +111,174 @@ def looks_like_abstention(answer: str | None) -> bool:
     return any(marker in text for marker in _ABSTENTION_MARKERS)
 
 
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
+
+
+def _extract_json_value(text: str) -> tuple[bool, Any, str | None]:
+    """解析文本中的 JSON（支持裸 JSON 或 Markdown ```json``` 代码块）。"""
+    candidate = text.strip()
+    if not candidate:
+        return False, None, "回答为空，无法解析为 JSON"
+    try:
+        return True, json.loads(candidate), None
+    except json.JSONDecodeError:
+        match = _JSON_FENCE_RE.search(candidate)
+        if match:
+            try:
+                return True, json.loads(match.group(1).strip()), None
+            except json.JSONDecodeError as exc:
+                return False, None, f"代码块 JSON 解析失败: {exc.msg}"
+        return False, None, "回答不是合法 JSON"
+
+
+def _matches_json_type(value: Any, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "null":
+        return value is None
+    return True
+
+
+def _validate_json_schema(value: Any, schema: Mapping[str, Any]) -> str | None:
+    """轻量零依赖 JSON Schema 校验（type / required / properties.type / minItems / maxItems）。"""
+    expected_type = schema.get("type")
+    if isinstance(expected_type, str) and not _matches_json_type(value, expected_type):
+        return f"JSON 根类型不符: 期望 {expected_type}"
+    if isinstance(expected_type, list) and not any(
+        isinstance(t, str) and _matches_json_type(value, t) for t in expected_type
+    ):
+        return f"JSON 根类型不符: 期望 {expected_type}"
+
+    if isinstance(value, dict):
+        required = schema.get("required") or []
+        missing = [str(key) for key in required if str(key) not in value]
+        if missing:
+            return f"JSON 缺少必填字段: {', '.join(missing)}"
+        properties = schema.get("properties")
+        if isinstance(properties, Mapping):
+            for prop_key, prop_schema in properties.items():
+                if prop_key not in value or not isinstance(prop_schema, Mapping):
+                    continue
+                prop_type = prop_schema.get("type")
+                if isinstance(prop_type, str) and not _matches_json_type(
+                    value[prop_key], prop_type
+                ):
+                    return f"JSON 字段 {prop_key} 类型不符: 期望 {prop_type}"
+    elif isinstance(value, list):
+        min_items = schema.get("minItems")
+        max_items = schema.get("maxItems")
+        if isinstance(min_items, int) and len(value) < min_items:
+            return f"JSON 数组元素不足: {len(value)} < {min_items}"
+        if isinstance(max_items, int) and len(value) > max_items:
+            return f"JSON 数组元素过多: {len(value)} > {max_items}"
+    return None
+
+
+def merge_assertions(
+    item_assertions: Mapping[str, Any] | None,
+    run_assertions: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """合并单题断言与 Run 级全局断言（列表去重并集、数值边界取更严格者）。"""
+    item_cfg = dict(item_assertions or {})
+    run_cfg = dict(run_assertions or {})
+    merged: dict[str, Any] = {}
+
+    for list_key in ("must_contain_all", "must_contain_any", "must_not_contain", "regex_match"):
+        combined: list[str] = []
+        for source in [*(run_cfg.get(list_key) or []), *(item_cfg.get(list_key) or [])]:
+            entry = str(source).strip()
+            if entry and entry not in combined:
+                combined.append(entry)
+        if combined:
+            merged[list_key] = combined
+
+    for min_bound_key in ("max_latency_ms", "max_chars"):
+        vals = [
+            int(v)
+            for v in (run_cfg.get(min_bound_key), item_cfg.get(min_bound_key))
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) > 0
+        ]
+        if vals:
+            merged[min_bound_key] = min(vals)
+
+    min_chars_vals = [
+        int(v)
+        for v in (run_cfg.get("min_chars"), item_cfg.get("min_chars"))
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) >= 0
+    ]
+    if min_chars_vals:
+        merged["min_chars"] = max(min_chars_vals)
+
+    if isinstance(item_cfg.get("json_schema"), Mapping) and item_cfg["json_schema"]:
+        merged["json_schema"] = dict(item_cfg["json_schema"])
+    elif isinstance(run_cfg.get("json_schema"), Mapping) and run_cfg["json_schema"]:
+        merged["json_schema"] = dict(run_cfg["json_schema"])
+
+    return merged
+
+
 def evaluate_assertions(
     answer: str | None,
     assertions: Mapping[str, Any] | None,
+    *,
+    latency_ms: int | None = None,
 ) -> AssertionResult:
-    """零方差规则断言引擎（必含/任一包含/禁含/正则）。"""
+    """零方差规则断言引擎（关键词 / 正则 / 耗时 SLA / 字数上下界 / JSON Schema）。"""
     cfg = dict(assertions or {})
     must_all = [str(x).strip() for x in (cfg.get("must_contain_all") or []) if str(x).strip()]
     must_any = [str(x).strip() for x in (cfg.get("must_contain_any") or []) if str(x).strip()]
     must_not = [str(x).strip() for x in (cfg.get("must_not_contain") or []) if str(x).strip()]
     regex_list = [str(x).strip() for x in (cfg.get("regex_match") or []) if str(x).strip()]
 
-    total_rules = len(must_all) + (1 if must_any else 0) + len(must_not) + len(regex_list)
+    raw_max_latency = cfg.get("max_latency_ms")
+    max_latency_ms = (
+        int(raw_max_latency)
+        if isinstance(raw_max_latency, (int, float))
+        and not isinstance(raw_max_latency, bool)
+        and int(raw_max_latency) > 0
+        else None
+    )
+    raw_min_chars = cfg.get("min_chars")
+    min_chars = (
+        int(raw_min_chars)
+        if isinstance(raw_min_chars, (int, float))
+        and not isinstance(raw_min_chars, bool)
+        and int(raw_min_chars) >= 0
+        else None
+    )
+    raw_max_chars = cfg.get("max_chars")
+    max_chars = (
+        int(raw_max_chars)
+        if isinstance(raw_max_chars, (int, float))
+        and not isinstance(raw_max_chars, bool)
+        and int(raw_max_chars) > 0
+        else None
+    )
+    raw_json_schema = cfg.get("json_schema")
+    json_schema = (
+        dict(raw_json_schema) if isinstance(raw_json_schema, Mapping) and raw_json_schema else None
+    )
+
+    total_rules = (
+        len(must_all)
+        + (1 if must_any else 0)
+        + len(must_not)
+        + len(regex_list)
+        + (1 if max_latency_ms is not None else 0)
+        + (1 if min_chars is not None else 0)
+        + (1 if max_chars is not None else 0)
+        + (1 if json_schema is not None else 0)
+    )
     if total_rules == 0:
         return AssertionResult(
             status="skipped",
@@ -169,6 +326,73 @@ def evaluate_assertions(
             failed_rules.append(
                 {"rule": "regex_match", "expected": pattern, "reason": f"未匹配正则: {pattern}"}
             )
+
+    if max_latency_ms is not None:
+        if latency_ms is not None and latency_ms <= max_latency_ms:
+            passed_rules += 1
+        elif latency_ms is None:
+            failed_rules.append(
+                {
+                    "rule": "max_latency_ms",
+                    "expected": f"<= {max_latency_ms}ms",
+                    "reason": "缺少耗时数据，无法验证响应延迟 SLA",
+                }
+            )
+        else:
+            failed_rules.append(
+                {
+                    "rule": "max_latency_ms",
+                    "expected": f"<= {max_latency_ms}ms",
+                    "reason": f"响应耗时超限: {latency_ms}ms > {max_latency_ms}ms",
+                }
+            )
+
+    if min_chars is not None:
+        if len(text) >= min_chars:
+            passed_rules += 1
+        else:
+            failed_rules.append(
+                {
+                    "rule": "min_chars",
+                    "expected": f">= {min_chars}",
+                    "reason": f"回答过短: {len(text)} < {min_chars} 字符",
+                }
+            )
+
+    if max_chars is not None:
+        if len(text) <= max_chars:
+            passed_rules += 1
+        else:
+            failed_rules.append(
+                {
+                    "rule": "max_chars",
+                    "expected": f"<= {max_chars}",
+                    "reason": f"回答过长: {len(text)} > {max_chars} 字符",
+                }
+            )
+
+    if json_schema is not None:
+        ok_json, parsed, parse_err = _extract_json_value(text)
+        if not ok_json:
+            failed_rules.append(
+                {
+                    "rule": "json_schema",
+                    "expected": "valid JSON",
+                    "reason": parse_err or "回答不是合法 JSON",
+                }
+            )
+        else:
+            schema_err = _validate_json_schema(parsed, json_schema)
+            if schema_err is None:
+                passed_rules += 1
+            else:
+                failed_rules.append(
+                    {
+                        "rule": "json_schema",
+                        "expected": str(json_schema.get("type") or "schema"),
+                        "reason": schema_err,
+                    }
+                )
 
     score = 1.0 if not failed_rules else 0.0
     return AssertionResult(
@@ -955,6 +1179,7 @@ __all__ = [
     "classify_graybox_root_cause",
     "evaluate_assertions",
     "looks_like_abstention",
+    "merge_assertions",
     "render_remediation_csv",
     "render_remediation_markdown",
 ]

@@ -1,6 +1,7 @@
 """RAG 批量评测 Schemas（Phase 3C）。"""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -91,6 +92,75 @@ def _normalize_retrieval_metrics(
     return chosen
 
 
+class RagAssertionRules(BaseSchema):
+    """零方差规则断言配置（可用于单题或 Run 级全局护栏）。"""
+
+    must_contain_all: list[str] = Field(default_factory=list, max_length=30)
+    must_contain_any: list[str] = Field(default_factory=list, max_length=30)
+    must_not_contain: list[str] = Field(default_factory=list, max_length=30)
+    regex_match: list[str] = Field(default_factory=list, max_length=20)
+    max_latency_ms: int | None = Field(default=None, ge=1, le=300000)
+    min_chars: int | None = Field(default=None, ge=0, le=50000)
+    max_chars: int | None = Field(default=None, ge=1, le=50000)
+    json_schema: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _validate_rules(self) -> RagAssertionRules:
+        for attr in ("must_contain_all", "must_contain_any", "must_not_contain", "regex_match"):
+            cleaned = [str(item).strip() for item in getattr(self, attr) if str(item).strip()]
+            setattr(self, attr, cleaned)
+        for pattern in self.regex_match:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"无效正则表达式 {pattern!r}: {exc}") from exc
+        if (
+            self.min_chars is not None
+            and self.max_chars is not None
+            and self.min_chars > self.max_chars
+        ):
+            raise ValueError("min_chars 不能大于 max_chars")
+        return self
+
+    def has_any_rule(self) -> bool:
+        return bool(
+            self.must_contain_all
+            or self.must_contain_any
+            or self.must_not_contain
+            or self.regex_match
+            or self.max_latency_ms is not None
+            or self.min_chars is not None
+            or self.max_chars is not None
+            or bool(self.json_schema)
+        )
+
+
+class RagGatePolicy(BaseSchema):
+    """CI/CD 回归门禁策略（绝对底线 + 相对基线容差带 + 退化题上限 + 健康度）。"""
+
+    baseline_run_id: uuid.UUID | None = None
+    absolute_floors: dict[str, float] = Field(default_factory=dict)
+    max_relative_drop: dict[str, float] = Field(default_factory=dict)
+    max_regressed_cases: int | None = Field(default=None, ge=0, le=MAX_ITEMS)
+    max_invalid_rate: float | None = Field(default=0.05, ge=0.0, le=1.0)
+    fail_on_partial: bool = True
+
+    @model_validator(mode="after")
+    def _validate_policy_maps(self) -> RagGatePolicy:
+        for field_name in ("absolute_floors", "max_relative_drop"):
+            raw_map = getattr(self, field_name)
+            cleaned: dict[str, float] = {}
+            for key, value in raw_map.items():
+                if key not in ALL_METRICS:
+                    raise ValueError(f"未知门禁指标: {key}")
+                score = float(value)
+                if not 0.0 <= score <= 1.0:
+                    raise ValueError(f"门禁参数需在 0.0–1.0 之间: {field_name}.{key}={score}")
+                cleaned[key] = round(score, 4)
+            setattr(self, field_name, cleaned)
+        return self
+
+
 class RagEvaluationCreate(BaseSchema):
     dataset_version_id: uuid.UUID
     execution_mode: ExecutionMode
@@ -115,6 +185,7 @@ class RagEvaluationCreate(BaseSchema):
     judge_metrics: list[str] | None = None
     judge_prompt_version: str | None = Field(default=None, max_length=20)
     use_judge_cache: bool = True
+    run_assertions: RagAssertionRules | None = None
     thresholds: dict[str, float] | None = None
     item_ids: list[uuid.UUID] | None = None
 
@@ -161,7 +232,10 @@ class RagEvaluationCreate(BaseSchema):
                 self.metrics, precision_mode=self.precision_mode
             )
 
-        chosen_judge = list(self.judge_metrics or JUDGE_METRICS)
+        if self.judge_metrics is None:
+            chosen_judge = list(JUDGE_METRICS)
+        else:
+            chosen_judge = list(self.judge_metrics)
         unknown_judge = [item for item in chosen_judge if item not in JUDGE_METRICS]
         if unknown_judge:
             raise ValueError(f"未知 Judge 指标: {unknown_judge}")
@@ -169,10 +243,54 @@ class RagEvaluationCreate(BaseSchema):
         return self
 
 
+class RagGateCreateRequest(RagEvaluationCreate):
+    """CI/CD 回归门禁触发请求（202 异步入队）。"""
+
+    gate_policy: RagGatePolicy = Field(default_factory=RagGatePolicy)
+
+
 class RagEvaluationCreated(BaseSchema):
     run_id: uuid.UUID
     task_id: uuid.UUID
     status: str
+
+
+class RagGateCreatedResponse(RagEvaluationCreated):
+    baseline_run_id: uuid.UUID | None = None
+
+
+class RagGateMetricItem(BaseSchema):
+    metric: str
+    baseline: float | None = None
+    candidate: float | None = None
+    delta: float | None = None
+    floor: float | None = None
+    max_drop: float | None = None
+    passed: bool
+
+
+class RagGateRegressedCase(BaseSchema):
+    dataset_item_id: str
+    item_key: str = ""
+    query: str = ""
+    metric: str | None = None
+    baseline_score: float | None = None
+    candidate_score: float | None = None
+    detail_url: str = ""
+
+
+class RagGateReportResponse(BaseSchema):
+    run_id: str
+    baseline_run_id: str | None = None
+    dataset_name: str
+    status: str
+    verdict: Literal["pass", "fail", "pending"]
+    exit_code: int
+    reasons: list[str] = Field(default_factory=list)
+    metrics: list[RagGateMetricItem] = Field(default_factory=list)
+    regressed_cases: list[RagGateRegressedCase] = Field(default_factory=list)
+    cache_stats: dict[str, Any] = Field(default_factory=dict)
+    markdown_summary: str
 
 
 class RagEvaluationResultRead(BaseSchema):
