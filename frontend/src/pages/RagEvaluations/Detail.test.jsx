@@ -321,4 +321,28 @@ describe('RagEvaluationDetail', () => {
     expect(dialog).toBeInTheDocument()
     expect(dialog).toHaveTextContent('首位命中排名倒数')
   })
+
+  it('展示 Judge 缓存命中徽章与显式关闭缓存提示', async () => {
+    getRagEvaluation.mockResolvedValue({
+      ...RUN,
+      aggregate: {
+        ...RUN.aggregate,
+        judge_cache: { enabled: true, hits: 3, misses: 2, hit_rate: 0.6 },
+      },
+    })
+    const { unmount } = renderPage()
+    expect(await screen.findByText('缓存命中 3/5')).toBeInTheDocument()
+    unmount()
+
+    getRagEvaluation.mockResolvedValue({
+      ...RUN,
+      config_snapshot: { ...(RUN.config_snapshot || {}), use_judge_cache: false },
+      aggregate: {
+        ...RUN.aggregate,
+        judge_cache: { enabled: false, hits: 0, misses: 5, hit_rate: 0 },
+      },
+    })
+    renderPage()
+    expect(await screen.findByText('已关闭 Judge 缓存')).toBeInTheDocument()
+  })
 })

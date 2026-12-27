@@ -105,8 +105,10 @@ async def test_graybox_http_target_e2e_evidence_match_and_root_cause_matrix(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
-        del session, item, agent_factory, prompt_version, schema_version
+        del session, item, agent_factory, prompt_version, schema_version, use_cache, _kwargs
         assert trace.context_source == "external_http"
         ans = (trace.answer or "").strip()
         rows = []

@@ -493,6 +493,16 @@ export default function RagEvaluationDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold text-gray-900 lg:text-3xl">评测 Run 详情</h1>
               <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+              {run.aggregate?.judge_cache?.hits > 0 ? (
+                <Badge variant="info" size="sm">
+                  缓存命中 {run.aggregate.judge_cache.hits}/
+                  {run.aggregate.judge_cache.hits + (run.aggregate.judge_cache.misses || 0)}
+                </Badge>
+              ) : run.config_snapshot?.use_judge_cache === false ? (
+                <Badge variant="default" size="sm">
+                  已关闭 Judge 缓存
+                </Badge>
+              ) : null}
             </div>
             <p className="mt-1 text-xs text-gray-500">
               {run.dataset_name} · {run.execution_mode} · {run.adapter} · 版本{' '}

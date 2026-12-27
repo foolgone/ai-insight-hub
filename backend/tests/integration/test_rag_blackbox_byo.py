@@ -44,8 +44,10 @@ async def test_blackbox_byo_remediation_and_compare_flow(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
-        del session, agent_factory, prompt_version, schema_version
+        del session, agent_factory, prompt_version, schema_version, use_cache, _kwargs
         answer = (trace.answer or "").strip()
         rows = []
         for metric in metrics or []:

@@ -179,9 +179,13 @@ describe('RagEvaluationsPage', () => {
     expect(screen.getByRole('combobox', { name: '目标知识库数据源' })).toBeInTheDocument()
     expect(await screen.findByText(/前置体检（test 切片）/)).toBeInTheDocument()
 
-    // 展开高级设置，验证检索/生成调参控件可用
+    // 展开高级设置，验证检索/生成调参控件与 Judge 缓存开关可用
     await user.click(screen.getByRole('button', { name: /生成与高级评测设置/ }))
     expect(screen.getByRole('combobox', { name: '回答生成模式' })).toBeInTheDocument()
+    const cacheSwitch = screen.getByRole('switch', { name: '复用 Judge 评测缓存' })
+    expect(cacheSwitch).toBeChecked()
+    await user.click(cacheSwitch)
+    expect(cacheSwitch).not.toBeChecked()
 
     const topKInput = screen.getByLabelText(/top_k/)
     await user.clear(topKInput)
@@ -195,6 +199,7 @@ describe('RagEvaluationsPage', () => {
           adapter: 'knowledge_base',
           top_k: 3,
           include_retrieval_metrics: true,
+          use_judge_cache: false,
           retrieval_mode: 'hybrid',
           hybrid_alpha: 0.6,
         })

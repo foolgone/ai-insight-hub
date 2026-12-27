@@ -9,8 +9,10 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.rag_judge_agent import RagJudgeAgent, resolve_prompt_version
+from app.core.config import settings
 from app.core.exceptions import LLMCredentialInvalidError, LLMCredentialNotConfiguredError
 from app.models import QaDatasetItem, RagTrace
+from app.ports.cache import EvalCachePort
 from app.schemas.agents.rag_judge import (
     FAITHFULNESS_STRICT_METRIC,
     JUDGE_SCHEMA_V3,
@@ -20,6 +22,13 @@ from app.schemas.agents.rag_judge import (
     metric_version_for_prompt,
 )
 from app.services.credential_service import credential_service
+from app.services.rag_judge.cache import (
+    build_judge_cache_key,
+    default_eval_cache,
+    deserialize_cached_outcomes,
+    resolve_judge_model_identity,
+    serialize_cached_outcomes,
+)
 from app.services.rag_judge.faithfulness_v2 import _faithfulness_score
 from app.services.rag_judge.faithfulness_v3 import (
     _faithfulness_score_v3,
@@ -51,6 +60,8 @@ async def judge_trace(
     agent_factory: AgentFactory | None = None,
     prompt_version: str | None = None,
     schema_version: str | None = None,
+    use_cache: bool = False,
+    cache: EvalCachePort | None = None,
 ) -> list[JudgeOutcome]:
     """对一条 Trace 执行指定指标；返回按 ``RAG_JUDGE_METRICS`` 顺序排列的结果。"""
     requested = list(metrics or RAG_JUDGE_METRICS)
@@ -69,6 +80,10 @@ async def judge_trace(
             credentials=credential_service,
         )
     )
+    effective_cache: EvalCachePort | None = None
+    if use_cache and settings.RAG_JUDGE_CACHE_ENABLED:
+        effective_cache = cache or default_eval_cache()
+    cache_ttl = max(0, int(settings.RAG_JUDGE_CACHE_TTL_SECONDS))
 
     outcomes: list[JudgeOutcome] = []
     for metric in RAG_JUDGE_METRICS:
@@ -91,10 +106,44 @@ async def judge_trace(
         agent_schema_version = getattr(agent, "schema_version", resolved_schema_version)
         run_v3 = agent_schema_version == JUDGE_SCHEMA_V3
         judge_config = _judge_config(agent, model=None)
+        payload = _payload(metric, trace=trace, contexts=contexts, gold_answer=gold_answer)
+
+        cache_key: str | None = None
+        if effective_cache is not None:
+            resolved_model, resolved_base_url = await resolve_judge_model_identity(
+                session,
+                user_id=trace.user_id,
+                agent=agent,
+            )
+            cache_key = build_judge_cache_key(
+                user_id=trace.user_id,
+                metric=metric,
+                prompt_version=getattr(agent, "prompt_version", resolved_prompt_version),
+                prompt_sha256=getattr(agent, "prompt_sha256", ""),
+                schema_version=agent_schema_version,
+                quote_validator_sha256=getattr(agent, "quote_validator_sha256", None),
+                model=resolved_model,
+                base_url=resolved_base_url,
+                temperature=float(getattr(agent.config, "temperature", 0.0)),
+                max_tokens=int(getattr(agent.config, "max_tokens", 0)),
+                payload=payload,
+            )
+            cached_raw = await effective_cache.get(cache_key)
+            restored = deserialize_cached_outcomes(cached_raw)
+            if restored:
+                outcomes.extend(restored)
+                logger.debug(
+                    "rag judge cache hit trace={} metric={} model={}",
+                    trace.id,
+                    metric,
+                    resolved_model,
+                )
+                continue
+
         started = time.perf_counter()
         try:
             result = await agent.judge(
-                _payload(metric, trace=trace, contexts=contexts, gold_answer=gold_answer),
+                payload,
                 session=session,
                 scope=f"rag_judge:{trace.id}:{metric}",
                 user_id=trace.user_id,
@@ -198,35 +247,43 @@ async def judge_trace(
         if metric == "faithfulness":
             if run_v3:
                 coverage, strict = _faithfulness_score_v3(data, contexts=contexts)
-                outcomes.append(
-                    _v3_outcome(
-                        metric_name=metric,
-                        metric_version=agent.metric_version,
-                        result=coverage,
-                        judge_config=config,
-                        raw_output=raw_output,
-                        raw_truncated=raw_truncated,
-                        latency_ms=latency_ms,
-                        usage={
-                            **_usage_details(result),
-                            **_agent_contract_details(agent),
-                        },
-                    )
+                coverage_outcome = _v3_outcome(
+                    metric_name=metric,
+                    metric_version=agent.metric_version,
+                    result=coverage,
+                    judge_config=config,
+                    raw_output=raw_output,
+                    raw_truncated=raw_truncated,
+                    latency_ms=latency_ms,
+                    usage={
+                        **_usage_details(result),
+                        **_agent_contract_details(agent),
+                    },
                 )
-                outcomes.append(
-                    _v3_outcome(
-                        metric_name=FAITHFULNESS_STRICT_METRIC,
-                        metric_version=metric_version_for_prompt(
-                            FAITHFULNESS_STRICT_METRIC, resolved_prompt_version
-                        ),
-                        result=strict,
-                        judge_config=config,
-                        raw_output=None,
-                        raw_truncated=False,
-                        latency_ms=0,
-                        usage=_agent_contract_details(agent),
-                    )
+                strict_outcome = _v3_outcome(
+                    metric_name=FAITHFULNESS_STRICT_METRIC,
+                    metric_version=metric_version_for_prompt(
+                        FAITHFULNESS_STRICT_METRIC, resolved_prompt_version
+                    ),
+                    result=strict,
+                    judge_config=config,
+                    raw_output=None,
+                    raw_truncated=False,
+                    latency_ms=0,
+                    usage=_agent_contract_details(agent),
                 )
+                outcomes.append(coverage_outcome)
+                outcomes.append(strict_outcome)
+                if (
+                    effective_cache is not None
+                    and cache_key is not None
+                    and coverage_outcome.status == "evaluated"
+                ):
+                    await effective_cache.set(
+                        cache_key,
+                        serialize_cached_outcomes([coverage_outcome, strict_outcome]),
+                        ttl_seconds=cache_ttl,
+                    )
                 continue
 
             score, details, skipped_reason = _faithfulness_score(
@@ -249,19 +306,24 @@ async def judge_trace(
                     )
                 )
                 continue
-            outcomes.append(
-                JudgeOutcome(
-                    metric_name=metric,
-                    metric_version=agent.metric_version,
-                    status="evaluated",
-                    score=score,
-                    details={**details, **_usage_details(result)},
-                    judge_config=config,
-                    raw_output=raw_output,
-                    raw_truncated=raw_truncated,
-                    latency_ms=latency_ms,
-                )
+            faith_outcome = JudgeOutcome(
+                metric_name=metric,
+                metric_version=agent.metric_version,
+                status="evaluated",
+                score=score,
+                details={**details, **_usage_details(result)},
+                judge_config=config,
+                raw_output=raw_output,
+                raw_truncated=raw_truncated,
+                latency_ms=latency_ms,
             )
+            outcomes.append(faith_outcome)
+            if effective_cache is not None and cache_key is not None:
+                await effective_cache.set(
+                    cache_key,
+                    serialize_cached_outcomes([faith_outcome]),
+                    ttl_seconds=cache_ttl,
+                )
             continue
 
         score_value = data.get("score")
@@ -295,25 +357,30 @@ async def judge_trace(
             )
             continue
 
-        outcomes.append(
-            JudgeOutcome(
-                metric_name=metric,
-                metric_version=agent.metric_version,
-                status="evaluated",
-                score=round(score, 6),
-                details={
-                    key: value
-                    for key, value in data.items()
-                    if key in ("reason", "missing_points", "wrong_facts")
-                }
-                | _usage_details(result)
-                | _agent_contract_details(agent),
-                judge_config=config,
-                raw_output=raw_output,
-                raw_truncated=raw_truncated,
-                latency_ms=latency_ms,
-            )
+        metric_outcome = JudgeOutcome(
+            metric_name=metric,
+            metric_version=agent.metric_version,
+            status="evaluated",
+            score=round(score, 6),
+            details={
+                key: value
+                for key, value in data.items()
+                if key in ("reason", "missing_points", "wrong_facts")
+            }
+            | _usage_details(result)
+            | _agent_contract_details(agent),
+            judge_config=config,
+            raw_output=raw_output,
+            raw_truncated=raw_truncated,
+            latency_ms=latency_ms,
         )
+        outcomes.append(metric_outcome)
+        if effective_cache is not None and cache_key is not None:
+            await effective_cache.set(
+                cache_key,
+                serialize_cached_outcomes([metric_outcome]),
+                ttl_seconds=cache_ttl,
+            )
 
     return outcomes
 

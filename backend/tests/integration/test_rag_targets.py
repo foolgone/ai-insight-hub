@@ -240,8 +240,10 @@ async def test_batch_eval_with_http_target_blackbox(
         agent_factory=None,
         prompt_version=None,
         schema_version=None,
+        use_cache=False,
+        **_kwargs,
     ):
-        del session, item, agent_factory, prompt_version, schema_version
+        del session, item, agent_factory, prompt_version, schema_version, use_cache, _kwargs
         rows = []
         for metric in metrics or []:
             if metric == "faithfulness" and trace.context_source == "none":
