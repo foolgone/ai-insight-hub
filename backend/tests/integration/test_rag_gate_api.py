@@ -56,7 +56,7 @@ async def test_ci_gate_pure_deterministic_end_to_end_with_api_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # 屏蔽真实 Celery 入队（测试内手动调用 execute_run）
-    monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", lambda _run_id: "fake-celery-id")
+    monkeypatch.setattr(enqueue, "enqueue_rag_evaluation", lambda run_id: f"fake-celery-{run_id}")
 
     _, version = await _seed_published_dataset(db_session, test_user)
 
