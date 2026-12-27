@@ -1,0 +1,178 @@
+name: Build & Push GHCR Images
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '发布镜像标签（如 v1.1.0；留空则使用 sha-<短哈希>）'
+        required: false
+        default: ''
+        type: string
+      push_latest:
+        description: '同时更新 latest 标签'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-backend:
+    name: 构建并推送后端镜像（GHCR）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 计算镜像元数据与标签
+        id: meta
+        shell: bash
+        run: |
+          OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          RAW_TAG="${{ inputs.release_tag }}"
+          if [ -z "${RAW_TAG}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              RAW_TAG="${GITHUB_REF_NAME}"
+            else
+              RAW_TAG="sha-${SHORT_SHA}"
+            fi
+          fi
+          IMAGE="ghcr.io/${OWNER}/ai-insight-hub-backend"
+          TAGS="${IMAGE}:${RAW_TAG},${IMAGE}:sha-${SHORT_SHA}"
+          if [ "${{ inputs.push_latest }}" != "false" ]; then
+            TAGS="${TAGS},${IMAGE}:latest"
+          fi
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "Backend image tags: ${TAGS}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            PIP_INDEX_URL=https://pypi.org/simple
+            TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+            HF_ENDPOINT=https://huggingface.co
+            EMBEDDING_PRELOAD=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: 校验后端镜像可导入且包含预加载模型
+        shell: bash
+        run: |
+          IMG="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+          docker pull "${IMG}"
+          docker run --rm \
+            -e ENVIRONMENT=development \
+            -e JWT_SECRET_KEY=ghcr-smoke-key \
+            -e CREDENTIAL_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            --entrypoint python "${IMG}" \
+            -c "import os, app.main; from app.core.config import settings; assert os.path.isdir('/app/.models'); print('BACKEND_IMAGE_OK', settings.APP_VERSION)"
+          docker inspect "${IMG}" --format 'ENTRYPOINT={{json .Config.Entrypoint}} CMD={{json .Config.Cmd}}'
+
+  build-nginx-cloud:
+    name: 构建并推送云端 Nginx/前端镜像（GHCR）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 计算镜像元数据与标签
+        id: meta
+        shell: bash
+        run: |
+          OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          RAW_TAG="${{ inputs.release_tag }}"
+          if [ -z "${RAW_TAG}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              RAW_TAG="${GITHUB_REF_NAME}"
+            else
+              RAW_TAG="sha-${SHORT_SHA}"
+            fi
+          fi
+          APP_VER="${RAW_TAG#v}"
+          IMAGE="ghcr.io/${OWNER}/ai-insight-hub-nginx-cloud"
+          TAGS="${IMAGE}:${RAW_TAG},${IMAGE}:sha-${SHORT_SHA}"
+          if [ "${{ inputs.push_latest }}" != "false" ]; then
+            TAGS="${TAGS},${IMAGE}:latest"
+          fi
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "Nginx image tags: ${TAGS}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push cloud nginx image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            VITE_API_URL=
+            VITE_APP_VERSION=${{ steps.meta.outputs.app_version }}
+            NPM_REGISTRY=https://registry.npmjs.org
+            NGINX_CONF=nginx/nginx.cloud.conf
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=nginx-cloud
+          cache-to: type=gha,mode=max,scope=nginx-cloud
+
+      - name: 校验云端 Nginx 镜像含 8443 TLS、index.html 禁缓存与前端产物
+        shell: bash
+        run: |
+          IMG="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+          docker pull "${IMG}"
+          docker run --rm --entrypoint sh "${IMG}" -c '
+            set -e
+            grep -q "listen 8443 ssl" /etc/nginx/nginx.conf
+            grep -q "location = /index.html" /etc/nginx/snippets/aiinsight-locations.conf
+            grep -q "no-cache, no-store, must-revalidate" /etc/nginx/snippets/aiinsight-locations.conf
+            grep -q "boot-splash" /usr/share/nginx/html/index.html
+            grep -qE "/assets/index-[^\"]+\.js" /usr/share/nginx/html/index.html
+            echo "NGINX_CLOUD_IMAGE_OK"
+          '
+          docker inspect "${IMG}" --format 'ENTRYPOINT={{json .Config.Entrypoint}} CMD={{json .Config.Cmd}}'
