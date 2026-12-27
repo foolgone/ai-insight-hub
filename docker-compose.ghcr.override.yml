@@ -1,16 +1,17 @@
 # GHCR 不可变镜像发布覆写文件（Phase 6 Step 1A）
 # 用法（在云端 /opt/ai-insight-hub 下，不修改已有 docker-compose.prod.yml / .env / certs）：
 #   RELEASE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.override.yml pull
-#   RELEASE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.override.yml up -d --no-build --force-recreate api worker beat nginx
+#   国内云主机可按需指定镜像加速源（如 GHCR_REGISTRY=ghcr.nju.edu.cn）：
+#   GHCR_REGISTRY=ghcr.nju.edu.cn ./scripts/deploy_cloud_release.sh v1.1.0
 #
 # 说明：仅覆写镜像地址，完全保留云端 docker-compose.prod.yml 中的 command（含 api --workers 1）、
 # entrypoint（worker/beat=celery）、env_file、volumes 与证书只读挂载。
 services:
   api:
-    image: ghcr.io/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
+    image: ${GHCR_REGISTRY:-ghcr.io}/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
   worker:
-    image: ghcr.io/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
+    image: ${GHCR_REGISTRY:-ghcr.io}/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
   beat:
-    image: ghcr.io/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
+    image: ${GHCR_REGISTRY:-ghcr.io}/${GHCR_OWNER:-foolgone}/ai-insight-hub-backend:${RELEASE_TAG:?RELEASE_TAG is required}
   nginx:
-    image: ghcr.io/${GHCR_OWNER:-foolgone}/ai-insight-hub-nginx-cloud:${RELEASE_TAG:?RELEASE_TAG is required}
+    image: ${GHCR_REGISTRY:-ghcr.io}/${GHCR_OWNER:-foolgone}/ai-insight-hub-nginx-cloud:${RELEASE_TAG:?RELEASE_TAG is required}

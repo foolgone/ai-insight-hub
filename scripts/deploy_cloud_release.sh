@@ -16,6 +16,7 @@ BASE_COMPOSE="${BASE_COMPOSE:-docker-compose.prod.yml}"
 OVERRIDE_COMPOSE="${OVERRIDE_COMPOSE:-docker-compose.ghcr.override.yml}"
 STATE_FILE="${DEPLOY_DIR}/.last_release_tag"
 CURRENT_FILE="${DEPLOY_DIR}/.current_release_tag"
+GHCR_REGISTRY="${GHCR_REGISTRY:-ghcr.io}"
 GHCR_OWNER="${GHCR_OWNER:-foolgone}"
 PUBLIC_URL="${PUBLIC_URL:-https://bjwplus.dpdns.org:8443}"
 
@@ -63,11 +64,12 @@ if [ ! -f "${OVERRIDE_COMPOSE}" ]; then
 fi
 
 export RELEASE_TAG="${TARGET_TAG}"
+export GHCR_REGISTRY="${GHCR_REGISTRY}"
 export GHCR_OWNER="${GHCR_OWNER}"
 
 COMPOSE=(docker compose -f "${BASE_COMPOSE}" -f "${OVERRIDE_COMPOSE}")
 
-echo "==> 1/5 校验 Compose 配置（RELEASE_TAG=${RELEASE_TAG}, services=${SERVICES[*]}）"
+echo "==> 1/5 校验 Compose 配置（REGISTRY=${GHCR_REGISTRY}, RELEASE_TAG=${RELEASE_TAG}, services=${SERVICES[*]}）"
 "${COMPOSE[@]}" config --quiet
 
 echo "==> 2/5 拉取 GHCR 镜像"
@@ -93,7 +95,7 @@ has_service() {
 
 echo "==> 3/5 按顺序更新服务"
 if has_service api; then
-  "${COMPOSE[@]}" up -d --no-build --force-recreate api
+  "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate api
   echo "    等待 api healthy..."
   for i in $(seq 1 30); do
     status="$(docker inspect -f '{{.State.Health.Status}}' aiinsight-prod-api-1 2>/dev/null || echo starting)"
@@ -114,11 +116,11 @@ BACKEND_WORKERS=()
 has_service worker && BACKEND_WORKERS+=(worker)
 has_service beat && BACKEND_WORKERS+=(beat)
 if [ ${#BACKEND_WORKERS[@]} -gt 0 ]; then
-  "${COMPOSE[@]}" up -d --no-build --force-recreate "${BACKEND_WORKERS[@]}"
+  "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate "${BACKEND_WORKERS[@]}"
 fi
 
 if has_service nginx; then
-  "${COMPOSE[@]}" up -d --no-build --force-recreate nginx
+  "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate nginx
 elif has_service api; then
   # 安全守则：api 重建后必须重启 nginx，防止上游连接/解析残留
   "${COMPOSE[@]}" restart nginx
