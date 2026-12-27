@@ -13,7 +13,12 @@ from fastapi import APIRouter, Body, Depends, Query, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_llm_credential, require_roles
+from app.api.deps import (
+    pagination_params,
+    require_llm_credential,
+    require_roles,
+    require_scopes,
+)
 from app.application.blackbox_rules import (
     render_remediation_csv,
     render_remediation_markdown,
@@ -179,7 +184,7 @@ def _result_read(row) -> RagEvaluationResultRead:  # noqa: ANN001 - ORM 行
 )
 async def create_evaluation(
     payload: RagEvaluationCreate,
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     # P1-7：query 模式会调用 LLM Judge，需执行 BYOK 凭据守门；retrieve 模式不调用 LLM
@@ -205,7 +210,7 @@ async def list_evaluations(
     execution_mode: str | None = Query(default=None, max_length=20),
     adapter: str | None = Query(default=None, max_length=50),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagEvaluationRunListItem]:
     runs, pagination = await service.list_runs(
@@ -237,7 +242,7 @@ async def evaluation_summary(
     dataset_id: uuid.UUID | None = Query(default=None),
     execution_mode: str | None = Query(default=None, max_length=20),
     adapter: str | None = Query(default=None, max_length=50),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationSummary:
     groups = await service.summary(
@@ -264,7 +269,7 @@ async def evaluation_trends(
     adapter: str | None = Query(default=None, max_length=50),
     include_subset_runs: bool = Query(default=False),
     limit: int = Query(default=20, ge=1, le=50),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationTrendsResponse:
     points = await service.get_trends(
@@ -293,7 +298,7 @@ async def evaluation_calibration(
     dataset_id: uuid.UUID | None = Query(default=None),
     metric_name: CalibrationMetricName | None = Query(default=None),
     days: int = Query(default=30, ge=1, le=365),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagCalibrationResponse:
     data = await service.get_calibration(
@@ -324,7 +329,7 @@ async def evaluation_calibration(
 )
 async def import_byo_traces(
     payload: RagByoImportRequest,
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagByoImportResponse:
     if payload.judge_metrics:
@@ -356,7 +361,7 @@ async def import_byo_traces(
 )
 async def run_rag_playground(
     payload: RagPlaygroundRequest,
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagPlaygroundResponse:
     needs_judge_llm = (
@@ -383,7 +388,7 @@ async def run_rag_playground(
 async def compare_evaluations(
     baseline_run_id: uuid.UUID = Query(...),
     candidate_run_id: uuid.UUID = Query(...),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagCompareResponse:
     data = await service.compare_runs(
@@ -403,7 +408,7 @@ async def compare_evaluations(
 )
 async def get_evaluation(
     run_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationRunRead:
     run = await service.get_run(session, user=user, run_id=run_id)
@@ -423,7 +428,7 @@ async def list_evaluation_results(
     result_status: str | None = Query(default=None, alias="status", max_length=20),
     dataset_item_id: uuid.UUID | None = Query(default=None),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagEvaluationResultRead]:
     rows, pagination = await service.list_results(
@@ -450,7 +455,7 @@ async def list_evaluation_failures(
     run_id: uuid.UUID,
     metric_name: str | None = Query(default=None, max_length=40),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagEvaluationResultRead]:
     rows, pagination = await service.list_results(
@@ -476,7 +481,7 @@ async def list_evaluation_failures(
 )
 async def retry_evaluation(
     run_id: uuid.UUID,
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     run, task = await service.retry_run(session, user=user, run_id=run_id)
@@ -495,7 +500,7 @@ async def retry_evaluation(
 async def rerun_evaluation_badcases(
     run_id: uuid.UUID,
     payload: RagBadcaseRerunRequest = Body(default_factory=RagBadcaseRerunRequest),
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     parent = await service.get_run(session, user=user, run_id=run_id)
@@ -520,7 +525,7 @@ async def rerun_evaluation_badcases(
 )
 async def cancel_evaluation(
     run_id: uuid.UUID,
-    user: User = Depends(require_roles(*WRITE_ROLES)),
+    user: User = Depends(require_scopes("rag:eval", roles=WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationRunRead:
     run = await service.cancel_run(session, user=user, run_id=run_id)
@@ -536,7 +541,7 @@ async def cancel_evaluation(
 )
 async def list_case_reviews(
     run_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagCaseReviewListResponse:
     reviews, review_summary = await service.list_case_reviews(session, user=user, run_id=run_id)
@@ -597,7 +602,7 @@ async def promote_case_to_gap(
 async def get_remediation_plan(
     run_id: uuid.UUID,
     export_format: Literal["json", "markdown", "csv"] = Query(default="json", alias="format"),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Any:
     plan = await service.get_remediation_plan(session, user=user, run_id=run_id)

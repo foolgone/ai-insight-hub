@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_roles
+from app.api.deps import pagination_params, require_roles, require_scopes
 from app.core.database import get_db
 from app.core.pagination import PaginationParams
 from app.models import User
@@ -40,7 +40,7 @@ async def get_observability_overview(
     agent_name: str | None = Query(None, max_length=64),
     latency_scope: LatencyScope = Query("agent"),
     user_id: uuid.UUID | None = Query(None),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("obs:read", roles=READ_ROLES)),
     db: AsyncSession = Depends(get_db),
 ) -> ObservabilityOverviewRead:
     return await service.get_overview(
@@ -70,7 +70,7 @@ async def list_observability_traces(
     end_at: datetime | None = Query(None),
     user_id: uuid.UUID | None = Query(None),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("obs:read", roles=READ_ROLES)),
     db: AsyncSession = Depends(get_db),
 ) -> Page[TraceListItem]:
     items, page_meta = await service.list_traces(
@@ -98,7 +98,7 @@ async def list_observability_traces(
 )
 async def get_observability_trace_detail(
     trace_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("obs:read", roles=READ_ROLES)),
     db: AsyncSession = Depends(get_db),
 ) -> TraceDetailRead:
     return await service.get_trace_detail(db, user=user, trace_id=trace_id)

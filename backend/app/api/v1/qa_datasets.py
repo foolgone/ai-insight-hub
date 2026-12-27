@@ -16,7 +16,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_roles
+from app.api.deps import pagination_params, require_roles, require_scopes
 from app.core.database import get_db
 from app.core.pagination import PaginationParams
 from app.models import QaDatasetItem, User
@@ -91,7 +91,7 @@ async def create_dataset(
 async def list_datasets(
     keyword: str | None = Query(default=None, max_length=100),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[QaDatasetRead]:
     rows, pagination = await qa_dataset_service.list_datasets(
@@ -111,7 +111,7 @@ async def list_datasets(
 )
 async def get_dataset(
     dataset_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> QaDatasetDetail:
     dataset, versions = await qa_dataset_service.get_dataset_detail(
@@ -177,7 +177,7 @@ async def create_version(
 )
 async def list_versions(
     dataset_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> list[QaDatasetVersionRead]:
     _, versions = await qa_dataset_service.get_dataset_detail(
@@ -243,7 +243,7 @@ async def list_items(
     category: str | None = Query(default=None, max_length=100),
     keyword: str | None = Query(default=None, max_length=200),
     params: PaginationParams = Depends(pagination_params),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[QaDatasetItemRead]:
     rows, pagination = await qa_dataset_service.list_items(
@@ -272,7 +272,7 @@ async def get_item(
     dataset_id: uuid.UUID,
     version_id: uuid.UUID,
     item_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> QaDatasetItemRead:
     item = await qa_dataset_service.get_item(
@@ -415,7 +415,7 @@ async def generate_draft(
 async def version_preflight(
     dataset_id: uuid.UUID,
     version_id: uuid.UUID,
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> QaDatasetVersionPreflight:
     return await qa_dataset_service.version_preflight(
@@ -432,7 +432,7 @@ async def version_preflight(
 async def dataset_stats(
     dataset_id: uuid.UUID,
     version_id: uuid.UUID = Query(...),
-    user: User = Depends(require_roles(*READ_ROLES)),
+    user: User = Depends(require_scopes("dataset:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> QaDatasetStats:
     return await qa_dataset_service.stats(

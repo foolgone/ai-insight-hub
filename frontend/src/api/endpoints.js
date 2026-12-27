@@ -30,6 +30,10 @@ export const endpoints = {
     llmCredentialVerify: '/users/me/llm-credential/verify',
     asrCredential: '/users/me/asr-credential',
   },
+  apiKeys: {
+    root: '/api-keys',
+    byId: keyId => `/api-keys/${keyId}`,
+  },
   datasources: {
     root: '/datasources',
     byId: id => `/datasources/${id}`,

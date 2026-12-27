@@ -10,7 +10,14 @@ import {
   setOrChangePassword,
   unbindOAuthIdentity,
 } from '../../api/auth'
+import { createApiKey, listApiKeys, revokeApiKey } from '../../api/apiKeys'
 import { useAuthStore } from '../../stores/authStore'
+
+vi.mock('../../api/apiKeys', () => ({
+  listApiKeys: vi.fn(),
+  createApiKey: vi.fn(),
+  revokeApiKey: vi.fn(),
+}))
 
 vi.mock('../../api/auth', () => ({
   fetchAccountIdentities: vi.fn(),
@@ -78,6 +85,7 @@ describe('Settings', () => {
     fetchOAuthProviders.mockResolvedValue({
       providers: [{ provider: 'github', name: 'GitHub' }],
     })
+    listApiKeys.mockResolvedValue([])
   })
 
   afterEach(() => {
@@ -204,5 +212,52 @@ describe('Settings', () => {
 
     await user.click(screen.getByRole('button', { name: '保存 AI 助手配置' }))
     expect(updateCopilotMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('可切换至「API 密钥（CI/CD）」标签页并完成创建、展示一次性明文与吊销', async () => {
+    fetchAccountIdentities.mockResolvedValue({
+      has_password: true,
+      email: 'dev@example.com',
+      is_verified: true,
+      identities: [],
+    })
+    const createdKey = {
+      id: 'k1',
+      name: 'GitHub Gate',
+      key_prefix: 'aiih_live_Ab12',
+      raw_key: 'aiih_live_Ab12_secret_once',
+      scopes: ['rag:read', 'rag:eval'],
+      is_active: true,
+      usage_count: 0,
+      last_used_at: null,
+      expires_at: '2027-03-27T00:00:00',
+    }
+    listApiKeys
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ...createdKey, raw_key: undefined }])
+      .mockResolvedValueOnce([{ ...createdKey, raw_key: undefined, is_active: false }])
+    createApiKey.mockResolvedValueOnce(createdKey)
+    revokeApiKey.mockResolvedValueOnce(undefined)
+
+    const user = userEvent.setup()
+    renderSettings()
+
+    await user.click(await screen.findByRole('tab', { name: 'API 密钥（CI/CD）' }))
+    expect(screen.getByRole('heading', { name: 'API 密钥（CI/CD）' })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('密钥名称'), 'GitHub Gate')
+    await user.click(screen.getByRole('button', { name: '创建 API 密钥' }))
+
+    expect(createApiKey).toHaveBeenCalledWith({
+      name: 'GitHub Gate',
+      scopes: ['rag:read', 'rag:eval'],
+      expires_in_days: 90,
+    })
+    expect(await screen.findByText('aiih_live_Ab12_secret_once')).toBeInTheDocument()
+    expect(screen.getByText('aiih_live_Ab12…')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '吊销' }))
+    expect(revokeApiKey).toHaveBeenCalledWith('k1')
+    expect(await screen.findByText('已吊销')).toBeInTheDocument()
   })
 })
