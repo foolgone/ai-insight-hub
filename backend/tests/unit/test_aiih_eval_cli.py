@@ -115,9 +115,7 @@ class _FakeGateServer:
                             "status": "completed",
                             "verdict": parent.verdict,
                             "exit_code": exit_code,
-                            "reasons": []
-                            if exit_code == 0
-                            else ["assertion_pass 低于绝对底线"],
+                            "reasons": [] if exit_code == 0 else ["assertion_pass 低于绝对底线"],
                             "metrics": [],
                             "regressed_cases": [],
                             "cache_stats": {"enabled": True, "hits": 9, "misses": 1},
@@ -166,9 +164,7 @@ class _FakeGateServer:
                     )
                     return
 
-                self._send_json(
-                    404, {"error": {"code": "NOT_FOUND", "message": "not found"}}
-                )
+                self._send_json(404, {"error": {"code": "NOT_FOUND", "message": "not found"}})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
