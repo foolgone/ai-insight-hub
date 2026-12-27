@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.schemas.agents.evaluation import EvaluationConfig
 from app.schemas.base import BaseSchema, Pagination
@@ -62,16 +62,6 @@ class ReviewResponse(BaseSchema):
     needs_review: bool
     decision: str
     message: str
-
-
-class AnalysisResultModel(BaseModel):
-    """``analysis_results.result`` JSON 的结构化视图（评估类型）。"""
-
-    overall_score: float = 0
-    dimensions: dict[str, Any] = Field(default_factory=dict)
-    needs_review: bool = False
-    quality_level: str | None = None
-    suggestions: list[str] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- 批次（run）与对比
@@ -206,7 +196,6 @@ class InsightComparison(BaseSchema):
 
 
 __all__ = [
-    "AnalysisResultModel",
     "DialogueDelta",
     "DimensionDelta",
     "EvaluationRequest",

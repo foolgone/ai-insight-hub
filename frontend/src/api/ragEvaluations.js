@@ -24,17 +24,8 @@ export async function listRagEvaluationResults(runId, params = {}) {
   return data
 }
 
-/**
- * 拉取一个 Run 的全部结果（分页），最多 maxRows 行。
- * P1-2：对比页不能只看前 100 条；按 page/limit 拉完。
- * 限流/网关错误按 Retry-After 退避重试；仍失败由调用方展示错误与重试。
- * @param {string} runId
- * @param {{ pageSize?: number, maxRows?: number }} [options]
- */
-export async function listAllRagEvaluationResults(runId, { pageSize = 100, maxRows = 1000 } = {}) {
-  const first = await fetchPageWithRetry(() =>
-    listRagEvaluationResults(runId, { page: 1, limit: pageSize })
-  )
+async function fetchAllPages(fetchPage, { pageSize = 100, maxRows = 1000 } = {}) {
+  const first = await fetchPageWithRetry(() => fetchPage(1, pageSize))
   const firstItems = Array.isArray(first?.items) ? first.items : []
   const total = Number(first?.pagination?.total ?? firstItems.length)
   const totalPages = Math.min(
@@ -42,11 +33,8 @@ export async function listAllRagEvaluationResults(runId, { pageSize = 100, maxRo
     Math.ceil(maxRows / pageSize) || 1
   )
   const items = [...firstItems]
-  // 串行拉页：避免一次并发过多触发限流；5-10 页的延迟可忽略。
   for (let page = 2; page <= totalPages; page += 1) {
-    const payload = await fetchPageWithRetry(() =>
-      listRagEvaluationResults(runId, { page, limit: pageSize })
-    )
+    const payload = await fetchPageWithRetry(() => fetchPage(page, pageSize))
     if (Array.isArray(payload?.items)) items.push(...payload.items)
   }
   const capped = items.slice(0, maxRows)
@@ -57,6 +45,15 @@ export async function listAllRagEvaluationResults(runId, { pageSize = 100, maxRo
     truncated: total > capped.length,
     totalPages,
   }
+}
+
+/**
+ * 拉取一个 Run 的全部结果（分页），最多 maxRows 行。
+ * @param {string} runId
+ * @param {{ pageSize?: number, maxRows?: number }} [options]
+ */
+export async function listAllRagEvaluationResults(runId, options = {}) {
+  return fetchAllPages((page, limit) => listRagEvaluationResults(runId, { page, limit }), options)
 }
 
 const RETRYABLE_STATUS = new Set([429, 502, 503, 504])
@@ -234,33 +231,9 @@ export async function getDatasetItem(datasetId, versionId, itemId) {
  * @param {string} versionId
  * @param {{ pageSize?: number, maxRows?: number }} [options]
  */
-export async function listAllDatasetItems(
-  datasetId,
-  versionId,
-  { pageSize = 100, maxRows = 1000 } = {}
-) {
-  const first = await fetchPageWithRetry(() =>
-    listDatasetItems(datasetId, versionId, { page: 1, limit: pageSize })
+export async function listAllDatasetItems(datasetId, versionId, options = {}) {
+  return fetchAllPages(
+    (page, limit) => listDatasetItems(datasetId, versionId, { page, limit }),
+    options
   )
-  const firstItems = Array.isArray(first?.items) ? first.items : []
-  const total = Number(first?.pagination?.total ?? firstItems.length)
-  const totalPages = Math.min(
-    Number(first?.pagination?.pages ?? Math.ceil(total / pageSize)),
-    Math.ceil(maxRows / pageSize) || 1
-  )
-  const items = [...firstItems]
-  for (let page = 2; page <= totalPages; page += 1) {
-    const payload = await fetchPageWithRetry(() =>
-      listDatasetItems(datasetId, versionId, { page, limit: pageSize })
-    )
-    if (Array.isArray(payload?.items)) items.push(...payload.items)
-  }
-  const capped = items.slice(0, maxRows)
-  return {
-    items: capped,
-    total,
-    loaded: capped.length,
-    truncated: total > capped.length,
-    totalPages,
-  }
 }

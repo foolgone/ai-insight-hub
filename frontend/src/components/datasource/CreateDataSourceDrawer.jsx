@@ -12,6 +12,7 @@ import { useDatasourceTypeOptions } from '../../hooks/useDatasourceTypes'
 import { useAsrCredentialStatusQuery } from '../../hooks/useAsrCredential'
 import { openCredentialModal } from '../../lib/credentialGate'
 import { getErrorMessage } from '../../lib/errorMessages'
+import { formatFileSize } from '../../lib/format'
 import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_LABEL,
@@ -20,12 +21,6 @@ import {
   isMediaFile,
 } from '../../lib/mediaFile'
 import { notify } from '../../lib/toast'
-
-function formatFileSize(size) {
-  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`
-  if (size >= 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${size} B`
-}
 
 /**
  * 新建数据源 Drawer（F-203）：步骤 1 基本信息 → 步骤 2 上传文件。

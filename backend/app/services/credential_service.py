@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 from loguru import logger
 from sqlalchemy import delete, update
@@ -20,13 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_encryption as crypto
 from app.core.database import SessionLocal
-from app.core.exceptions import (
-    AsrCredentialInvalidError,
-    AsrCredentialNotConfiguredError,
-    LLMCredentialDecryptError,
-    LLMCredentialInvalidError,
-    LLMCredentialNotConfiguredError,
-)
+from app.core.exceptions import LLMCredentialDecryptError
+from app.core.time import now_utc_naive as _utc_now_naive
 from app.core.llm import (
     LLMAuthenticationError,
     LLMClient,
@@ -51,11 +45,6 @@ PROVIDER_ASR = "asr"
 AUDIT_CREDENTIAL_CONFIGURED = "credential_configured"
 AUDIT_CREDENTIAL_DELETED = "credential_deleted"
 AUDIT_CREDENTIAL_INVALID = "credential_invalid"
-
-
-def _utc_now_naive() -> datetime:
-    """库内 DateTime 列无时区，写入前统一转 naive（asyncpg 不接受 aware）。"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _resource_type(provider: str) -> str:
@@ -300,21 +289,6 @@ class CredentialService:
                 "credential mark_invalid failed user_id={} provider={}", user_id, provider
             )
             return False
-
-    async def require_active_key(
-        self, session: AsyncSession, user_id: uuid.UUID, provider: str = PROVIDER_LLM
-    ) -> str:
-        """取用户明文 Key；无凭据 → 428，已失效 → 400。"""
-        row = await self.get_credential(session, user_id, provider)
-        if row is None:
-            if provider == PROVIDER_ASR:
-                raise AsrCredentialNotConfiguredError()
-            raise LLMCredentialNotConfiguredError()
-        if row.status != "active":
-            if provider == PROVIDER_ASR:
-                raise AsrCredentialInvalidError()
-            raise LLMCredentialInvalidError()
-        return self.decrypt_credential(row)
 
 
 credential_service = CredentialService()

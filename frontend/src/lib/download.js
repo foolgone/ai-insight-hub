@@ -1,4 +1,4 @@
-const FORMULA_PREFIX = /^[=+\-@\t\r]/
+export const FORMULA_PREFIX = /^[=+\-@\t\r]/
 
 /**
  * 生成 CSV 文本（字段加引号、转义内部引号，并对公式前缀做防注入处理）。

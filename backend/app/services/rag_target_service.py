@@ -10,11 +10,11 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from datetime import datetime, timezone
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now_naive
 from app.application.http_target_parser import TARGET_PRESETS, build_header_preview
 from app.core.credential_encryption import decrypt, encrypt, ensure_encryption_ready
 from app.core.exceptions import (
@@ -42,10 +42,6 @@ from app.services.rag.http_generic import (
     HttpTargetError,
     HttpTargetRuntimeConfig,
 )
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _clean_headers(raw: dict[str, str] | None) -> dict[str, str]:

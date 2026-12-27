@@ -8,11 +8,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now_naive
 from app.models import (
     AnalysisResult,
     CleanedData,
@@ -116,10 +117,6 @@ DEMO_FAQS: tuple[tuple[str, str, str], ...] = (
     ("退款多久到账？", "审核通过后 3-5 个工作日原路退回。", "售后"),
     ("产品有质保吗？", "所有产品提供一年质保。", "售后"),
 )
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def demo_datasource_id_for(user_id: uuid.UUID) -> uuid.UUID:

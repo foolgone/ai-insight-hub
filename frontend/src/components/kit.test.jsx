@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Alert } from './Alert'
-import { Avatar } from './Avatar'
 import { DatePicker } from './DatePicker'
-import { Divider } from './Divider'
 import { Drawer } from './Drawer'
 import { Empty } from './Empty'
 import { Pagination } from './Pagination'
@@ -16,25 +13,7 @@ import { StatCard } from './StatCard'
 import { Switch } from './Switch'
 import { Tabs } from './Tabs'
 import { Textarea } from './Textarea'
-import { Timeline } from './Timeline'
 import { Tooltip } from './Tooltip'
-
-describe('Alert', () => {
-  it('渲染标题、内容与关闭按钮', async () => {
-    const onClose = vi.fn()
-    const user = userEvent.setup()
-    render(
-      <Alert variant="warning" title="注意" onClose={onClose}>
-        内容
-      </Alert>
-    )
-
-    expect(screen.getByRole('alert')).toHaveClass('bg-warning-50')
-    expect(screen.getByText('注意')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '关闭提示' }))
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-})
 
 describe('Spinner / Skeleton / Empty', () => {
   it('Spinner 支持尺寸', () => {
@@ -58,38 +37,6 @@ describe('Spinner / Skeleton / Empty', () => {
     expect(screen.getByText('暂无数据')).toBeInTheDocument()
     expect(screen.getByText('稍后再试')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新建' })).toBeInTheDocument()
-  })
-})
-
-describe('Divider / Avatar / Timeline', () => {
-  it('Divider 三个变体', () => {
-    const { rerender } = render(<Divider />)
-    expect(screen.getByRole('separator')).toHaveClass('h-px')
-    rerender(<Divider orientation="vertical" />)
-    expect(screen.getByRole('separator')).toHaveAttribute('aria-orientation', 'vertical')
-    rerender(<Divider>或</Divider>)
-    expect(screen.getByText('或')).toBeInTheDocument()
-  })
-
-  it('Avatar 无图时展示首字母，有图时渲染 img', () => {
-    const { rerender } = render(<Avatar name="张三" size="lg" />)
-    expect(screen.getByRole('img', { name: '张三' })).toHaveTextContent('张')
-    rerender(<Avatar src="/avatar.png" name="张三" />)
-    expect(screen.getByRole('img', { name: '张三' })).toHaveAttribute('src', '/avatar.png')
-  })
-
-  it('Timeline 渲染节点', () => {
-    render(
-      <Timeline
-        items={[
-          { title: '任务开始', time: '10:00', description: '已创建' },
-          { title: '任务完成', status: 'success' },
-        ]}
-      />
-    )
-    expect(screen.getByText('任务开始')).toBeInTheDocument()
-    expect(screen.getByText('10:00')).toBeInTheDocument()
-    expect(screen.getByText('任务完成')).toBeInTheDocument()
   })
 })
 

@@ -32,7 +32,7 @@ from app.schemas.insight import (
     TranscriptSummaryItem,
     TranscriptSummaryList,
 )
-from app.services import evaluation_service, insight_service, run_service
+from app.services import datasource_service, evaluation_service, insight_service, run_service
 
 router = APIRouter()
 
@@ -57,9 +57,7 @@ async def analyze_quality(
     user: User = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> EvaluationTaskResponse:
-    datasource = await evaluation_service._datasource_or_404(  # noqa: SLF001
-        session, datasource_id, user
-    )
+    datasource = await datasource_service.get(session, user=user, datasource_id=datasource_id)
     request = payload or EvaluationRequest()
     config = request.config if request.config else EvaluationConfig()
 
@@ -264,9 +262,7 @@ async def analyze_insights(
     user: User = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> InsightTaskResponse:
-    datasource = await insight_service._datasource_or_404(  # noqa: SLF001
-        session, datasource_id, user
-    )
+    datasource = await datasource_service.get(session, user=user, datasource_id=datasource_id)
     request = payload or InsightRequest()
     task = await insight_service.create_insight_task(
         session, user=user, datasource_id=datasource.id, request=request

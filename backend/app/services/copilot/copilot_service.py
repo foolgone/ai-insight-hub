@@ -13,11 +13,10 @@ from app.core.database import SessionLocal
 from app.core.errors import FrameworkErrorCode
 from app.core.exceptions import (
     AIInsightHubException,
-    DataSourceNotFoundError,
     PermissionDeniedError,
     RagEvaluationNotFoundError,
 )
-from app.models import DataSource, RagEvaluationRun, User
+from app.models import RagEvaluationRun, User
 from app.ports.copilot import CopilotToolPort
 from app.repositories import copilot as copilot_repo
 from app.repositories import datasource as ds_repo
@@ -32,6 +31,7 @@ from app.schemas.copilot import (
     CopilotSessionOut,
     ScopeType,
 )
+from app.services import datasource_service
 from app.services.copilot.action_executor import ActionExecutionOutcome, execute_action_card
 from app.services.copilot.cleaning_tools import CleaningToolAdapter
 from app.services.copilot.defaults import (
@@ -81,16 +81,6 @@ class CopilotService:
         )
         return merge_config(row.modules, sample_limit=row.sample_limit, max_steps=row.max_steps)
 
-    async def _require_datasource(
-        self, session: AsyncSession, user: User, datasource_id: uuid.UUID
-    ) -> DataSource:
-        ds = await ds_repo.get_by_id(session, datasource_id)
-        if ds is None:
-            raise DataSourceNotFoundError()
-        if user.role != "admin" and ds.user_id != user.id:
-            raise PermissionDeniedError("无权访问该数据源")
-        return ds
-
     async def _require_run(
         self, session: AsyncSession, user: User, run_id: uuid.UUID
     ) -> RagEvaluationRun:
@@ -114,7 +104,7 @@ class CopilotService:
     ) -> tuple[dict[str, Any], str, str]:
         """校验归属并返回 (context_summary, system_prompt, session_title)。"""
         if scope_type == "cleaning_datasource":
-            ds = await self._require_datasource(session, user, scope_id)
+            ds = await datasource_service.get(session, user=user, datasource_id=scope_id)
             ctx: dict[str, Any] = {
                 "scope_type": scope_type,
                 "datasource_id": str(ds.id),

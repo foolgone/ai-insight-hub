@@ -64,15 +64,9 @@ async def is_token_blacklisted(jti: str) -> bool:
     return bool(await get_redis().exists(f"{BLACKLIST_PREFIX}{jti}"))
 
 
-async def clear_blacklist(jti: str) -> None:
-    """测试辅助：清理单个黑名单键。"""
-    await get_redis().delete(f"{BLACKLIST_PREFIX}{jti}")
-
-
 __all__ = [
     "BLACKLIST_PREFIX",
     "blacklist_token",
-    "clear_blacklist",
     "close_redis",
     "consume_token_once",
     "get_redis",

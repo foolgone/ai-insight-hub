@@ -29,7 +29,7 @@ from app.schemas.agents.rag_judge import (
     judge_schema_version,
     metric_version_for_prompt,
 )
-from app.services.rag_judge_service import _faithfulness_score
+from app.services.rag_judge import _faithfulness_score
 
 pytestmark = pytest.mark.unit
 

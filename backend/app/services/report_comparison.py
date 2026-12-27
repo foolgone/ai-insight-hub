@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.application.gate_evaluator import _fmt_delta, _fmt_score
 from app.schemas.agents.report import RunComparisonCase, RunComparisonPayload
 
 NOISE_NOTICE = (
@@ -18,17 +19,6 @@ NOISE_NOTICE = (
 SAME_CONFIG_NOTICE = (
     "两条 Run 的数据集/版本、adapter、mode、top_k 相同（或配置不可得）；" "当前 delta 主要反映 Judge beta 噪声，不能作为优化结论。"
 )
-
-
-def _fmt_score(value: float | None) -> str:
-    return "—" if value is None else f"{value:.3f}"
-
-
-def _fmt_delta(value: float | None) -> str:
-    if value is None:
-        return "—"
-    sign = "+" if value > 0 else ""
-    return f"{sign}{value:.3f}"
 
 
 def _short(value: str | None, length: int = 8) -> str:

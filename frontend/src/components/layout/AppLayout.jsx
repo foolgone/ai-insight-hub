@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { MotionConfig, motion } from 'framer-motion'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
 import { ErrorBoundary } from '../common/ErrorBoundary'
@@ -18,38 +17,28 @@ export function AppLayout() {
   const { pathname } = useLocation()
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen bg-gray-50">
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Header />
-          <main className="min-w-0 flex-1">
-            <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-10 lg:px-10">
-              <Suspense
-                key={pathname}
-                fallback={
-                  <PageLoading
-                    variant={getRouteSkeletonVariant(pathname)}
-                    label="正在加载页面..."
-                  />
-                }
-              >
-                <motion.div
-                  key={pathname}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                >
-                  <ErrorBoundary resetKey={pathname} compact>
-                    <Outlet />
-                  </ErrorBoundary>
-                </motion.div>
-              </Suspense>
-            </div>
-          </main>
-        </div>
-        <APIKeyModalHost />
+    <div className="flex min-h-screen bg-gray-50">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header />
+        <main className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-10 lg:px-10">
+            <Suspense
+              key={pathname}
+              fallback={
+                <PageLoading variant={getRouteSkeletonVariant(pathname)} label="正在加载页面..." />
+              }
+            >
+              <div key={pathname} className="animate-fade-in-up">
+                <ErrorBoundary resetKey={pathname} compact>
+                  <Outlet />
+                </ErrorBoundary>
+              </div>
+            </Suspense>
+          </div>
+        </main>
       </div>
-    </MotionConfig>
+      <APIKeyModalHost />
+    </div>
   )
 }

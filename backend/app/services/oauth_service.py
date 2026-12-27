@@ -12,11 +12,12 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now_naive
 from app.core.config import settings
 from app.core.errors import ErrorCode, FrameworkErrorCode
 from app.core.exceptions import (
@@ -39,10 +40,6 @@ OAuthMode = Literal["login", "bind"]
 
 _STATE_PREFIX = "auth:oauth:state:"
 _EXCHANGE_PREFIX = "auth:oauth:exchange:"
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _state_key(state: str) -> str:

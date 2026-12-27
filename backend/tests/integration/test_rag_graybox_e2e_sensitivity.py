@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.models import QaDataset, QaDatasetItem, QaDatasetVersion, RagTrace
 from app.services.rag.http_generic import HttpGenericRAGAdapter
 from app.services.rag_evaluation_runner import execute_run
-from app.services.rag_judge_service import JudgeOutcome
+from app.services.rag_judge import JudgeOutcome
 from tests.factories import persist
 
 pytestmark = pytest.mark.integration

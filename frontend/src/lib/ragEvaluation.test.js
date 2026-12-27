@@ -28,7 +28,6 @@ import {
   metricMean,
   metricMeta,
   metricShort,
-  metricZhName,
   quotesOf,
   resolveRunThresholds,
   resultStatusMeta,
@@ -73,7 +72,6 @@ describe('ragEvaluation helpers', () => {
 
   it('取消与重试状态判定对齐后端状态机', () => {
     expect(canCancelRun({ status: 'pending' })).toBe(true)
-    expect(canCancelRun({ status: 'queued' })).toBe(true)
     expect(canCancelRun({ status: 'running' })).toBe(true)
     expect(canCancelRun({ status: 'completed' })).toBe(false)
     expect(canCancelRun(null)).toBe(false)
@@ -93,9 +91,6 @@ describe('ragEvaluation helpers', () => {
     expect(metricLabel('custom')).toBe('custom')
     expect(metricShort('answer_correctness')).toBe('C')
     expect(metricShort('faithfulness_strict')).toBe('F-Strict')
-    expect(metricZhName('hit_rate')).toBe('命中率')
-    expect(metricZhName('faithfulness_strict')).toBe('严格忠实度')
-    expect(metricZhName('custom')).toBe('custom')
     expect(metricMeta('hit_rate')).toMatchObject({
       zhName: '命中率',
       short: 'HIT',

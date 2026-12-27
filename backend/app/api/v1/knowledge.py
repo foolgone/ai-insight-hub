@@ -25,7 +25,7 @@ from app.schemas.knowledge import (
     KnowledgeExtractionResponse,
     SearchResponse,
 )
-from app.services import knowledge_service
+from app.services import datasource_service, knowledge_service
 
 router = APIRouter()
 
@@ -47,9 +47,7 @@ async def extract_knowledge(
     user: User = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> KnowledgeExtractionResponse:
-    datasource = await knowledge_service._datasource_or_404(  # noqa: SLF001
-        session, datasource_id, user
-    )
+    datasource = await datasource_service.get(session, user=user, datasource_id=datasource_id)
     request = payload or KnowledgeExtractionRequest()
     task = await knowledge_service.create_extraction_task(
         session, user=user, datasource_id=datasource.id, request=request

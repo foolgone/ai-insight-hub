@@ -12,7 +12,7 @@ from app.agents.rag_judge_agent import (
 )
 from app.core.llm import LLMResponse, LLMUsage
 from app.schemas.agents.rag_judge import FaithfulnessOutputV3
-from app.services.rag_judge_service import _faithfulness_score_v3
+from app.services.rag_judge import _faithfulness_score_v3
 
 pytestmark = pytest.mark.unit
 

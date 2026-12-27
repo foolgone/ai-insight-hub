@@ -21,7 +21,7 @@ from app.application.blackbox_rules import (
     classify_graybox_root_cause,
     evaluate_assertions,
 )
-from app.application.metrics import EvidenceRef, RetrievedItem, evaluate_retrieval
+from app.application.metrics import EvidenceRef, evaluate_retrieval
 from app.core.config import settings
 from app.core.tracing import get_default_span_recorder, trace_scope
 from app.models import QaDatasetItem, RagTrace, User
@@ -37,21 +37,8 @@ from app.services import rag_evaluation_service as eval_service
 from app.services import rag_target_service
 from app.services.rag import build_adapter
 from app.services.rag import execute as rag_execute
-from app.services.rag_judge_service import judge_trace
-
-
-def _retrieved_items(trace: RagTrace) -> list[RetrievedItem]:
-    items: list[RetrievedItem] = []
-    for index, item in enumerate(trace.retrieved_contexts or [], start=1):
-        items.append(
-            RetrievedItem(
-                content=str(item.get("content") or ""),
-                document_id=item.get("document_id"),
-                chunk_id=item.get("chunk_id"),
-                rank=item.get("rank") or index,
-            )
-        )
-    return items
+from app.services.rag_judge import judge_trace
+from app.services.rag_judge.models import retrieved_items_from_trace as _retrieved_items
 
 
 def _gold_evidence_refs(entries: list[dict[str, Any]]) -> list[EvidenceRef]:

@@ -16,13 +16,14 @@ import subprocess
 import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 from loguru import logger
 
+from app.core.time import now_utc_naive as _now_naive
 from app.core.config import settings
 from app.ports.asr import MediaCancelledError, Transcript
 from app.services import storage_service
@@ -71,10 +72,6 @@ class AsrResult:
     language: str
     duration: float
     cost_estimate: float
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _run(cmd: list[str], *, timeout: int = 600) -> subprocess.CompletedProcess[str]:

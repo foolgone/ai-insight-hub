@@ -21,11 +21,8 @@ from app.services.rag_evaluation_service import (
     item_bucket,
     retry_candidates,
 )
-from app.services.rag_judge_service import (
-    _failure_fields,
-    _faithfulness_score_v3,
-    judge_trace,
-)
+from app.services.rag_judge import _faithfulness_score_v3, judge_trace
+from app.services.rag_judge.models import _failure_fields
 
 pytestmark = pytest.mark.unit
 

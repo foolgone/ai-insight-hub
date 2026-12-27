@@ -52,25 +52,6 @@ class CopilotConfigIn(BaseSchema):
     max_steps: int | None = Field(default=None, ge=1, le=10)
 
 
-class CopilotCitation(BaseSchema):
-    """回答内可点击证据锚点。"""
-
-    kind: CitationKind
-    id: str
-    label: str
-    meta: dict[str, Any] = Field(default_factory=dict)
-
-
-class CopilotToolTrace(BaseSchema):
-    """工具调用过程摘要（用于可折叠过程条展示）。"""
-
-    name: str
-    label: str
-    status: Literal["ok", "error"]
-    summary: str
-    duration_ms: int = 0
-
-
 class CopilotMessageOut(ORMSchema):
     """持久化会话消息输出。"""
 
@@ -147,7 +128,6 @@ __all__ = [
     "CopilotActionRisk",
     "CopilotActionStatus",
     "CopilotActionType",
-    "CopilotCitation",
     "CopilotConfigIn",
     "CopilotConfigOut",
     "CopilotMessageIn",
@@ -155,7 +135,6 @@ __all__ = [
     "CopilotMode",
     "CopilotModuleConfig",
     "CopilotSessionOut",
-    "CopilotToolTrace",
     "ModuleKey",
     "ScopeType",
 ]

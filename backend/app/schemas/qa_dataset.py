@@ -269,13 +269,6 @@ class QaDatasetGenerateDraftResult(BaseSchema):
     version_item_count: int
 
 
-class QaDatasetImportFailure(BaseSchema):
-    """导入失败详情（放在 error.details 里）。"""
-
-    errors: list[QaDatasetImportError]
-    error_count: int
-
-
 class SplitCounts(BaseSchema):
     train: int = 0
     valid: int = 0

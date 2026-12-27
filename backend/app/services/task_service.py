@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime, timezone
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import task_control
 from app.core.exceptions import (
     TaskNotCancellableError,
     TaskNotFoundError,
@@ -17,6 +15,7 @@ from app.core.exceptions import (
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
 from app.core.task_events import publish_task_event
+from app.core.time import now_utc_naive as _now_naive
 from app.models import Report, Task, User
 from app.repositories import task as task_repo
 from app.schemas.base import Pagination
@@ -25,10 +24,6 @@ from app.schemas.base import Pagination
 DispatchFn = Callable[[AsyncSession, Task], Awaitable[str]]
 
 CANCELLABLE_STATUSES = {"pending", "running"}
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def _get_or_404(session: AsyncSession, task_id: uuid.UUID, user: User) -> Task:
@@ -72,11 +67,6 @@ async def list_tasks(
 
 async def get(session: AsyncSession, *, user: User, task_id: uuid.UUID) -> Task:
     return await _get_or_404(session, task_id, user)
-
-
-async def is_cancelled(session: AsyncSession, task_id: uuid.UUID) -> bool:
-    """兼容入口：实现已移到 ``application/task_control``。"""
-    return await task_control.is_cancelled(session, task_id)
 
 
 def _revoke(celery_task_id: str) -> None:
@@ -181,7 +171,6 @@ __all__ = [
     "cancel",
     "get",
     "get_by_ids",
-    "is_cancelled",
     "list_recent_for_stream",
     "list_tasks",
     "retry",

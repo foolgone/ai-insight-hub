@@ -5,12 +5,13 @@ Celery beat 每周一 09:00 执行。没有 SMTP 时只写日志，不发邮件�
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
 from loguru import logger
 from sqlalchemy import func, select
 
+from app.core.time import now_utc_naive as _now_naive
 from app.core.celery import celery_app
 from app.core.async_task import run_task
 from app.core.config import settings
@@ -18,10 +19,6 @@ from app.models import KnowledgeGap, LlmCall, Task
 from app.services import notification_service
 
 DIGEST_DAYS = 7
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def render_digest(payload: dict[str, Any]) -> str:

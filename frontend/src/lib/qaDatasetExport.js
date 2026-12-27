@@ -1,12 +1,5 @@
 import { downloadTextFile, toCsv } from './download'
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/
-
-function safeCsvCell(value) {
-  const str = String(value ?? '')
-  return FORMULA_PREFIX.test(str) ? `'${str}` : str
-}
-
 function sanitizeFilenamePart(raw) {
   return String(raw || 'dataset')
     .trim()
@@ -63,18 +56,16 @@ export function buildQaDatasetCsv(items) {
     'gold_evidence',
   ]
   const rows = items.map(item => [
-    safeCsvCell(item.item_key),
-    safeCsvCell(item.query),
-    safeCsvCell(item.gold_answer),
-    safeCsvCell(item.category || ''),
-    safeCsvCell(item.difficulty || ''),
-    safeCsvCell(item.source || ''),
-    safeCsvCell(item.split || 'test'),
-    safeCsvCell(
-      Array.isArray(item.gold_evidence) && item.gold_evidence.length
-        ? JSON.stringify(item.gold_evidence)
-        : ''
-    ),
+    item.item_key ?? '',
+    item.query ?? '',
+    item.gold_answer ?? '',
+    item.category || '',
+    item.difficulty || '',
+    item.source || '',
+    item.split || 'test',
+    Array.isArray(item.gold_evidence) && item.gold_evidence.length
+      ? JSON.stringify(item.gold_evidence)
+      : '',
   ])
   return toCsv([header, ...rows])
 }

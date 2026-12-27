@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,20 +24,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if TYPE_CHECKING:
     from app.agents.report_agent import ReportGenerationAgent
 
-from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import rag_evaluation as rag_eval_repo
 from app.repositories import report as report_repo
 from app.repositories import task as task_repo
 from app.core.exceptions import (
-    DataSourceNotFoundError,
     RagEvaluationNotFoundError,
     ReportFormatInvalidError,
     ReportNotFoundError,
 )
-from app.models import DataSource, Report, Task, User
+from app.models import Report, Task, User
 from app.schemas.agents.report import (
     REPORT_TYPE_LABELS,
     REPORT_TYPES,
@@ -47,7 +46,7 @@ from app.schemas.agents.report import (
 )
 from app.services.credential_service import credential_service
 from app.services.report_comparison import build_comparison_output
-from app.services import knowledge_status, storage_service
+from app.services import datasource_service, knowledge_status, storage_service
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates" / "reports"
 MEDIA_TYPES = {
@@ -56,10 +55,6 @@ MEDIA_TYPES = {
     "pdf": "application/pdf",
 }
 EXTENSIONS = {"markdown": "md", "excel": "xlsx", "pdf": "pdf"}
-
-
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _build_agent() -> ReportGenerationAgent:  # 允许测试 monkeypatch
@@ -356,16 +351,6 @@ def validate_create(*, report_type: str, format: str) -> None:
         )
 
 
-async def _datasource_or_404(
-    session: AsyncSession, datasource_id: uuid.UUID, user: User
-) -> DataSource:
-    datasource = await session.get(DataSource, datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    assert_owner(datasource.user_id, user)
-    return datasource
-
-
 async def _ensure_comparison_runs_owned(session: AsyncSession, user: User, comparison: Any) -> None:
     """校验对比报告引用的 Run 属于当前用户（跨租户一律 404）。"""
     run_ids: list[uuid.UUID] = []
@@ -391,7 +376,7 @@ async def create_report(
     config: ReportConfig,
 ) -> tuple[Report, Task]:
     """创建报告记录 + 对应任务记录（task_type=report，params.report_id 关联）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     validate_create(report_type=report_type, format=format)
     if config.run_comparison is not None:
         await _ensure_comparison_runs_owned(session, user, config.run_comparison)
@@ -586,7 +571,7 @@ async def list_reports(
     report_type: str | None = None,
     status: str | None = None,
 ) -> tuple[list[Report], Any]:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
     return await report_repo.list_reports(
         session,
         user=user,
@@ -601,7 +586,7 @@ async def _report_or_404(session: AsyncSession, report_id: uuid.UUID, user: User
     report = await report_repo.get_by_id(session, report_id)
     if report is None:
         raise ReportNotFoundError(details={"report_id": str(report_id)})
-    await _datasource_or_404(session, report.datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=report.datasource_id)
     return report
 
 

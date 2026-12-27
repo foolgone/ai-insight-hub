@@ -6,11 +6,10 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // P2-7：按框架/图表/动效/Markdown 拆出独立长缓存 vendor chunk，消除 >500KB 首屏巨包
+        // P2-7：按框架/图表/Markdown 拆出独立长缓存 vendor chunk，消除 >500KB 首屏巨包
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts'
-          if (id.includes('framer-motion')) return 'vendor-motion'
           if (id.includes('react-markdown') || id.includes('remark-') || id.includes('micromark')) {
             return 'vendor-markdown'
           }

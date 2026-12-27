@@ -21,13 +21,12 @@ from app.schemas.agents.rag_judge_evidence import (
     build_context_map,
     check_quote,
 )
-from app.services.rag_judge_service import (
-    _agent_contract_details,
+from app.services.rag_judge import (
     _faithfulness_score,
     _faithfulness_score_v3,
-    _judge_config,
     judge_trace,
 )
+from app.services.rag_judge.models import _agent_contract_details, _judge_config
 
 pytestmark = pytest.mark.unit
 

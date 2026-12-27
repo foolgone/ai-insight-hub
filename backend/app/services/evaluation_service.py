@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -19,22 +18,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if TYPE_CHECKING:
     from app.agents.evaluation_agent import QualityEvaluationAgent
 
-from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.repositories import analysis_results as analysis_repo
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import knowledge_base as knowledge_repo
 from app.repositories import task as task_repo
 from app.application import task_control
 from app.core.errors import FrameworkErrorCode
-from app.core.exceptions import (
-    AIInsightHubException,
-    DataSourceNotFoundError,
-)
+from app.core.exceptions import AIInsightHubException
 from app.models import (
     AnalysisResult,
     CleanedData,
-    DataSource,
     Task,
     User,
 )
@@ -43,7 +38,7 @@ from app.schemas.agents.evaluation import ISSUE_CATEGORY_LABELS
 from app.schemas.analysis import IssueCategoriesResponse, IssueCategoryItem, QualityAnalysisSummary
 from app.schemas.base import Pagination
 from app.services.credential_service import credential_service
-from app.services import cleaning_service
+from app.services import cleaning_service, datasource_service
 
 EVALUATE_TASK_TYPE = "evaluate"
 MAX_ITEMS_PER_TASK = 100
@@ -59,24 +54,10 @@ def should_commit_progress(*, commit: bool, index: int) -> bool:
     return bool(commit and index and index % PROGRESS_COMMIT_EVERY == 0)
 
 
-def _now_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
 def _build_agent() -> QualityEvaluationAgent:  # 允许测试 monkeypatch
     from app.agents.evaluation_agent import QualityEvaluationAgent
 
     return QualityEvaluationAgent(credentials=credential_service)
-
-
-async def _datasource_or_404(
-    session: AsyncSession, datasource_id: uuid.UUID, user: User
-) -> DataSource:
-    datasource = await session.get(DataSource, datasource_id)
-    if datasource is None or datasource.deleted_at is not None:
-        raise DataSourceNotFoundError(details={"datasource_id": str(datasource_id)})
-    assert_owner(datasource.user_id, user)
-    return datasource
 
 
 async def create_evaluation_task(
@@ -326,7 +307,7 @@ async def list_analysis_results(
     datasource_id: uuid.UUID,
     params: PaginationParams,
 ) -> tuple[list[AnalysisResult], Pagination, QualityAnalysisSummary]:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     rows, pagination = await analysis_repo.list_quality_paginated(
         session, datasource_id, params=params
@@ -346,7 +327,7 @@ async def top_issue_categories(
     limit: int = 10,
 ) -> IssueCategoriesResponse:
     """某个评估批次（缺省=最近一次）的问题分类 TOP 列表（#6）。"""
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     task: Task | None
     if run_id is not None:
@@ -407,7 +388,7 @@ async def review_analysis_result(
     note: str | None,
     corrected_scores: dict[str, float] | None,
 ) -> AnalysisResult:
-    await _datasource_or_404(session, datasource_id, user)
+    await datasource_service.get(session, user=user, datasource_id=datasource_id)
 
     row = await session.get(AnalysisResult, result_id)
     if row is None or row.datasource_id != datasource_id or row.analysis_type != "quality":

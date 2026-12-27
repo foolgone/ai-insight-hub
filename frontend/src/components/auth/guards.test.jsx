@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './ProtectedRoute'
 import { PublicOnlyRoute } from './PublicOnlyRoute'
-import { RequireRole } from './RequireRole'
 import { useAuthStore } from '../../stores/authStore'
 
 const USER = { id: 'u1', email: 'a@example.com', name: '用户', role: 'user' }
@@ -52,32 +51,5 @@ describe('ProtectedRoute / PublicOnlyRoute', () => {
     )
 
     expect(screen.getByText('dashboard-content')).toBeInTheDocument()
-  })
-})
-
-describe('RequireRole', () => {
-  afterEach(() => useAuthStore.setState({ user: null }))
-
-  it('viewer 显示无权限提示', () => {
-    useAuthStore.setState({ user: { ...USER, role: 'viewer' } })
-    render(
-      <RequireRole roles={['admin']}>
-        <div>admin-only</div>
-      </RequireRole>
-    )
-
-    expect(screen.getByRole('alert')).toHaveTextContent('无权限访问该页面')
-    expect(screen.queryByText('admin-only')).toBeNull()
-  })
-
-  it('admin 渲染受控内容', () => {
-    useAuthStore.setState({ user: { ...USER, role: 'admin' } })
-    render(
-      <RequireRole roles={['admin']}>
-        <div>admin-only</div>
-      </RequireRole>
-    )
-
-    expect(screen.getByText('admin-only')).toBeInTheDocument()
   })
 })

@@ -8,7 +8,6 @@ import pytest
 from app.agents.base import AgentResult
 from app.application import structure_service
 from app.core.config import settings
-from app.services import cleaning_service
 
 pytestmark = pytest.mark.unit
 
@@ -376,12 +375,3 @@ async def test_apply_total_failure_writes_structure_error(monkeypatch) -> None:
     error = raw.raw_content["structure_error"]
     assert "summary is empty" in error["message"]
     assert error["chunks"] == expected_chunks
-
-
-def test_mark_structure_unparsed_adds_issue_once() -> None:
-    records = [{"issues": ["asr_transcript"]}, {"issues": []}]
-    cleaning_service._mark_structure_unparsed(records)  # noqa: SLF001
-    cleaning_service._mark_structure_unparsed(records)  # noqa: SLF001 - 幂等
-
-    assert records[0]["issues"] == ["asr_transcript", "structure_unparsed"]
-    assert records[1]["issues"] == ["structure_unparsed"]

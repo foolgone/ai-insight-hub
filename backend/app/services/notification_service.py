@@ -13,10 +13,7 @@ from typing import Any
 from loguru import logger
 
 from app.core.config import settings
-
-
-def smtp_configured() -> bool:
-    return bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD)
+from app.services.email_service import smtp_configured
 
 
 def send_email(subject: str, body: str, *, to: str | None = None) -> bool:

@@ -31,6 +31,7 @@ from app.core.exceptions import (
 )
 from app.core.ownership import assert_owner
 from app.core.pagination import PaginationParams
+from app.core.time import now_utc_naive as _now_naive
 from app.models import QaDataset, QaDatasetItem, QaDatasetVersion, User
 from app.repositories import qa_dataset as repo
 from app.schemas.base import Pagination
@@ -845,13 +846,7 @@ async def generate_draft_items(
     )
 
 
-# --------------------------------------------------------------------------- 工具
-
-
-def _now_naive():  # noqa: ANN202 - 与其它 service 保持一致
-    from datetime import datetime, timezone
-
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+# --------------------------------------------------------------------------- 导出
 
 
 __all__ = [

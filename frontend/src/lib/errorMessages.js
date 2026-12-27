@@ -46,15 +46,10 @@ const MESSAGES = {
   RAG_EVALUATION_NOT_FOUND: '评测任务或结果不存在或无权访问',
   RAG_EVALUATION_INVALID: '评测请求不合法（版本为空、指标与模式不匹配等）',
   RAG_EVALUATION_CONFLICT: '评测状态冲突（版本未发布、已有重试或已结束）',
-  INTERNAL_ERROR: '服务器异常，请稍后重试',
-}
-
-/** 4 个 Phase 2 错误码（MVP 不触发，保留文案） */
-const PHASE2_MESSAGES = {
   API_KEY_NOT_FOUND: 'API Key 不存在',
   API_KEY_INVALID: 'API Key 无效或已吊销',
   API_KEY_SCOPE_DENIED: 'API Key 权限不足',
-  WEBHOOK_NOT_FOUND: 'Webhook 配置不存在',
+  INTERNAL_ERROR: '服务器异常，请稍后重试',
 }
 
 /**
@@ -73,7 +68,6 @@ export function getErrorMessage(error) {
     return `请求过于频繁，请在 ${Math.ceil(retryAfterSec)} 秒后再试`
   }
   if (error.code && MESSAGES[error.code]) return MESSAGES[error.code]
-  if (error.code && PHASE2_MESSAGES[error.code]) return PHASE2_MESSAGES[error.code]
 
   if (error.isNetworkError) return '网络异常，请检查网络后重试'
   if (error.status === 429) return '请求过于频繁，请稍后再试'
@@ -82,6 +76,3 @@ export function getErrorMessage(error) {
   }
   return error.message || '操作失败，请稍后重试'
 }
-
-export const ERROR_MESSAGES = MESSAGES
-export const PHASE2_ERROR_MESSAGES = PHASE2_MESSAGES
