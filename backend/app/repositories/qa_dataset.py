@@ -16,7 +16,6 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.core.pagination import PaginationParams
 from app.models import (
     CleanedData,
-    DataSource,
     KnowledgeBase,
     QaDataset,
     QaDatasetItem,
@@ -310,12 +309,6 @@ async def delete_dataset(session: AsyncSession, dataset: QaDataset) -> None:
     await session.flush()
 
 
-async def get_source_datasource(
-    session: AsyncSession, datasource_id: uuid.UUID
-) -> DataSource | None:
-    return await session.get(DataSource, datasource_id)
-
-
 async def list_active_faqs_for_draft(
     session: AsyncSession,
     datasource_id: uuid.UUID,
@@ -413,7 +406,6 @@ __all__: list[str] = [
     "get_item",
     "get_item_by_key",
     "get_items_by_ids",
-    "get_source_datasource",
     "get_version",
     "has_evaluation_refs_for_dataset",
     "has_evaluation_refs_for_version",

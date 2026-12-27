@@ -9,7 +9,7 @@ import pytest
 
 from app.core.exceptions import DataSourceNotFoundError, QaDatasetImmutableError
 from app.schemas.qa_dataset import QaDatasetGenerateDraftRequest
-from app.services import qa_dataset_service
+from app.services import datasource_service, qa_dataset_service
 
 
 def _fake_user() -> SimpleNamespace:
@@ -57,10 +57,7 @@ async def test_generate_draft_from_knowledge_and_dialogues(
 
     monkeypatch.setattr(qa_dataset_service, "_dataset_or_404", AsyncMock(return_value=dataset))
     monkeypatch.setattr(qa_dataset_service, "_version_or_404", AsyncMock(return_value=version))
-    monkeypatch.setattr(
-        qa_dataset_service.repo, "get_source_datasource", AsyncMock(return_value=datasource)
-    )
-    monkeypatch.setattr(qa_dataset_service, "assert_owner", lambda *_a, **_kw: None)
+    monkeypatch.setattr(datasource_service, "get", AsyncMock(return_value=datasource))
     monkeypatch.setattr(
         qa_dataset_service.repo,
         "existing_item_keys",
@@ -130,9 +127,7 @@ async def test_generate_draft_rejects_published_version_and_missing_datasource(
         )
 
     monkeypatch.setattr(qa_dataset_service, "_version_or_404", AsyncMock(return_value=draft))
-    monkeypatch.setattr(
-        qa_dataset_service.repo, "get_source_datasource", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(datasource_service, "get", AsyncMock(side_effect=DataSourceNotFoundError()))
     with pytest.raises(DataSourceNotFoundError):
         await qa_dataset_service.generate_draft_items(
             session, user=user, dataset_id=dataset.id, version_id=draft.id, payload=payload

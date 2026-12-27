@@ -38,7 +38,7 @@ from app.schemas.agents.evaluation import ISSUE_CATEGORY_LABELS
 from app.schemas.analysis import IssueCategoriesResponse, IssueCategoryItem, QualityAnalysisSummary
 from app.schemas.base import Pagination
 from app.services.credential_service import credential_service
-from app.services import cleaning_service, datasource_service
+from app.services import datasource_service, task_service
 
 EVALUATE_TASK_TYPE = "evaluate"
 MAX_ITEMS_PER_TASK = 100
@@ -68,25 +68,18 @@ async def create_evaluation_task(
     data_ids: list[uuid.UUID],
     config: EvaluationConfig,
 ) -> Task:
-    await cleaning_service.ensure_no_running_task(
-        session, datasource_id=datasource_id, task_type=EVALUATE_TASK_TYPE
-    )
-    task = Task(
+    return await task_service.create_task(
+        session,
+        user_id=user.id,
+        datasource_id=datasource_id,
         task_type=EVALUATE_TASK_TYPE,
         task_name="质量评估",
-        datasource_id=datasource_id,
-        user_id=user.id,
         params={
             "data_ids": [str(item) for item in data_ids],
             "config": config.model_dump(),
         },
-        status="pending",
-        progress=0,
+        check_running=True,
     )
-    session.add(task)
-    await session.flush()
-    await session.refresh(task)
-    return task
 
 
 async def _load_targets(session: AsyncSession, task: Task) -> tuple[list[CleanedData], int]:

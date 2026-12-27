@@ -31,12 +31,10 @@ from app.core.exceptions import (
     AIInsightHubException,
     CleanedDataNotFoundError,
     DataSourceNotFoundError,
-    TaskAlreadyRunningError,
 )
 from app.application import cleaning_rules, media_pipeline, structure_service, task_control
 from app.repositories import cleaned_data as cleaned_repo
 from app.repositories import raw_data as raw_data_repo
-from app.repositories import task as task_repo
 from app.models import CleanedData, DataSource, RawData, Task, User
 from app.schemas.agents.cleaning import CleaningConfig, CleaningInput, CleaningState
 from app.schemas.base import Pagination
@@ -53,6 +51,7 @@ from app.services import (
     media_service,
     parsers,
     storage_service,
+    task_service,
 )
 from app.services.credential_service import credential_service
 
@@ -96,17 +95,9 @@ async def ensure_no_running_task(
     datasource_id: uuid.UUID,
     task_type: str = CLEAN_TASK_TYPE,
 ) -> None:
-    """同数据源同类任务在跑 → 409 TASK_ALREADY_RUNNING。"""
-    running = await task_repo.count_active_by_type(
-        session,
-        datasource_id=datasource_id,
-        task_type=task_type,
-        active_statuses=ACTIVE_STATUSES,
+    await task_service.ensure_no_running_task(
+        session, datasource_id=datasource_id, task_type=task_type
     )
-    if running:
-        raise TaskAlreadyRunningError(
-            details={"datasource_id": str(datasource_id), "task_type": task_type}
-        )
 
 
 async def create_clean_task(
@@ -117,19 +108,14 @@ async def create_clean_task(
     task_name: str,
     params: dict[str, Any],
 ) -> Task:
-    task = Task(
+    return await task_service.create_task(
+        session,
+        user_id=user.id,
+        datasource_id=datasource_id,
         task_type=CLEAN_TASK_TYPE,
         task_name=task_name,
-        datasource_id=datasource_id,
-        user_id=user.id,
         params=params,
-        status="pending",
-        progress=0,
     )
-    session.add(task)
-    await session.flush()
-    await session.refresh(task)
-    return task
 
 
 def _build_agent() -> DataCleaningAgent:  # 允许测试 monkeypatch 返回替身
@@ -633,7 +619,9 @@ async def _execute_clean(
                 }
             )
             datasource.statistics = statistics
-            datasource.workflow_status = "data_cleaned"
+            from app.services import onboarding_service
+
+            onboarding_service.advance_workflow_status(datasource, "data_cleaned")
 
         # 最后一条处理期间可能被取消：收尾前复查数据库状态（避免覆盖 cancelled）
         if task.status != "cancelled" and await task_control.is_cancelled(session, task.id):

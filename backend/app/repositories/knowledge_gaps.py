@@ -5,13 +5,13 @@ import hashlib
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import now_utc_naive as _now
 from app.models import KnowledgeGap
 
 _WHITESPACE = re.compile(r"\s+")
@@ -21,10 +21,6 @@ def question_key(question: str) -> str:
     """归一化问题 → md5（用于同数据源内去重，避免长文本做唯一索引）。"""
     normalized = _WHITESPACE.sub("", str(question or "")).lower()
     return hashlib.md5(normalized.encode("utf-8"), usedforsecurity=False).hexdigest()
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def upsert_many(
@@ -126,8 +122,19 @@ async def count_by_status(session: AsyncSession, datasource_id: uuid.UUID) -> di
     return {str(status): int(count) for status, count in rows}
 
 
+async def count_open_platform(session: AsyncSession) -> int:
+    """平台级统计全部待处理（open）盲区数量（供周报摘要只读聚合）。"""
+    return int(
+        await session.scalar(
+            select(func.count()).select_from(KnowledgeGap).where(KnowledgeGap.status == "open")
+        )
+        or 0
+    )
+
+
 __all__ = [
     "count_by_status",
+    "count_open_platform",
     "get",
     "list_for_datasource",
     "question_key",

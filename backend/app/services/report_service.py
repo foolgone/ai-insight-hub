@@ -46,7 +46,7 @@ from app.schemas.agents.report import (
 )
 from app.services.credential_service import credential_service
 from app.services.report_comparison import build_comparison_output
-from app.services import datasource_service, knowledge_status, storage_service
+from app.services import datasource_service, knowledge_status, storage_service, task_service
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates" / "reports"
 MEDIA_TYPES = {
@@ -394,18 +394,14 @@ async def create_report(
     await session.flush()
     await session.refresh(report)
 
-    task = Task(
-        task_type="report",
-        task_name=f"生成报告：{title}"[:255],
-        datasource_id=datasource_id,
+    task = await task_service.create_task(
+        session,
         user_id=user.id,
+        datasource_id=datasource_id,
+        task_type="report",
+        task_name=f"生成报告：{title}",
         params={"report_id": str(report.id)},
-        status="pending",
-        progress=0,
     )
-    session.add(task)
-    await session.flush()
-    await session.refresh(task)
     return report, task
 
 

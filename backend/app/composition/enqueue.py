@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.task_events import publish_task_event
+from app.core.time import now_utc_naive
 
 __all__ = [
     "commit_and_dispatch",
@@ -44,13 +45,20 @@ async def commit_and_dispatch(
         celery_id = enqueue_fn(target_id)
     except Exception as exc:  # noqa: BLE001 - Broker 异常需落库失败状态后再透传
         error_msg = f"enqueue_failed: {type(exc).__name__}: {exc}"[:1000]
-        task.status = "failed"
-        task.error_message = error_msg
+        now = now_utc_naive()
+        if hasattr(task, "mark_failed"):
+            task.mark_failed(error_msg, completed_at=now)
+        else:
+            task.status = "failed"
+            task.error_message = error_msg
         for extra in extra_targets:
-            if hasattr(extra, "status"):
-                extra.status = "failed"
-            if hasattr(extra, "error_message"):
-                extra.error_message = error_msg
+            if hasattr(extra, "mark_failed"):
+                extra.mark_failed(error_msg, completed_at=now)
+            else:
+                if hasattr(extra, "status"):
+                    extra.status = "failed"
+                if hasattr(extra, "error_message"):
+                    extra.error_message = error_msg
         await session.commit()
         raise
     task.celery_task_id = celery_id

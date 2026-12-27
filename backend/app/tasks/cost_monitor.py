@@ -8,11 +8,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from decimal import Decimal
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.celery import celery_app
@@ -20,7 +18,7 @@ from app.core.async_task import run_task
 from app.core.config import settings
 from app.core.cost_alerts import CostAlertManager
 from app.core.degradation import level_for_ratio
-from app.models import LlmCall
+from app.repositories.cost_tracker import CostTracker
 
 
 async def _collect(session: AsyncSession, *, now: datetime | None = None) -> dict[str, Any]:
@@ -30,16 +28,7 @@ async def _collect(session: AsyncSession, *, now: datetime | None = None) -> dic
     """
     current = now or datetime.now(timezone.utc)
     start = current.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
-    total = (
-        await session.scalar(
-            select(func.coalesce(func.sum(LlmCall.total_cost), 0)).where(
-                LlmCall.status == "success",
-                LlmCall.created_at >= start,
-            )
-        )
-        or 0
-    )
-    total_cost = Decimal(str(total))
+    total_cost = await CostTracker(session).get_daily_success_cost(start=start)
     limit = float(settings.DAILY_COST_LIMIT)
     ratio = float(total_cost) / limit if limit > 0 else 0.0
     level = level_for_ratio(ratio)

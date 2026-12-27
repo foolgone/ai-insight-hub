@@ -746,9 +746,21 @@ class RagEvalToolAdapter(CopilotToolPort):
                 root_counts[rev.root_cause] += 1
 
         gap_counts: dict[str, int] = {}
-        source_ds = await qa_repo.get_source_datasource(self._session, self._run.dataset_version_id)
-        if source_ds is not None:
-            gap_counts = await gaps_repo.count_by_status(self._session, source_ds.id)
+        raw_ds = (self._run.retrieval_config or {}).get("datasource_id")
+        ds_id: uuid.UUID | None = None
+        if raw_ds:
+            try:
+                ds_id = uuid.UUID(str(raw_ds))
+            except ValueError:
+                ds_id = None
+        if ds_id is None and self._user is not None:
+            from app.services import datasource_service
+
+            ds_id = await datasource_service.resolve_kb_datasource_id(
+                self._session, user=self._user
+            )
+        if ds_id is not None:
+            gap_counts = await gaps_repo.count_by_status(self._session, ds_id)
 
         return CopilotToolResult(
             summary=f"人工复核 {len(reviews)} 条，关联知识缺口统计 {sum(gap_counts.values())} 条",

@@ -9,13 +9,14 @@ from datetime import timedelta
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import func, select
 
 from app.core.time import now_utc_naive as _now_naive
 from app.core.celery import celery_app
 from app.core.async_task import run_task
 from app.core.config import settings
-from app.models import KnowledgeGap, LlmCall, Task
+from app.repositories import knowledge_gaps as knowledge_gaps_repo
+from app.repositories import task as task_repo
+from app.repositories.cost_tracker import CostTracker
 from app.services import notification_service
 
 DIGEST_DAYS = 7
@@ -52,42 +53,24 @@ async def collect_digest(session) -> dict[str, Any]:  # noqa: ANN001 - AsyncSess
     until = _now_naive()
     since = until - timedelta(days=DIGEST_DAYS)
 
-    rows = (
-        await session.execute(
-            select(Task.task_type, Task.status, func.count())
-            .where(Task.created_at >= since)
-            .group_by(Task.task_type, Task.status)
-        )
-    ).all()
+    rows = await task_repo.summarize_since(session, since=since)
     completed = sum(count for _, status, count in rows if status == "completed")
     failed = sum(count for _, status, count in rows if status == "failed")
     by_type: dict[str, int] = {}
     for task_type, status, count in rows:
         if status == "completed":
-            by_type[str(task_type)] = by_type.get(str(task_type), 0) + int(count)
+            by_type[task_type] = by_type.get(task_type, 0) + count
 
-    cost_row = (
-        await session.execute(
-            select(
-                func.coalesce(func.sum(LlmCall.total_cost), 0),
-                func.count(),
-            ).where(LlmCall.created_at >= since, LlmCall.key_source == "server")
-        )
-    ).one()
-    open_gaps = int(
-        await session.scalar(
-            select(func.count()).select_from(KnowledgeGap).where(KnowledgeGap.status == "open")
-        )
-        or 0
-    )
+    cost, calls = await CostTracker(session).get_server_cost_since(since=since)
+    open_gaps = await knowledge_gaps_repo.count_open_platform(session)
     return {
         "since": since,
         "until": until,
         "tasks_completed": completed,
         "tasks_failed": failed,
         "by_type": dict(sorted(by_type.items(), key=lambda kv: -kv[1])),
-        "cost": float(cost_row[0] or 0),
-        "calls": int(cost_row[1] or 0),
+        "cost": cost,
+        "calls": calls,
         "open_gaps": open_gaps,
     }
 

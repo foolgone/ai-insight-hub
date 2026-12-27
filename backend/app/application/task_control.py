@@ -8,15 +8,13 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Task
+from app.repositories import task as task_repo
 
 __all__ = ["is_cancelled"]
 
 
 async def is_cancelled(session: AsyncSession, task_id: uuid.UUID) -> bool:
     """轻量查询任务是否已被取消（绕开身份映射缓存）。"""
-    status = await session.scalar(select(Task.status).where(Task.id == task_id))
-    return status == "cancelled"
+    return await task_repo.get_status(session, task_id) == "cancelled"

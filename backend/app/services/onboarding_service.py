@@ -28,6 +28,21 @@ WORKFLOW_STATUSES: tuple[str, ...] = (
 _WORKFLOW_ORDER: dict[str, int] = {status: index for index, status in enumerate(WORKFLOW_STATUSES)}
 
 
+def advance_workflow_status(datasource: DataSource, status: str) -> bool:
+    """幂等推进内存中的 ``DataSource.workflow_status``（绝不倒退）。
+
+    若当前状态已等于或领先于目标状态，保持不变并返回 ``False``；
+    否则推进并返回 ``True``。
+    """
+    if status not in _WORKFLOW_ORDER:
+        raise ValueError(f"invalid workflow_status: {status}")
+    current = _WORKFLOW_ORDER.get(datasource.workflow_status, -1)
+    if _WORKFLOW_ORDER[status] <= current:
+        return False
+    datasource.workflow_status = status
+    return True
+
+
 async def update_workflow_status(
     session: AsyncSession,
     *,
@@ -76,6 +91,7 @@ def knowledge_built_status_for(total: int) -> str:
 
 __all__ = [
     "WORKFLOW_STATUSES",
+    "advance_workflow_status",
     "knowledge_built_status_for",
     "maybe_mark_knowledge_built",
     "update_workflow_status",

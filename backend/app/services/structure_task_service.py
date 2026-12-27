@@ -392,7 +392,9 @@ async def _refresh_datasource_statistics(session: AsyncSession, datasource_id: u
         }
     )
     datasource.statistics = statistics
-    datasource.workflow_status = "data_cleaned"
+    from app.services import onboarding_service
+
+    onboarding_service.advance_workflow_status(datasource, "data_cleaned")
 
 
 async def run_structure_task(

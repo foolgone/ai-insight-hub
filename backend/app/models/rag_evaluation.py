@@ -126,6 +126,15 @@ class RagEvaluationRun(Base):
         DateTime, nullable=False, server_default=func.now()
     )
 
+    def mark_failed(self, error_message: str, *, completed_at: datetime) -> None:
+        self.status = "failed"
+        self.error_message = error_message[:1000]
+        self.completed_at = completed_at
+
+    def mark_cancelled(self, *, completed_at: datetime) -> None:
+        self.status = "cancelled"
+        self.completed_at = completed_at
+
 
 class RagEvaluationResult(Base):
     """一条样本的一个指标结果。"""
