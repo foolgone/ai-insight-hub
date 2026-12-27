@@ -30,7 +30,7 @@ class Settings(BaseSettings):
 
     # ---------------- 应用 ----------------
     APP_NAME: str = "AI Insight Hub"
-    APP_VERSION: str = "1.1.0"
+    APP_VERSION: str = "1.2.0"
     DEBUG: bool = True
     ENVIRONMENT: str = "development"
 
