@@ -5,6 +5,7 @@
 """
 from app.repositories import (
     analysis_results,
+    api_key,
     cleaned_data,
     credential,
     datasource,
@@ -19,6 +20,7 @@ from app.repositories import (
 
 __all__ = [
     "analysis_results",
+    "api_key",
     "cleaned_data",
     "credential",
     "datasource",

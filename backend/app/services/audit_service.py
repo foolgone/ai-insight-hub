@@ -30,6 +30,8 @@ from app.schemas.base import Pagination
 
 HIGH_RISK_ACTIONS: frozenset[str] = frozenset(
     {
+        "api_key.create",
+        "api_key.revoke",
         "credential.create",
         "credential.update",
         "credential.delete",

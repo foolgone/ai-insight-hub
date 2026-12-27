@@ -13,7 +13,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import pagination_params, require_roles
+from app.api.deps import pagination_params, require_roles, require_scopes
 from app.core.database import get_db
 from app.core.pagination import PaginationParams
 from app.models import RagTarget, User
@@ -119,7 +119,7 @@ async def test_target_draft(
 async def list_rag_targets(
     env_tag: str | None = Query(default=None),
     params: PaginationParams = Depends(pagination_params),
-    current_user: User = Depends(require_roles(*READ_ROLES)),
+    current_user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> Page[RagTargetListItem]:
     items, pagination = await service.list_targets(
@@ -156,7 +156,7 @@ async def create_rag_target(
 )
 async def get_rag_target(
     target_id: uuid.UUID,
-    current_user: User = Depends(require_roles(*READ_ROLES)),
+    current_user: User = Depends(require_scopes("rag:read", roles=READ_ROLES)),
     session: AsyncSession = Depends(get_db),
 ) -> RagTargetRead:
     target = await service.get_target(session, user=current_user, target_id=target_id)

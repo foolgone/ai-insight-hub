@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     analysis,
+    api_keys,
     asr_credential,
     audit_logs,
     auth,
@@ -26,6 +27,7 @@ from app.api.v1 import (
 
 router = APIRouter()
 router.include_router(auth.router, prefix="/auth", tags=["认证"])
+router.include_router(api_keys.router, prefix="/api-keys", tags=["API 密钥"])
 router.include_router(users.router, prefix="/users", tags=["用户"])
 router.include_router(llm_credential.router, prefix="/users", tags=["用户"])
 router.include_router(asr_credential.router, prefix="/users", tags=["用户"])
