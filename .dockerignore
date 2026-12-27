@@ -1,6 +1,9 @@
 # 生产镜像构建忽略项（F-508 / P1-20）
 .git
 .github
+.agents
+AGENTS.md
+**/AGENTS.md
 docs
 backend
 secrets/

@@ -18,7 +18,8 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM nginx:1.27-alpine
-COPY nginx/nginx.conf /etc/nginx/nginx.conf
+ARG NGINX_CONF=nginx/nginx.conf
+COPY ${NGINX_CONF} /etc/nginx/nginx.conf
 # 共用路由片段（80 与 8443 两个 server 块 include 同一份，避免配置重复）
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -9,8 +9,14 @@ venv/
 .coverage
 htmlcov/
 
-# 本地文件
+# 本地文件与敏感配置（严禁打入公开镜像）
 .env
+.env.*
+!.env.example
+secrets/
+*.local.md
+.agents/
+AGENTS.md
 .storage/
 logs/
 *.log
