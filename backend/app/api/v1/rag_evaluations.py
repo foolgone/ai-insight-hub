@@ -561,16 +561,7 @@ async def rerun_evaluation_badcases(
     session: AsyncSession = Depends(get_db),
 ) -> RagEvaluationCreated:
     parent = await service.get_run(session, user=user, run_id=run_id)
-    parent_judge_metrics = (parent.judge_config or {}).get("metrics") or []
-    effective_synthesis = payload.synthesis_mode or (parent.retrieval_config or {}).get(
-        "synthesis_mode"
-    )
-    if service.needs_llm_credential(
-        execution_mode=parent.execution_mode,
-        judge_metrics=parent_judge_metrics,
-        adapter=parent.adapter,
-        synthesis_mode=effective_synthesis,
-    ):
+    if service.needs_llm_credential_for_run(parent, synthesis_mode_override=payload.synthesis_mode):
         await require_llm_credential(user=user, session=session)
     run, task = await service.rerun_badcases(session, user=user, run_id=run_id, payload=payload)
     await enqueue.commit_and_dispatch(
