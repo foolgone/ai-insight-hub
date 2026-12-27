@@ -1,0 +1,47 @@
+# AI Insight Hub CI/CD RAG 回归门禁示例配置
+# 使用方式：
+#   1. 在 AI Insight Hub「设置 → API 密钥（CI/CD）」创建含 rag:eval + rag:read 的密钥；
+#   2. 复制本文件为项目根目录 `.aiih-gate.yaml` 并填入你的 dataset_version_id 与 target_id；
+#   3. 本地或 GitHub Actions 运行：
+#        python3 scripts/aiih_eval.py gate --config .aiih-gate.yaml --markdown-out gate-summary.md
+#
+# 支持 ${ENV_VAR} 与 ${ENV_VAR:-default} 环境变量展开。
+
+dataset_version_id: "${AIIH_DATASET_VERSION_ID:-00000000-0000-0000-0000-000000000001}"
+execution_mode: query
+adapter: http_target
+target_id: "${AIIH_TARGET_ID:-00000000-0000-0000-0000-000000000002}"
+split: test
+limit: 50
+
+# 【模式 A · PR 快速烟测（推荐用于每次 Pull Request）】
+# judge_metrics 设为 [] 表示纯确定性零方差模式：0 LLM 费用、10–30 秒完成。
+# 如需在 Nightly 跑全量 LLM Judge，可改为：
+#   judge_metrics: ["faithfulness", "answer_correctness", "answer_relevancy"]
+judge_metrics: []
+use_judge_cache: true
+
+# Run 级全局确定性断言（会自动与考题集中的单题断言合并，无需改考题即可加 CI 护栏）
+run_assertions:
+  must_not_contain:
+    - "Traceback"
+    - "Internal Server Error"
+    - "系统内部异常"
+  max_latency_ms: 4000
+  min_chars: 8
+  max_chars: 2000
+
+# 回归门禁策略：不指定 baseline_run_id 时自动取同数据集 + 目标最近一次 completed Run
+gate_policy:
+  absolute_floors:
+    assertion_pass: 1.0
+    # Nightly 开启 LLM Judge 时建议追加：
+    # faithfulness: 0.80
+    # answer_correctness: 0.75
+  max_relative_drop:
+    assertion_pass: 0.02
+    # faithfulness: 0.02
+    # answer_correctness: 0.02
+  max_regressed_cases: 0
+  max_invalid_rate: 0.05
+  fail_on_partial: true
