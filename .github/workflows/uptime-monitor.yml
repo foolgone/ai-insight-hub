@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 5
     env:
       TARGET_URL: https://bjwplus.dpdns.org:8443
-      EXPECTED_IP: 1.14.66.106
+      EXPECTED_IP: ${{ vars.EXPECTED_IP }}
       ISSUE_TITLE: '[告警] 线上服务不可达：https://bjwplus.dpdns.org:8443'
     steps:
       - uses: actions/checkout@v4

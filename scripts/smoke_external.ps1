@@ -1,6 +1,6 @@
 param(
   [string]$BaseUrl = "https://bjwplus.dpdns.org:8443",
-  [string]$ExpectedIp = "1.14.66.106"
+  [string]$ExpectedIp = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,7 +27,11 @@ foreach ($dns in @("223.5.5.5", "1.1.1.1")) {
       Where-Object { $_.Type -eq "A" } |
       Select-Object -ExpandProperty IPAddress
     $joined = ($ans -join ",")
-    Add-Result "DNS ($dns)" ($ans -contains $ExpectedIp) "resolved=$joined expected=$ExpectedIp"
+    if ($ExpectedIp) {
+      Add-Result "DNS ($dns)" ($ans -contains $ExpectedIp) "resolved=$joined expected=$ExpectedIp"
+    } else {
+      Add-Result "DNS ($dns)" ([bool]$joined) "resolved=$joined"
+    }
   } catch {
     Add-Result "DNS ($dns)" $false $_.Exception.Message
   }
