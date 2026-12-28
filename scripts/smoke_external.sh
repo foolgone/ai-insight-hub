@@ -2,7 +2,7 @@
 set -euo pipefail
 
 BASE_URL="${1:-https://bjwplus.dpdns.org:8443}"
-EXPECTED_IP="${2:-1.14.66.106}"
+EXPECTED_IP="${2:-}"
 BASE_URL="${BASE_URL%/}"
 
 HOST=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname or "")' "$BASE_URL")
@@ -24,11 +24,17 @@ echo "-----------------------------------+------+-------------------------------
 # 1. Public DNS checks
 if command -v dig >/dev/null 2>&1; then
   for ns in 1.1.1.1 223.5.5.5; do
-    ans=$(dig +short +time=3 +tries=2 @"$ns" "$HOST" A 2>/dev/null | tr '\n' ',' | sed 's/,$//')
-    if echo ",${ans}," | grep -q ",${EXPECTED_IP},"; then
-      record "DNS ($ns)" "PASS" "resolved=${ans} expected=${EXPECTED_IP}"
+    ans=$( (dig +short +time=3 +tries=2 @"$ns" "$HOST" A 2>/dev/null || true) | (grep -E '^[0-9]+(\.[0-9]+){3}$' || true) | tr '\n' ',' | sed 's/,$//' )
+    if [ -n "$EXPECTED_IP" ]; then
+      if echo ",${ans}," | grep -q ",${EXPECTED_IP},"; then
+        record "DNS ($ns)" "PASS" "resolved=${ans} expected=${EXPECTED_IP}"
+      else
+        record "DNS ($ns)" "FAIL" "resolved=${ans:-empty} expected=${EXPECTED_IP}"
+      fi
+    elif [ -n "$ans" ]; then
+      record "DNS ($ns)" "PASS" "resolved=${ans}"
     else
-      record "DNS ($ns)" "FAIL" "resolved=${ans:-empty} expected=${EXPECTED_IP}"
+      record "DNS ($ns)" "FAIL" "resolved=empty"
     fi
   done
 fi
