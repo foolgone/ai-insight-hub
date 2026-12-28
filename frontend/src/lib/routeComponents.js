@@ -40,31 +40,32 @@ export const Reports = lazyWithPreload(() => import('../pages/Reports'))
 export const AuditLogs = lazyWithPreload(() => import('../pages/AuditLogs'))
 export const NotFound = lazyWithPreload(() => import('../pages/NotFound'))
 
-const ROUTE_COMPONENTS = [
-  Dashboard,
-  DataSources,
-  DataCleaning,
-  CleanedReview,
-  QualityAssessment,
-  QualityAssessmentDetail,
-  Insights,
-  QaDatasets,
-  RagEvaluations,
-  RagEvaluationDetail,
-  RagEvaluationCaseDetail,
-  RagEvaluationCompare,
-  RagEvaluationPlayground,
-  Observability,
-  KnowledgeBase,
-  Reports,
-  AuditLogs,
-  Settings,
-  NotFound,
-]
+const ROUTE_BY_PATH = {
+  '/dashboard': Dashboard,
+  '/data-sources': DataSources,
+  '/data-cleaning': DataCleaning,
+  '/data-cleaning/review': CleanedReview,
+  '/quality-assessment': QualityAssessment,
+  '/insights': Insights,
+  '/qa-datasets': QaDatasets,
+  '/rag-evaluations': RagEvaluations,
+  '/rag-evaluations/playground': RagEvaluationPlayground,
+  '/rag-evaluations/compare': RagEvaluationCompare,
+  '/observability': Observability,
+  '/knowledge-base': KnowledgeBase,
+  '/reports': Reports,
+  '/audit-logs': AuditLogs,
+  '/settings': Settings,
+}
 
-/** 空闲时预取业务路由 chunk（失败静默，不阻塞主流程）。 */
-export function preloadRoutes() {
-  for (const component of ROUTE_COMPONENTS) {
-    component.preload().catch(() => {})
-  }
+const PRELOADED = new Set()
+
+/** 按需悬停/聚焦预取单个路由 chunk，替代空闲全量 19 路由并发预取。 */
+export function preloadRouteByPath(path) {
+  const component = ROUTE_BY_PATH[path]
+  if (!component || PRELOADED.has(path)) return
+  PRELOADED.add(path)
+  component.preload().catch(() => {
+    PRELOADED.delete(path)
+  })
 }

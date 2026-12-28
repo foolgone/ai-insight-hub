@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -256,27 +256,30 @@ async def coverage_counts_vector(
     since: datetime,
     max_distance: float,
 ) -> tuple[int, int]:
-    """统计窗口内带向量的对话总数与被启用知识库向量覆盖的条数。"""
-    vector_match = (
-        select(KnowledgeBase.id)
+    """统计窗口内带向量的对话总数与被启用知识库向量覆盖的条数（LATERAL Top-1 走 HNSW 索引）。"""
+    nearest = (
+        select(CleanedData.embedding.cosine_distance(KnowledgeBase.embedding).label("dist"))
         .where(
             KnowledgeBase.datasource_id == datasource_id,
             KnowledgeBase.status == "active",
-            KnowledgeBase.embedding.isnot(None),
-            CleanedData.embedding.isnot(None),
-            CleanedData.embedding.cosine_distance(KnowledgeBase.embedding) <= max_distance,
+            KnowledgeBase.embedding.is_not(None),
         )
-        .exists()
+        .order_by(KnowledgeBase.embedding.cosine_distance(CleanedData.embedding))
+        .limit(1)
+        .lateral("nearest_kb")
     )
     row = (
         await session.execute(
             select(
                 func.count().label("total"),
-                func.count().filter(vector_match).label("covered"),
-            ).where(
+                func.count().filter(nearest.c.dist <= max_distance).label("covered"),
+            )
+            .select_from(CleanedData)
+            .outerjoin(nearest, true())
+            .where(
                 CleanedData.datasource_id == datasource_id,
                 CleanedData.created_at >= since,
-                CleanedData.embedding.isnot(None),
+                CleanedData.embedding.is_not(None),
             )
         )
     ).one()

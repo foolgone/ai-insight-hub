@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LuFilePlus2, LuRefreshCw } from 'react-icons/lu'
 import { AsyncState } from '../../components/common/AsyncState'
@@ -12,8 +12,13 @@ import { Select } from '../../components/Select'
 import { Tabs } from '../../components/Tabs'
 import { ReportPreview } from '../../components/business/ReportPreview'
 import { CreateReportModal } from '../../components/reports/CreateReportModal'
-import { ReportDetailModal } from '../../components/reports/ReportDetailModal'
 import { useDeleteReport, useReportsQuery } from '../../hooks/useReports'
+
+const ReportDetailModal = lazy(() =>
+  import('../../components/reports/ReportDetailModal').then(mod => ({
+    default: mod.ReportDetailModal,
+  }))
+)
 import { downloadReport } from '../../api/reports'
 import { useDatasourceStore } from '../../stores/datasourceStore'
 import { downloadBlobFile } from '../../lib/download'
@@ -224,11 +229,11 @@ export default function Reports() {
         onClose={() => setCreateOpen(false)}
         datasourceId={currentDatasourceId}
       />
-      <ReportDetailModal
-        open={Boolean(detailReport)}
-        onClose={() => setDetailReport(null)}
-        report={detailReport}
-      />
+      {detailReport ? (
+        <Suspense fallback={null}>
+          <ReportDetailModal open onClose={() => setDetailReport(null)} report={detailReport} />
+        </Suspense>
+      ) : null}
     </section>
   )
 }

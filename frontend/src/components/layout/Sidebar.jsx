@@ -22,6 +22,7 @@ import {
 } from 'react-icons/lu'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePermissions } from '../../hooks/usePermissions'
+import { preloadRouteByPath } from '../../lib/routeComponents'
 import { useUiStore } from '../../stores/uiStore'
 
 const TOP_ITEMS = [
@@ -229,6 +230,8 @@ export function Sidebar() {
                   to={item.path}
                   end={item.path === '/dashboard'}
                   title={item.label}
+                  onMouseEnter={() => preloadRouteByPath(item.path)}
+                  onFocus={() => preloadRouteByPath(item.path)}
                   className={({ isActive }) =>
                     clsx(
                       'relative flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors',
@@ -300,6 +303,8 @@ export function Sidebar() {
                           to={item.path}
                           end={item.end}
                           title={item.label}
+                          onMouseEnter={() => preloadRouteByPath(item.path)}
+                          onFocus={() => preloadRouteByPath(item.path)}
                           className={({ isActive }) => {
                             const active = isActive && !excluded
                             return clsx(

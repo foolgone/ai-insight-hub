@@ -553,6 +553,7 @@ async def _process_item(
     metrics: Sequence[str],
     judge_metrics: Sequence[str],
     deterministic_metrics: Sequence[str] = (),
+    parent_results_by_item: Mapping[uuid.UUID, dict[str, RagEvaluationResult]] | None = None,
 ) -> None:
     started = time.monotonic()
     expected = service.expected_metrics(run)
@@ -561,10 +562,13 @@ async def _process_item(
 
     parent_results: dict[str, RagEvaluationResult] = {}
     if run.parent_run_id is not None and run.retry_scope == "failed_only":
-        rows = await repo.results_for_item(
-            session, run_id=run.parent_run_id, dataset_item_id=item.id
-        )
-        parent_results = {row.metric_name: row for row in rows}
+        if parent_results_by_item is not None:
+            parent_results = parent_results_by_item.get(item.id, {})
+        else:
+            rows = await repo.results_for_item(
+                session, run_id=run.parent_run_id, dataset_item_id=item.id
+            )
+            parent_results = {row.metric_name: row for row in rows}
 
     to_execute: list[str] = []
     ready: list[RagEvaluationResult] = []
@@ -735,6 +739,12 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
     root_span_id = new_span_id()
     run_started_at = now_utc_naive()
 
+    parent_results_by_item: dict[uuid.UUID, dict[str, RagEvaluationResult]] | None = None
+    if run.parent_run_id is not None and run.retry_scope == "failed_only":
+        parent_results_by_item = {}
+        for p_row in await repo.results_for_run(session, run.parent_run_id):
+            parent_results_by_item.setdefault(p_row.dataset_item_id, {})[p_row.metric_name] = p_row
+
     try:
         with trace_scope(
             trace_id=root_trace_id,
@@ -743,9 +753,10 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
             user_id=run.user_id,
         ):
             for index, item in enumerate(items, start=1):
-                # 外部可能已取消或已被 stale 回收；先对齐 DB 状态，避免继续写入
-                await session.refresh(run)
-                if run.status != service.RUN_RUNNING:
+                # 外部可能已取消或已被 stale 回收；轻量 2 列查询替代整行 refresh
+                live_state = await repo.get_run_status(session, run.id)
+                if live_state is None or live_state[0] != service.RUN_RUNNING:
+                    await session.refresh(run)
                     stopped_reason = (
                         "stale_worker"
                         if run.status == service.RUN_FAILED and run.error_message == "stale_worker"
@@ -784,11 +795,13 @@ async def execute_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, Any
                     metrics=metrics,
                     judge_metrics=judge_metrics,
                     deterministic_metrics=deterministic_metrics,
+                    parent_results_by_item=parent_results_by_item,
                 )
-                # 单条执行期间可能被 stale 回收/取消：未提交的结果直接回滚，禁止落库
-                await session.refresh(run)
-                if run.status != service.RUN_RUNNING:
+                # 单条执行期间可能被 stale 回收/取消：轻量校验状态，异常时回滚并禁止落库
+                live_after = await repo.get_run_status(session, run.id)
+                if live_after is None or live_after[0] != service.RUN_RUNNING:
                     await session.rollback()
+                    await session.refresh(run)
                     stopped_reason = (
                         "stale_worker"
                         if run.status == service.RUN_FAILED and run.error_message == "stale_worker"

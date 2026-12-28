@@ -1,9 +1,12 @@
-import { Suspense } from 'react'
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute'
-import { AppLayout } from './components/layout/AppLayout'
 import { PageLoading } from './components/common/PageLoading'
+
+const AppLayout = lazy(() =>
+  import('./components/layout/AppLayout').then(mod => ({ default: mod.AppLayout }))
+)
 import {
   AuditLogs,
   AuthCallback,

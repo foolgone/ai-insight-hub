@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -17,8 +17,11 @@ import { Select } from '../../components/Select'
 import { Table } from '../../components/Table'
 import { CleanedDataDrawer } from '../../components/cleaning/CleanedDataDrawer'
 import { QuickTriageModal } from '../../components/cleaning/QuickTriageModal'
-import { CopilotDrawer } from '../../components/copilot/CopilotDrawer'
 import { getCleanedData } from '../../api/cleaning'
+
+const CopilotDrawer = lazy(() =>
+  import('../../components/copilot/CopilotDrawer').then(mod => ({ default: mod.CopilotDrawer }))
+)
 import { useCopilotConfigQuery } from '../../hooks/useCopilot'
 import {
   cleanedDataKeys,
@@ -876,28 +879,30 @@ export default function CleanedReview() {
         onOpenDetail={item => setSelectedResult(item)}
         submitting={reviewMutation.isPending}
       />
-      {currentDatasourceId ? (
-        <CopilotDrawer
-          open={copilotOpen}
-          onClose={() => setCopilotOpen(false)}
-          scopeType="cleaning_datasource"
-          scopeId={currentDatasourceId}
-          title="数据清洗 AI 助手"
-          onCitationClick={async cit => {
-            if (cit?.kind !== 'cleaned_record' || !cit?.id) return
-            const localHit = cleanedItems.find(item => item.id === cit.id)
-            if (localHit) {
-              setSelectedResult(localHit)
-              return
-            }
-            try {
-              const detail = await getCleanedData(currentDatasourceId, cit.id)
-              setSelectedResult(detail)
-            } catch (err) {
-              notify.error(getErrorMessage(err))
-            }
-          }}
-        />
+      {currentDatasourceId && copilotOpen ? (
+        <Suspense fallback={null}>
+          <CopilotDrawer
+            open={copilotOpen}
+            onClose={() => setCopilotOpen(false)}
+            scopeType="cleaning_datasource"
+            scopeId={currentDatasourceId}
+            title="数据清洗 AI 助手"
+            onCitationClick={async cit => {
+              if (cit?.kind !== 'cleaned_record' || !cit?.id) return
+              const localHit = cleanedItems.find(item => item.id === cit.id)
+              if (localHit) {
+                setSelectedResult(localHit)
+                return
+              }
+              try {
+                const detail = await getCleanedData(currentDatasourceId, cit.id)
+                setSelectedResult(detail)
+              } catch (err) {
+                notify.error(getErrorMessage(err))
+              }
+            }}
+          />
+        </Suspense>
       ) : null}
     </section>
   )
